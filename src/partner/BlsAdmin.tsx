@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Route, Routes } from 'react-router-dom'
 import Professionals from './Professionals'
+import Finance from './Finance'
 import { errorMessage, supabase } from '../lib/supabase'
 
 type Row = {
@@ -16,10 +17,12 @@ export default function BlsAdmin() {
       <nav className="subtabs">
         <NavLink to="/bls" end>Barbearias</NavLink>
         <NavLink to="/bls/profissionais">Profissionais</NavLink>
+        <NavLink to="/bls/financeiro">Financeiro</NavLink>
       </nav>
       <Routes>
         <Route index element={<Organizations />} />
         <Route path="profissionais" element={<Professionals />} />
+        <Route path="financeiro" element={<Finance />} />
       </Routes>
     </div>
   )
