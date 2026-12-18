@@ -1,0 +1,743 @@
+{
+ "fonte": "Modelo de gestão BLS (.xlsx)",
+ "abas": [
+  {
+   "nome": "Leia-me",
+   "celulas": {
+    "A1": "MODELO DE GESTÃO • BLS",
+    "A2": "MODELO FICTÍCIO · sem dados reais, vínculos externos ou automações.",
+    "A4": "Seção",
+    "B4": "Como usar",
+    "A5": "Começar",
+    "B5": "Abra Config e troque os valores de exemplo. Azul = valor informado; verde = fórmula. O ano de exemplo é 2030.",
+    "A6": "Agenda / Comanda",
+    "B6": "Agenda é o registro de horários; Comanda calcula e simula um lançamento. Este XLSX não possui botão de lançamento nem automação.",
+    "A7": "Diário",
+    "B7": "A–J reproduzem o núcleo do modelo. K–P foram adicionadas para separar valor pago, data de recebimento, IDs, categoria da operação e taxa histórica.",
+    "A8": "Comissão",
+    "B8": "O padrão usa item na Config; quando não houver taxa definida, usa a taxa do profissional ou zero para produto sem regra. Uma taxa histórica informada prevalece.",
+    "A9": "Caixa / Entradas",
+    "B9": "Usam recebimentos realizados na data. Não transforme fiado em dinheiro. Fechar e reabrir exigem ação no sistema, não uma fórmula.",
+    "A10": "Resumo / Base",
+    "B10": "Agrupam por mês no ano de Config; resultado pelo bruto menos comissão e despesas. O painel distingue bruto, recebido e a receber.",
+    "A11": "Pacotes / Estoque",
+    "B11": "Os saldos são de exemplo. Fórmulas mostram créditos restantes; baixar uso ou gravar estoque depende de ação autorizada. A reserva não gera baixa.",
+    "A12": "Planilha e app",
+    "B12": "Use IDs estáveis. Um recebimento não duplica ao reprocessar. O app deve validar disponibilidade e permissões no servidor.",
+    "A13": "Importar no Google Sheets",
+    "B13": "Abra este arquivo em uma cópia de teste. Fórmulas foram reescritas com funções comuns, não exportadas literalmente. Revise localidade e listas ao importar; Apps Script, macros, gatilhos e painel original não vêm junto.",
+    "A14": "Faixa inicial",
+    "B14": "Cálculos do Diário e Despesas cobrem até a linha 204; demais abas indicam os campos. Ao ampliar, expanda os intervalos e copie as fórmulas."
+   },
+   "linha5": {},
+   "validacoes": [],
+   "larguras": {
+    "A": 29.7,
+    "B": 94.7
+   }
+  },
+  {
+   "nome": "Agenda",
+   "celulas": {
+    "A1": "AGENDA",
+    "A2": "A duração e o ID são preservados em alterações. Exemplos não se destinam a reservas reais.",
+    "A4": "Data",
+    "B4": "Hora",
+    "C4": "Cliente",
+    "D4": "Serviços",
+    "E4": "Duração (min)",
+    "F4": "Status",
+    "G4": "Origem",
+    "H4": "Criado em",
+    "I4": "ID"
+   },
+   "linha5": {},
+   "validacoes": [
+    {
+     "intervalo": "F5:F204",
+     "lista": [
+      "Agendado",
+      "Feito",
+      "Cancelado",
+      "Solicitado"
+     ]
+    }
+   ],
+   "larguras": {
+    "A": 15.7,
+    "B": 12.7,
+    "C": 23.7,
+    "D": 25.7,
+    "E": 15.7,
+    "F": 16.7,
+    "G": 14.7,
+    "H": 21.7,
+    "I": 17.7
+   }
+  },
+  {
+   "nome": "Comanda",
+   "celulas": {
+    "A1": "COMANDA",
+    "A2": "Exemplo de entrada: o XLSX calcula; não envia ao Diário.",
+    "A4": "Item / campo",
+    "B4": "Tipo / cliente",
+    "C4": "Valor (R$)",
+    "A5": "Data",
+    "B5": "Cliente",
+    "C5": "Barbeiro",
+    "A6": "2030-05-16",
+    "B6": "Cliente Exemplo A",
+    "C6": "Profissional A",
+    "A8": "Corte exemplo",
+    "B8": "Serviço",
+    "C8": 76,
+    "A9": "Produto exemplo",
+    "B9": "Produto",
+    "C9": 18,
+    "A10": "Gorjeta",
+    "B10": "Gorjeta",
+    "C10": 12,
+    "A13": "Total da comanda",
+    "C13": "=SUM(C8:C12)",
+    "A14": "Forma de pagamento",
+    "C14": "Pix",
+    "A15": "Valor pago informado",
+    "A16": "Valor pago efetivo",
+    "C16": "=IF(C14=\"Fiado\",0,IF(C15=\"\",C13,C15))",
+    "A17": "Saldo anterior",
+    "C17": "=IFERROR(VLOOKUP(B6,Clientes!$A$5:$C,3,FALSE),0)",
+    "A18": "Diferença pago − itens",
+    "C18": "=C16-C13"
+   },
+   "linha5": {},
+   "validacoes": [
+    {
+     "intervalo": "C14",
+     "lista": [
+      "Pix",
+      "Dinheiro",
+      "Cartão de débito",
+      "Cartão de crédito",
+      "Fiado",
+      "Pacote",
+      "Parceria",
+      "Presente"
+     ]
+    }
+   ],
+   "larguras": {
+    "A": 26.7,
+    "B": 25.7,
+    "C": 20.7
+   }
+  },
+  {
+   "nome": "Diário",
+   "celulas": {
+    "A1": "DIÁRIO",
+    "A2": "A–J: núcleo do modelo. K–P: controles adicionais do exemplo. Histórico pode guardar taxa aplicada.",
+    "A4": "Data",
+    "B4": "Cliente",
+    "C4": "Barbeiro",
+    "D4": "Serviço / Produto",
+    "E4": "Tipo",
+    "F4": "Valor (R$)",
+    "G4": "Forma de pagamento",
+    "H4": "Comissão (R$)",
+    "I4": "Líquido p/ barbearia (R$)",
+    "J4": "% Comissão",
+    "K4": "Pago (R$)",
+    "L4": "Recebido em",
+    "M4": "ID da comanda",
+    "N4": "ID agenda",
+    "O4": "Operação",
+    "P4": "Taxa histórica"
+   },
+   "linha5": {
+    "H": "=IF(F5=\"\",0,ROUND(F5*J5,2))",
+    "I": "=IF(F5=\"\",0,F5-H5)",
+    "J": "=IF(F5=\"\",0,IF(ISNUMBER(P5),P5,IF(O5=\"Entrada de saldo\",0,IF(COUNTIFS(Config!$A$5:$A,D5,Config!$C$5:$C,\"<>\")>0,SUMIF(Config!$A$5:$A,D5,Config!$C$5:$C),IF(E5=\"Produto\",0,IFERROR(VLOOKUP(C5,Config!$D$5:$E,2,FALSE),0))))))"
+   },
+   "validacoes": [
+    {
+     "intervalo": "E5:E204",
+     "lista": [
+      "Serviço",
+      "Produto",
+      "Gorjeta"
+     ]
+    },
+    {
+     "intervalo": "G5:G204",
+     "lista": [
+      "Pix",
+      "Dinheiro",
+      "Cartão de débito",
+      "Cartão de crédito",
+      "Fiado",
+      "Pacote",
+      "Parceria",
+      "Presente"
+     ]
+    }
+   ],
+   "larguras": {
+    "A": 13.7,
+    "B": 20.7,
+    "C": 17.7,
+    "D": 21.7,
+    "E": 12.7,
+    "F": 13.7,
+    "G": 15.7,
+    "H": 12.7,
+    "I": 15.7,
+    "J": 11.7,
+    "K": 13.7,
+    "L": 15.7,
+    "M": 16.7,
+    "N": 14.7,
+    "O": 18.7,
+    "P": 13.7
+   }
+  },
+  {
+   "nome": "Clientes",
+   "celulas": {
+    "A1": "CLIENTES",
+    "A2": "Nomes fictícios e nenhum telefone. O saldo usa os movimentos do exemplo.",
+    "A4": "Nome",
+    "B4": "Telefone / WhatsApp",
+    "C4": "Saldo (R$)"
+   },
+   "linha5": {
+    "C": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$B$5:$B,A5,'Diário'!$O$5:$O,\"Entrada de saldo\")-SUMIFS('Diário'!$F$5:$F,'Diário'!$B$5:$B,A5,'Diário'!$G$5:$G,\"Fiado\")"
+   },
+   "validacoes": [],
+   "larguras": {
+    "A": 28.7,
+    "B": 24.7,
+    "C": 20.7
+   }
+  },
+  {
+   "nome": "Entradas",
+   "celulas": {
+    "A1": "ENTRADAS DO DIA",
+    "A2": "Altere a data em B3. Só somam pagamentos efetivos.",
+    "A3": "Data:",
+    "B3": "2030-05-15",
+    "A4": "Forma",
+    "B4": "Valor recebido",
+    "A5": "Pix",
+    "B5": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,$B$3,'Diário'!$G$5:$G,A5)",
+    "A6": "Dinheiro",
+    "B6": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,$B$3,'Diário'!$G$5:$G,A6)",
+    "A7": "Cartão de débito",
+    "B7": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,$B$3,'Diário'!$G$5:$G,A7)",
+    "A8": "Cartão de crédito",
+    "B8": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,$B$3,'Diário'!$G$5:$G,A8)",
+    "A10": "Total",
+    "B10": "=SUM(B5:B8)"
+   },
+   "linha5": {},
+   "validacoes": [],
+   "larguras": {
+    "A": 28.7,
+    "B": 22.7
+   }
+  },
+  {
+   "nome": "A receber",
+   "celulas": {
+    "A1": "A RECEBER",
+    "A2": "Planilha adicional para acompanhar fiado no modelo de teste. Os valores vêm do Diário.",
+    "A4": "Cliente",
+    "B4": "Valor fiado",
+    "C4": "Entradas",
+    "D4": "Saldo pendente"
+   },
+   "linha5": {
+    "B": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$B$5:$B,A5,'Diário'!$G$5:$G,\"Fiado\")",
+    "C": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$B$5:$B,A5,'Diário'!$O$5:$O,\"Entrada de saldo\")",
+    "D": "=MAX(0,B5-C5)"
+   },
+   "validacoes": [],
+   "larguras": {
+    "A": 24.7,
+    "B": 17.7,
+    "D": 18.7
+   }
+  },
+  {
+   "nome": "Caixa",
+   "celulas": {
+    "A1": "CAIXA",
+    "A2": "Exemplo de caixa aberto. Fechar/reabrir não é automatizado.",
+    "A4": "Dia",
+    "B4": "Estado",
+    "C4": "Atendimentos",
+    "D4": "Bruto",
+    "E4": "Recebido",
+    "F4": "Saídas",
+    "G4": "Saldo",
+    "H4": "Fiado aberto no dia"
+   },
+   "linha5": {
+    "C": "=COUNTIFS('Diário'!$A$5:$A,A5,'Diário'!$O$5:$O,\"Atendimento\")",
+    "D": "=SUMIF('Diário'!$A$5:$A,A5,'Diário'!$F$5:$F)",
+    "E": "=SUMIF('Diário'!$L$5:$L,A5,'Diário'!$K$5:$K)",
+    "F": "=SUMIF(Despesas!$A$5:$A,A5,Despesas!$E$5:$E)",
+    "G": "=E5-F5",
+    "H": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,A5,'Diário'!$G$5:$G,\"Fiado\")"
+   },
+   "validacoes": [
+    {
+     "intervalo": "B5",
+     "lista": [
+      "Aberto",
+      "Fechado"
+     ]
+    },
+    {
+     "intervalo": "B6",
+     "lista": [
+      "Aberto",
+      "Fechado"
+     ]
+    }
+   ],
+   "larguras": {
+    "A": 15.7,
+    "G": 16.7,
+    "H": 19.7
+   }
+  },
+  {
+   "nome": "Despesas",
+   "celulas": {
+    "A1": "DESPESAS",
+    "A2": "Compras fictícias. Data, classificação e forma são campos separados.",
+    "A4": "Data",
+    "B4": "Categoria",
+    "C4": "Tipo",
+    "D4": "Descrição",
+    "E4": "Valor (R$)",
+    "F4": "Pagamento"
+   },
+   "linha5": {},
+   "validacoes": [
+    {
+     "intervalo": "C5:C204",
+     "lista": [
+      "Fixa",
+      "Variável"
+     ]
+    },
+    {
+     "intervalo": "F5:F204",
+     "lista": [
+      "Pix",
+      "Dinheiro",
+      "Cartão de débito",
+      "Cartão de crédito",
+      "Fiado",
+      "Pacote",
+      "Parceria",
+      "Presente"
+     ]
+    }
+   ],
+   "larguras": {
+    "A": 14.7,
+    "B": 21.7,
+    "C": 15.7,
+    "D": 28.7,
+    "E": 17.7,
+    "F": 18.7
+   }
+  },
+  {
+   "nome": "Pacotes",
+   "celulas": {
+    "A1": "PACOTES",
+    "A2": "Compra e consumo são fatos distintos. Não debite ao reservar.",
+    "A4": "Cliente",
+    "B4": "Pacote",
+    "C4": "Créditos cabelo",
+    "D4": "Créditos barba",
+    "E4": "Usados cabelo",
+    "F4": "Usados barba",
+    "G4": "Restam cabelo",
+    "H4": "Restam barba",
+    "I4": "Vendido em",
+    "J4": "Valor (R$)",
+    "K4": "Pagamento",
+    "L4": "Status",
+    "M4": "ID"
+   },
+   "linha5": {
+    "G": "=MAX(0,C5-E5)",
+    "H": "=MAX(0,D5-F5)"
+   },
+   "validacoes": [],
+   "larguras": {
+    "A": 24.7,
+    "B": 20.7,
+    "C": 16.7,
+    "J": 15.7
+   }
+  },
+  {
+   "nome": "Estoque",
+   "celulas": {
+    "A1": "ESTOQUE",
+    "A2": "Saldo calculado do exemplo. Movimentos reais devem ser gravados pelo app.",
+    "A4": "Produto",
+    "B4": "Quantidade inicial",
+    "C4": "Entradas",
+    "D4": "Saídas",
+    "E4": "Quantidade atual"
+   },
+   "linha5": {
+    "E": "=B5+C5-D5"
+   },
+   "validacoes": [],
+   "larguras": {
+    "A": 24.7,
+    "B": 18.7,
+    "C": 15.7,
+    "E": 18.7
+   }
+  },
+  {
+   "nome": "Config",
+   "celulas": {
+    "A1": "CONFIGURAÇÕES",
+    "A2": "Regras e valores fictícios. Use percentuais (ex.: 60%). Taxa zero é uma regra válida.",
+    "A4": "Serviço / Produto",
+    "B4": "Preço (R$)",
+    "C4": "Comissão do item",
+    "D4": "Barbeiro",
+    "E4": "% geral",
+    "F4": "Duração (min)",
+    "G4": "Tipo",
+    "I4": "Ano de referência",
+    "A5": "Corte exemplo",
+    "B5": 76,
+    "D5": "Profissional A",
+    "E5": 0.6,
+    "F5": 30,
+    "G5": "Serviço",
+    "I5": 2030,
+    "A6": "Produto exemplo",
+    "B6": 18,
+    "C6": 0,
+    "F6": 0,
+    "G6": "Produto",
+    "A7": "Gorjeta",
+    "B7": 12,
+    "C7": 1,
+    "F7": 0,
+    "G7": "Gorjeta",
+    "A8": "Barba exemplo",
+    "B8": 48,
+    "F8": 30,
+    "G8": "Serviço",
+    "A9": "Pacote exemplo",
+    "B9": 96,
+    "F9": 45,
+    "G9": "Serviço"
+   },
+   "linha5": {},
+   "validacoes": [],
+   "larguras": {
+    "A": 23.7,
+    "B": 16.7,
+    "C": 17.7,
+    "D": 20.7,
+    "E": 15.7,
+    "F": 16.7,
+    "G": 15.7,
+    "I": 20.7
+   }
+  },
+  {
+   "nome": "Comissões",
+   "celulas": {
+    "A1": "COMISSÕES",
+    "A2": "Comissão por profissional; mude os limites de data para outro período.",
+    "A4": "Barbeiro",
+    "B4": "Início",
+    "C4": "Fim (exclusivo)",
+    "D4": "Comissão"
+   },
+   "linha5": {
+    "D": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$C$5:$C,A5,'Diário'!$A$5:$A,\">=\"&B5,'Diário'!$A$5:$A,\"<\"&C5)"
+   },
+   "validacoes": [],
+   "larguras": {
+    "A": 22.7,
+    "B": 18.7
+   }
+  },
+  {
+   "nome": "Resumo",
+   "celulas": {
+    "A1": "RESUMO MENSAL",
+    "A2": "Ano de Config. Bruto usa data do lançamento; recebido usa a data de pagamento.",
+    "A4": "Mês",
+    "B4": "Nº",
+    "C4": "Bruto (R$)",
+    "D4": "Comissões",
+    "E4": "Despesas fixas",
+    "F4": "Despesas variáveis",
+    "G4": "Total despesas",
+    "H4": "Resultado bruto",
+    "I4": "Margem",
+    "J4": "Recebido",
+    "A5": "Jan",
+    "B5": 1,
+    "C5": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B5,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B5+1,1))",
+    "D5": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B5,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B5+1,1))",
+    "E5": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B5,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B5+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F5": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B5,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B5+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G5": "=E5+F5",
+    "H5": "=C5-D5-G5",
+    "I5": "=IF(C5=0,0,H5/C5)",
+    "J5": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B5,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B5+1,1))",
+    "A6": "Fev",
+    "B6": 2,
+    "C6": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B6,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B6+1,1))",
+    "D6": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B6,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B6+1,1))",
+    "E6": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B6,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B6+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F6": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B6,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B6+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G6": "=E6+F6",
+    "H6": "=C6-D6-G6",
+    "I6": "=IF(C6=0,0,H6/C6)",
+    "J6": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B6,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B6+1,1))",
+    "A7": "Mar",
+    "B7": 3,
+    "C7": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B7,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B7+1,1))",
+    "D7": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B7,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B7+1,1))",
+    "E7": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B7,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B7+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F7": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B7,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B7+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G7": "=E7+F7",
+    "H7": "=C7-D7-G7",
+    "I7": "=IF(C7=0,0,H7/C7)",
+    "J7": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B7,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B7+1,1))",
+    "A8": "Abr",
+    "B8": 4,
+    "C8": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B8,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B8+1,1))",
+    "D8": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B8,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B8+1,1))",
+    "E8": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B8,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B8+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F8": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B8,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B8+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G8": "=E8+F8",
+    "H8": "=C8-D8-G8",
+    "I8": "=IF(C8=0,0,H8/C8)",
+    "J8": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B8,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B8+1,1))",
+    "A9": "Mai",
+    "B9": 5,
+    "C9": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B9,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B9+1,1))",
+    "D9": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B9,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B9+1,1))",
+    "E9": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B9,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B9+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F9": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B9,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B9+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G9": "=E9+F9",
+    "H9": "=C9-D9-G9",
+    "I9": "=IF(C9=0,0,H9/C9)",
+    "J9": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B9,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B9+1,1))",
+    "A10": "Jun",
+    "B10": 6,
+    "C10": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B10,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B10+1,1))",
+    "D10": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B10,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B10+1,1))",
+    "E10": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B10,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B10+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F10": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B10,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B10+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G10": "=E10+F10",
+    "H10": "=C10-D10-G10",
+    "I10": "=IF(C10=0,0,H10/C10)",
+    "J10": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B10,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B10+1,1))",
+    "A11": "Jul",
+    "B11": 7,
+    "C11": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B11,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B11+1,1))",
+    "D11": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B11,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B11+1,1))",
+    "E11": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B11,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B11+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F11": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B11,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B11+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G11": "=E11+F11",
+    "H11": "=C11-D11-G11",
+    "I11": "=IF(C11=0,0,H11/C11)",
+    "J11": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B11,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B11+1,1))",
+    "A12": "Ago",
+    "B12": 8,
+    "C12": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B12,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B12+1,1))",
+    "D12": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B12,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B12+1,1))",
+    "E12": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B12,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B12+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F12": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B12,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B12+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G12": "=E12+F12",
+    "H12": "=C12-D12-G12",
+    "I12": "=IF(C12=0,0,H12/C12)",
+    "J12": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B12,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B12+1,1))",
+    "A13": "Set",
+    "B13": 9,
+    "C13": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B13,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B13+1,1))",
+    "D13": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B13,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B13+1,1))",
+    "E13": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B13,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B13+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F13": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B13,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B13+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G13": "=E13+F13",
+    "H13": "=C13-D13-G13",
+    "I13": "=IF(C13=0,0,H13/C13)",
+    "J13": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B13,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B13+1,1))",
+    "A14": "Out",
+    "B14": 10,
+    "C14": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B14,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B14+1,1))",
+    "D14": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B14,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B14+1,1))",
+    "E14": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B14,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B14+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F14": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B14,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B14+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G14": "=E14+F14",
+    "H14": "=C14-D14-G14",
+    "I14": "=IF(C14=0,0,H14/C14)",
+    "J14": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B14,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B14+1,1))",
+    "A15": "Nov",
+    "B15": 11,
+    "C15": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B15,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B15+1,1))",
+    "D15": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B15,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B15+1,1))",
+    "E15": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B15,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B15+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F15": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B15,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B15+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G15": "=E15+F15",
+    "H15": "=C15-D15-G15",
+    "I15": "=IF(C15=0,0,H15/C15)",
+    "J15": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B15,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B15+1,1))",
+    "A16": "Dez",
+    "B16": 12,
+    "C16": "=SUMIFS('Diário'!$F$5:$F,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B16,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B16+1,1))",
+    "D16": "=SUMIFS('Diário'!$H$5:$H,'Diário'!$A$5:$A,\">=\"&DATE(Config!$I$5,B16,1),'Diário'!$A$5:$A,\"<\"&DATE(Config!$I$5,B16+1,1))",
+    "E16": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B16,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B16+1,1),Despesas!$C$5:$C,\"Fixa\")",
+    "F16": "=SUMIFS(Despesas!$E$5:$E,Despesas!$A$5:$A,\">=\"&DATE(Config!$I$5,B16,1),Despesas!$A$5:$A,\"<\"&DATE(Config!$I$5,B16+1,1),Despesas!$C$5:$C,\"Variável\")",
+    "G16": "=E16+F16",
+    "H16": "=C16-D16-G16",
+    "I16": "=IF(C16=0,0,H16/C16)",
+    "J16": "=SUMIFS('Diário'!$K$5:$K,'Diário'!$L$5:$L,\">=\"&DATE(Config!$I$5,B16,1),'Diário'!$L$5:$L,\"<\"&DATE(Config!$I$5,B16+1,1))"
+   },
+   "linha5": {},
+   "validacoes": [],
+   "larguras": {
+    "A": 13.7,
+    "B": 6.7,
+    "C": 15.7,
+    "D": 14.7,
+    "E": 15.7,
+    "H": 17.7,
+    "I": 13.7,
+    "J": 15.7
+   }
+  },
+  {
+   "nome": "Dashboard",
+   "celulas": {
+    "A1": "PAINEL DE GESTÃO",
+    "A2": "Demonstração fictícia · indicadores do ano definido na Config. Não reproduz o painel laranja.",
+    "A4": "Indicador",
+    "B4": "Valor",
+    "C4": "Indicador",
+    "D4": "Valor",
+    "A5": "Bruto",
+    "B5": "=Base!B5",
+    "C5": "Recebido",
+    "D5": "=Base!B6",
+    "A7": "Comissões",
+    "B7": "=Base!B7",
+    "C7": "Despesas",
+    "D7": "=Base!B8",
+    "A9": "Resultado bruto",
+    "B9": "=Base!B9",
+    "C9": "A receber",
+    "D9": "=Base!B10"
+   },
+   "linha5": {},
+   "validacoes": [],
+   "larguras": {
+    "A": 28.7,
+    "B": 20.7,
+    "C": 28.7,
+    "D": 20.7
+   }
+  },
+  {
+   "nome": "Dias do mês",
+   "celulas": {
+    "A1": "DIAS DO MÊS",
+    "A2": "Exibição de dias com exemplo. O ticket usa somente atendimentos, não o número de linhas.",
+    "A4": "Data",
+    "B4": "Atendimentos",
+    "C4": "Bruto",
+    "D4": "Ticket do dia",
+    "E4": "Recebido"
+   },
+   "linha5": {
+    "B": "=Caixa!C5",
+    "C": "=Caixa!D5",
+    "D": "=IF(B5=0,0,C5/B5)",
+    "E": "=Caixa!E5"
+   },
+   "validacoes": [],
+   "larguras": {
+    "A": 15.7,
+    "B": 18.7,
+    "C": 16.7,
+    "D": 18.7,
+    "E": 16.7
+   }
+  },
+  {
+   "nome": "Metas e Projeções",
+   "celulas": {
+    "A1": "METAS E PROJEÇÕES",
+    "A2": "Premissas editáveis. Dados de maio de 2030 apenas para teste.",
+    "A4": "Mês",
+    "B4": "Meta (R$)",
+    "C4": "Realizado (R$)",
+    "D4": "Falta (R$)",
+    "E4": "Projeção próxima"
+   },
+   "linha5": {
+    "C": "=Resumo!C9",
+    "D": "=MAX(0,B5-C5)",
+    "E": "=C5*(1+B7)"
+   },
+   "validacoes": [],
+   "larguras": {
+    "A": 15.7,
+    "B": 17.7,
+    "C": 18.7,
+    "D": 15.7,
+    "E": 20.7
+   }
+  },
+  {
+   "nome": "Base",
+   "celulas": {
+    "A1": "BASE DE CÁLCULO",
+    "A2": "Aba de apoio, visível. Usa apenas as outras abas deste arquivo.",
+    "A4": "Indicador",
+    "B4": "Valor",
+    "A5": "Bruto",
+    "B5": "=SUM(Resumo!C5:C16)",
+    "A6": "Recebido",
+    "B6": "=SUM(Resumo!J5:J16)",
+    "A7": "Comissões",
+    "B7": "=SUM(Resumo!D5:D16)",
+    "A8": "Despesas",
+    "B8": "=SUM(Resumo!G5:G16)",
+    "A9": "Resultado bruto",
+    "B9": "=SUM(Resumo!H5:H16)",
+    "A10": "A receber",
+    "B10": "=SUM('A receber'!D5:D204)"
+   },
+   "linha5": {},
+   "validacoes": [],
+   "larguras": {
+    "A": 27.7,
+    "B": 23.7
+   }
+  }
+ ]
+}
