@@ -24,7 +24,7 @@ export default function Start({ org }: { org: string }) {
       .then(({ count }) => setHours(count ?? 0))
   }, [org])
 
-  const clientApp = new URL('../', window.location.href.split('#')[0]).href
+  const clientApp = new URL('../', window.location.href.split('#')[0]).href + (info?.slug ? '#/b/' + info.slug : '')
   const pending = info?.listed === false
   const steps = [
     { done: true, title: 'Barbearia cadastrada', sub: info ? [info.region, info.city].filter(Boolean).join(' · ') : '', to: '/painel/ajustes', cta: 'Editar' },
@@ -34,7 +34,7 @@ export default function Start({ org }: { org: string }) {
   const ready = steps.every((s) => s.done)
 
   function share() {
-    const text = `Agende seu horário na ${info?.name ?? 'minha barbearia'} pelo app BLS Barber PRO. Busque por “${info?.name ?? ''}”.`
+    const text = `Agende seu horário na ${info?.name ?? 'minha barbearia'} pelo app BLS Barber PRO.`
     if (navigator.share) navigator.share({ title: info?.name, text, url: clientApp }).catch(() => {})
     else navigator.clipboard.writeText(`${text} ${clientApp}`).then(() => setCopied(true))
   }
@@ -65,7 +65,7 @@ export default function Start({ org }: { org: string }) {
 
       <section className="card stack">
         <strong>Divulgue para os clientes</strong>
-        <p className="muted small">Os clientes instalam o app BLS Barber PRO, entram e buscam pelo nome da sua barbearia.</p>
+        <p className="muted small">Mande este link para os clientes: ele abre o app já na sua barbearia. Eles também podem buscar pelo nome.</p>
         <code className="link-box">{clientApp}</code>
         <button className="btn" onClick={share}>{copied ? 'Copiado!' : 'Compartilhar'}</button>
       </section>
