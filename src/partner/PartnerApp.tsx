@@ -13,6 +13,8 @@ import { useMyOrg } from '../lib/myOrgs'
 import { useMySubscription } from '../lib/subscription'
 import Renew from './Renew'
 import GestaoApp from '../gestao/GestaoApp'
+import { useContaGestao } from '../gestao/conta'
+import { perfilDaConta } from '../gestao/types'
 
 function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.ReactNode }) {
   const { session, signOut } = useAuth()
@@ -95,7 +97,7 @@ export default function PartnerApp() {
     )
   }
   // A gestão ocupa a tela toda, com a navegação própria (Agenda, Comanda, Clientes, Caixa, Resumo, Config…).
-  if (isManager && pathname === '/gestao') return <GestaoApp orgName={myOrg?.name} papelInicial={membership.role} voltar="#/painel" />
+  if (isManager && pathname === '/gestao') return <GestaoConta orgId={membership.organization_id} orgName={myOrg?.name} papel={membership.role} />
 
   const expiring = sub?.days_left != null && sub.days_left <= 5 && (
     <p className="note">Seu acesso vence em {sub.days_left} dia{sub.days_left === 1 ? '' : 's'}. Fale com a equipe BLS para renovar.</p>
@@ -138,4 +140,10 @@ export default function PartnerApp() {
       </Routes>
     </Shell>
   )
+}
+
+/** Gestão com o tipo de conta e as permissões do cadastro (get_my_organizations_v2). */
+function GestaoConta({ orgId, orgName, papel }: { orgId: string; orgName?: string; papel: 'owner' | 'admin' | 'barber' }) {
+  const conta = useContaGestao(orgId)
+  return <GestaoApp orgName={orgName} papelInicial={papel} voltar="#/painel" perfilConta={perfilDaConta(conta?.account_kind)} permissoes={conta?.permissions ?? undefined} />
 }

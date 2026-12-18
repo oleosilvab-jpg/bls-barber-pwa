@@ -1,10 +1,10 @@
 // Gestão do BLS Barber Pro. Organização e visual da página de referência de gestão BLS
 // (Agenda, Comanda, Clientes, Caixa, Resumo, Config), mais os módulos financeiros do modelo de planilha.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import './gestao.css'
 import * as calc from './calc.ts'
 import * as st from './store.ts'
-import type { Dados, Pagamento, Papel, PermissoesBarbeiro } from './types.ts'
+import type { Dados, Pagamento, Papel, Perfil, PermissoesBarbeiro } from './types.ts'
 import { CATEGORIAS_POR_PERFIL, PAGAMENTOS_ESPECIAIS, PERFIS } from './types.ts'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
 
@@ -32,8 +32,10 @@ function tentar(ctx: Ctx, f: () => unknown, ok: string) {
   try { f(); ctx.say(ok); return true } catch (e) { ctx.say(st.ErroMsg(e), true); return false }
 }
 
-export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro }) {
+export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null }) {
   const { dados: d, hoje, modo } = st.useGestao()
+  // O tipo de conta escolhido no cadastro manda no perfil da gestão.
+  useEffect(() => { if (perfilConta && perfilConta !== st.getEstado().dados.config.perfil) st.salvarPerfil(perfilConta, false) }, [perfilConta])
   const [tela, setTelaBruta] = useState<Tela>('Agenda')
   const [historico, setHistorico] = useState<Tela[]>([])
   const [menuAberto, setMenuAberto] = useState(false)
