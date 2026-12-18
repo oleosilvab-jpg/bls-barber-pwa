@@ -1,7 +1,7 @@
 {
-  "name": "BLS Barber PRO para Barbearias",
-  "short_name": "BLS Parceiro",
-  "description": "Cadastre sua barbearia, monte serviços e horários e gerencie a agenda.",
+  "name": "BLS Barber Pro",
+  "short_name": "BLS Pro",
+  "description": "Para barbeiros e barbearias: serviços, horários, equipe e agenda.",
   "lang": "pt-BR",
   "id": "./",
   "start_url": "./",

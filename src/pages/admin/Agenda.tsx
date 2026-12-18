@@ -10,7 +10,18 @@ type Appt = {
 
 export type View = 'pending' | 'upcoming' | 'today' | 'history'
 
-export default function Agenda({ org, initialView = 'pending' }: { org: string; initialView?: View }) {
+type Props = {
+  org: string
+  initialView?: View
+  /** Nome da barbearia na mensagem de WhatsApp. */
+  orgName?: string
+  /** Dono/admin remarca; barbeiro não. */
+  canReschedule?: boolean
+  /** Barbeiro só aprova/recusa se a barbearia permitir. */
+  canChangeStatus?: boolean
+}
+
+export default function Agenda({ org, initialView = 'pending', orgName, canReschedule = true, canChangeStatus = true }: Props) {
   const [view, setView] = useState<View>(initialView)
   const [rows, setRows] = useState<Appt[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -98,7 +109,7 @@ export default function Agenda({ org, initialView = 'pending' }: { org: string; 
           {list.map((a) => {
             const c = a.clients
             const addr = [a.address, c?.number, c?.neighborhood, c?.city].filter(Boolean).join(', ')
-            const msg = `Olá ${c?.name?.split(' ')[0] ?? ''}! Aqui é o Leo, da BLS Barber PRO, sobre o seu horário de ${fmtDateTime(a.starts_at)} (${a.services?.name ?? ''}).`
+            const msg = `Olá ${c?.name?.split(' ')[0] ?? ''}! Aqui é da ${orgName || 'barbearia'}, sobre o seu horário de ${fmtDateTime(a.starts_at)} (${a.services?.name ?? ''}).`
             return (
               <div key={a.id} className={'card appt ' + a.status}>
                 <div className="row">
@@ -110,15 +121,15 @@ export default function Agenda({ org, initialView = 'pending' }: { org: string; 
                 {a.notes && <div className="muted small">“{a.notes}”</div>}
                 <div className="actions">
                   {c?.phone && <a className="btn small" href={whatsappLink(c.phone, msg)} target="_blank" rel="noreferrer">WhatsApp {fmtPhone(c.phone)}</a>}
-                  {a.status === 'pending' && <>
+                  {canChangeStatus && a.status === 'pending' && <>
                     <button className="btn small primary" disabled={busy === a.id} onClick={() => setStatus(a, 'approved')}>Aprovar</button>
                     <button className="btn small danger" disabled={busy === a.id} onClick={() => setStatus(a, 'rejected')}>Recusar</button>
                   </>}
-                  {a.status === 'approved' && <>
+                  {canChangeStatus && a.status === 'approved' && <>
                     <button className="btn small primary" disabled={busy === a.id} onClick={() => setStatus(a, 'completed')}>Concluir</button>
                     <button className="btn small danger" disabled={busy === a.id} onClick={() => setStatus(a, 'cancelled')}>Cancelar</button>
                   </>}
-                  {['pending', 'approved'].includes(a.status) && moving?.id !== a.id && (
+                  {canReschedule && ['pending', 'approved'].includes(a.status) && moving?.id !== a.id && (
                     <button className="btn small ghost" onClick={() => setMoving({ id: a.id, date: localDateOf(a.starts_at), time: fmtTime(a.starts_at) })}>Remarcar</button>
                   )}
                 </div>

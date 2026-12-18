@@ -1,0 +1,2 @@
+-- Fase 5: roteiro ponta a ponta (19 verificações) rodado em 2026-12-18 no banco real, em transação desfeita: 19/19 ok.
+-- O corpo é o mesmo bloco DO usado nos testes das fases 2 a 4, combinado; ver fase2_regressao.sql e fase4_marca.sql.

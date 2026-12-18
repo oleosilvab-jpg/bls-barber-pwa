@@ -4,15 +4,19 @@ import { errorMessage, supabase } from '../../lib/supabase'
 
 type Block = { id: string; starts_at: string; ends_at: string; reason: string | null }
 
-export default function Blocks({ org }: { org: string }) {
+/** professionalId: barbeiro bloqueando só os próprios horários. */
+export default function Blocks({ org, professionalId }: { org: string; professionalId?: string | null }) {
   const [rows, setRows] = useState<Block[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [f, setF] = useState({ date: todayISO(), allDay: true, from: '12:00', to: '14:00', endDate: todayISO(), reason: '' })
 
-  const load = () => supabase.from('blocked_dates').select('id, starts_at, ends_at, reason').eq('organization_id', org)
-    .gte('ends_at', new Date().toISOString()).order('starts_at')
+  const load = () => {
+    let q = supabase.from('blocked_dates').select('id, starts_at, ends_at, reason').eq('organization_id', org)
+    if (professionalId) q = q.eq('professional_id', professionalId)
+    return q.gte('ends_at', new Date().toISOString()).order('starts_at')
     .then(({ data, error }) => { if (error) setError(errorMessage(error)); setRows((data ?? []) as Block[]) })
-  useEffect(() => { load() }, [org]) // eslint-disable-line react-hooks/exhaustive-deps
+  }
+  useEffect(() => { load() }, [org, professionalId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function add(e: React.FormEvent) {
     e.preventDefault()
@@ -21,7 +25,7 @@ export default function Blocks({ org }: { org: string }) {
     const starts_at = f.allDay ? spToIso(f.date, '00:00') : spToIso(f.date, f.from)
     const ends_at = f.allDay ? spToIso(end, '23:59:59') : spToIso(f.date, f.to)
     if (ends_at <= starts_at) { setError('O fim precisa ser depois do início.'); return }
-    const { error } = await supabase.from('blocked_dates').insert({ organization_id: org, starts_at, ends_at, reason: f.reason.trim() || null })
+    const { error } = await supabase.from('blocked_dates').insert({ organization_id: org, professional_id: professionalId ?? null, starts_at, ends_at, reason: f.reason.trim() || null })
     if (error) { setError(errorMessage(error)); return }
     setF({ ...f, reason: '' }); load()
   }
@@ -36,7 +40,7 @@ export default function Blocks({ org }: { org: string }) {
   return (
     <div className="stack">
       <h2>Folgas e bloqueios</h2>
-      <p className="muted small">Dias ou horários em que ninguém pode agendar.</p>
+      <p className="muted small">{professionalId ? 'Dias ou horários em que você não atende.' : 'Dias ou horários em que ninguém pode agendar.'}</p>
       <form className="card stack" onSubmit={add}>
         <label className="check"><input type="checkbox" checked={f.allDay} onChange={(e) => setF({ ...f, allDay: e.target.checked })} /> Dia inteiro</label>
         {f.allDay ? (

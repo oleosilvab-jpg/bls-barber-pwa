@@ -3,10 +3,29 @@ import { supabase, errorMessage } from './supabase'
 
 export type Service = { id: string; name: string; price: number; duration_minutes: number }
 export type Professional = { id: string; display_name: string; professional_type: string }
+export type Branding = {
+  display_name: string | null
+  logo_path: string | null
+  primary_color: string | null
+  secondary_color: string | null
+  hide_bls_branding: boolean
+}
 export type Catalog = {
   organization: { name: string; slug: string; organization_type: string }
   professionals: Professional[]
   services: Service[]
+  /** Só vem quando a barbearia tem White Label ativo. */
+  branding?: Branding | null
+}
+
+/** URL pública do logotipo guardado no bucket org-logos. */
+export function logoUrl(path: string | null | undefined): string | null {
+  return path ? supabase.storage.from('org-logos').getPublicUrl(path).data.publicUrl : null
+}
+
+/** Nome que o cliente vê: o de exibição do White Label, senão o cadastrado. */
+export function displayName(c: Catalog | null | undefined): string | undefined {
+  return c?.branding?.display_name || c?.organization.name
 }
 
 export function useCatalog(slug: string | undefined) {

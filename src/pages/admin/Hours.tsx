@@ -4,7 +4,8 @@ import { errorMessage, supabase } from '../../lib/supabase'
 
 type Av = { id?: string; weekday: number; start_time: string; end_time: string; active: boolean; professional_id: string }
 
-export default function Hours({ org }: { org: string }) {
+/** professionalId: barbeiro editando só o próprio horário. */
+export default function Hours({ org, professionalId }: { org: string; professionalId?: string | null }) {
   const [pros, setPros] = useState<{ id: string; display_name: string }[]>([])
   const [pro, setPro] = useState<string | null>(null)
   const [rows, setRows] = useState<Av[]>([])
@@ -12,9 +13,11 @@ export default function Hours({ org }: { org: string }) {
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
-    supabase.from('professionals').select('id, display_name').eq('organization_id', org).eq('active', true).order('display_name')
+    let q = supabase.from('professionals').select('id, display_name').eq('organization_id', org).eq('active', true)
+    if (professionalId) q = q.eq('id', professionalId)
+    q.order('display_name')
       .then(({ data }) => { setPros(data ?? []); if (data?.[0]) setPro(data[0].id) })
-  }, [org])
+  }, [org, professionalId])
 
   useEffect(() => {
     if (!pro) return
