@@ -5,6 +5,7 @@ import Services from './Services'
 import Hours from './Hours'
 import Blocks from './Blocks'
 import Settings from './Settings'
+import BrandPage from './Brand'
 import { useMyOrg } from '../../lib/myOrgs'
 
 /** agendaView: aba da agenda que abre primeiro (o app das barbearias abre no dia de hoje). */
@@ -24,6 +25,7 @@ export default function Admin({ agendaView }: { agendaView?: View } = {}) {
         <NavLink to="/painel/horarios">Horários</NavLink>
         <NavLink to="/painel/bloqueios">Folgas</NavLink>
         <NavLink to="/painel/ajustes">Ajustes</NavLink>
+        <NavLink to="/painel/marca">Plano</NavLink>
       </nav>
       <Routes>
         <Route index element={<Agenda org={org} initialView={agendaView} orgName={myOrg?.name} />} />
@@ -31,6 +33,7 @@ export default function Admin({ agendaView }: { agendaView?: View } = {}) {
         <Route path="horarios" element={<Hours org={org} />} />
         <Route path="bloqueios" element={<Blocks org={org} />} />
         <Route path="ajustes" element={<Settings org={org} />} />
+        <Route path="marca" element={<BrandPage org={org} />} />
       </Routes>
     </div>
   )

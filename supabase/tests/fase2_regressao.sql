@@ -58,7 +58,7 @@ begin
   begin
     perform * from public.submit_authenticated_booking_request_v2(v_b_slug, v_prof_bb, 'Cliente Teste', '47999990000', null, v_svc,
       (v_date + time '10:00') at time zone 'America/Sao_Paulo', 'Rua X', '1', 'Centro', 'Itajaí', gen_random_uuid(), null);
-    r := r || '09 agendamento em B pendente: FALHOU (foi aceito)';
+    r := r || text '09 agendamento em B pendente: FALHOU (foi aceito)';
   exception when others then r := r || ('09 agendamento em B pendente bloqueado: ' || sqlerrm); end;
   execute 'reset role';
 
@@ -99,7 +99,7 @@ begin
   r := r || ('20 barbeiro aprova (espera 1 linha): ' || v_n);
   begin
     update public.appointments set starts_at = starts_at + interval '1 hour' where id = v_appt;
-    r := r || '21 barbeiro remarcar: FALHOU (foi aceito)';
+    r := r || text '21 barbeiro remarcar: FALHOU (foi aceito)';
   exception when others then r := r || ('21 barbeiro não remarca: ' || sqlerrm); end;
   execute 'reset role';
 
@@ -118,7 +118,7 @@ begin
   r := r || ('25 dono A renomeia B (espera 0): ' || v_n);
   begin
     insert into public.services (organization_id, name, price, duration_minutes) values (v_b, 'x', 1, 10);
-    r := r || '26 dono A cria serviço em B: FALHOU (foi aceito)';
+    r := r || text '26 dono A cria serviço em B: FALHOU (foi aceito)';
   exception when others then r := r || ('26 dono A não cria serviço em B: ' || sqlerrm); end;
   execute 'reset role';
 

@@ -14,17 +14,17 @@ begin
   execute 'reset role';
   begin
     update public.organizations set slug = 'painel' where id = (v_j->>'id')::uuid;
-    r := r || '06 trocar para slug reservado: FALHOU (aceito)';
+    r := r || text '06 trocar para slug reservado: FALHOU (aceito)';
   exception when others then r := r || ('06 slug reservado bloqueado: ' || sqlerrm); end;
   begin
     update public.organizations set slug = 'Com Espaço' where id = (v_j->>'id')::uuid;
-    r := r || '07 slug com formato inválido: FALHOU (aceito)';
+    r := r || text '07 slug com formato inválido: FALHOU (aceito)';
   exception when others then r := r || ('07 formato inválido bloqueado: ' || sqlerrm); end;
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   execute 'set local role anon';
   begin
     perform public.is_slug_available('x');
-    r := r || '08 anon chama is_slug_available: FALHOU (aceito)';
+    r := r || text '08 anon chama is_slug_available: FALHOU (aceito)';
   exception when others then r := r || ('08 anon sem acesso: ' || sqlerrm); end;
   r := r || ('09 catálogo do Leo continua: ' || coalesce(public.get_public_booking_catalog('bls-barber-pro-leo-silva')->'organization'->>'slug','null'));
   execute 'reset role';

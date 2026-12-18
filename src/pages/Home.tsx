@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useCatalog } from '../lib/catalog'
+import { displayName, useCatalog } from '../lib/catalog'
 import { setOrg, useOrg } from '../lib/org'
 import { brl } from '../lib/format'
 
@@ -23,7 +23,7 @@ export default function Home() {
     <div className="stack">
       <section className="hero">
         <p className="eyebrow">Barbeiro a domicílio</p>
-        <h1>{catalog?.organization.name ?? org?.name}</h1>
+        <h1>{displayName(catalog) ?? org?.name}</h1>
         <button className="link left" onClick={() => setOrg(null)}>Trocar barbearia</button>
         <p className="muted">Escolha o serviço, o dia e o horário. O barbeiro vai até você.</p>
         <Link to="/agendar" className="btn primary big">Agendar agora</Link>

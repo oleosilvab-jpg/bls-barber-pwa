@@ -10,11 +10,20 @@ import NewPassword from './pages/NewPassword'
 import { RETURN_KEY } from './pages/Login'
 import Shops from './pages/Shops'
 import { useOrg } from './lib/org'
+import { displayName, logoUrl, useCatalog } from './lib/catalog'
 
 export default function App() {
   const { session, isManager, recovering, ready } = useAuth()
   const nav = useNavigate()
   const org = useOrg()
+  const { catalog } = useCatalog(org?.slug)
+  const brand = catalog?.branding ?? null
+  // White Label: as cores da barbearia substituem o dourado BLS durante o agendamento.
+  useEffect(() => {
+    const root = document.documentElement.style
+    if (brand?.primary_color) root.setProperty('--gold', brand.primary_color); else root.removeProperty('--gold')
+    if (brand?.secondary_color || brand?.primary_color) root.setProperty('--gold-2', (brand.secondary_color || brand.primary_color)!); else root.removeProperty('--gold-2')
+  }, [brand?.primary_color, brand?.secondary_color])
   useEffect(() => {
     const back = sessionStorage.getItem(RETURN_KEY)
     if (session && back) { sessionStorage.removeItem(RETURN_KEY); nav(back, { replace: true }) }
@@ -32,7 +41,13 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <Link to="/" className="brand">BLS <span>Barber</span></Link>
+        {brand ? (
+          <Link to="/" className="brand custom">
+            {brand.logo_path && <img src={logoUrl(brand.logo_path)!} alt="" />}
+            {displayName(catalog)}
+            {!brand.hide_bls_branding && <span className="powered">com BLS Barber</span>}
+          </Link>
+        ) : <Link to="/" className="brand">BLS <span>Barber</span></Link>}
         <Link to="/conta" className="chip">Minha conta</Link>
       </header>
       <main className="content">
