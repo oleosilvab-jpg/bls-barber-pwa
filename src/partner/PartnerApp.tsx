@@ -71,7 +71,7 @@ export default function PartnerApp() {
     return (
       <Shell tabs={adminTab ? <><NavLink to="/" end>Cadastro</NavLink>{adminTab}</> : undefined}>
         <Routes>
-          {blsAdmin && <Route path="/bls" element={<BlsAdmin />} />}
+          {blsAdmin && <Route path="/bls/*" element={<BlsAdmin />} />}
           <Route path="*" element={<Register />} />
         </Routes>
       </Shell>
@@ -83,7 +83,7 @@ export default function PartnerApp() {
     return (
       <Shell tabs={adminTab ? <><NavLink to="/" end>Acesso</NavLink>{adminTab}</> : undefined}>
         <Routes>
-          {blsAdmin && <Route path="/bls" element={<BlsAdmin />} />}
+          {blsAdmin && <Route path="/bls/*" element={<BlsAdmin />} />}
           <Route path="*" element={<Renew org={membership.organization_id} sub={sub} isManager={isManager} onSent={reloadSub} />} />
         </Routes>
       </Shell>
@@ -124,7 +124,7 @@ export default function PartnerApp() {
       <Routes>
         <Route path="/configurar" element={<Start org={membership.organization_id} />} />
         <Route path="/painel/*" element={<Admin agendaView="today" />} />
-        {blsAdmin && <Route path="/bls" element={<BlsAdmin />} />}
+        {blsAdmin && <Route path="/bls/*" element={<BlsAdmin />} />}
         <Route path="*" element={<Navigate to="/painel" replace />} />
       </Routes>
     </Shell>

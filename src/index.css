@@ -124,3 +124,7 @@ section[id] { scroll-margin-top: 72px; }
 .swatch { display: flex; gap: 10px; align-items: center; }
 .swatch input[type=color] { width: 44px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; }
 .logo-preview { height: 56px; width: auto; max-width: 200px; object-fit: contain; background: var(--surface2); border-radius: 8px; padding: 6px; }
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+@media (min-width: 640px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+.stat { display: flex; flex-direction: column; gap: 2px; padding: 12px; }
+.stat b { font-size: 1.5rem; color: var(--gold); }
