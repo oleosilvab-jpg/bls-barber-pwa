@@ -60,14 +60,14 @@ export function diario(d: Dados): LinhaDiario[] {
   for (const p of d.pacotes) {
     if (p.status === 'Cancelado') continue
     // Modelo, Diário linha 9: a venda do pacote é uma linha própria ("Venda de pacote"), com comissão pela regra normal.
-    const taxa = taxaComissao(d, { itemId: '', tipo: 'Serviço', barbeiroId: p.barbeiroId, operacao: 'Venda de pacote', taxaHistorica: null })
+    const taxa = taxaComissao(d, { itemId: '', tipo: 'Serviço', barbeiroId: p.barbeiroId, operacao: 'Venda de pacote', taxaHistorica: p.taxaHistorica ?? null })
     const valor = round2(p.valor)
     const comissao = round2(valor * taxa)
     const naoPago = p.pagamento === 'Fiado'
     rows.push({
       id: p.id, data: p.vendidoEm, cliente: nomeCli(p.clienteId), barbeiro: nomeBar(p.barbeiroId), item: p.nome, tipo: 'Serviço', valor,
       pagamento: p.pagamento, comissao, liquido: round2(valor - comissao), taxa: valor ? taxa : 0, pago: naoPago ? 0 : valor,
-      recebidoEm: naoPago ? null : p.vendidoEm, comandaId: p.id, agendaId: '', operacao: 'Venda de pacote', taxaHistorica: null,
+      recebidoEm: naoPago ? null : p.vendidoEm, comandaId: p.id, agendaId: '', operacao: 'Venda de pacote', taxaHistorica: p.taxaHistorica ?? null,
       barbeiroId: p.barbeiroId, clienteId: p.clienteId,
     })
   }

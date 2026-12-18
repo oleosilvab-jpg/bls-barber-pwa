@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth'
 import Login from '../pages/Login'
 import NewPassword from '../pages/NewPassword'
@@ -12,6 +12,7 @@ import Agenda from '../pages/admin/Agenda'
 import { useMyOrg } from '../lib/myOrgs'
 import { useMySubscription } from '../lib/subscription'
 import Renew from './Renew'
+import GestaoApp from '../gestao/GestaoApp'
 
 function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.ReactNode }) {
   const { session, signOut } = useAuth()
@@ -32,6 +33,7 @@ export default function PartnerApp() {
   const [blsAdmin, setBlsAdmin] = useState(false)
   const myOrg = useMyOrg(membership?.organization_id)
   const { sub, reload: reloadSub } = useMySubscription(membership?.organization_id)
+  const { pathname } = useLocation()
 
   useEffect(() => {
     if (!session) return
@@ -39,6 +41,9 @@ export default function PartnerApp() {
     supabase.rpc('am_i_bls_admin').then(({ data }) => { if (alive) setBlsAdmin(data === true) })
     return () => { alive = false }
   }, [session])
+
+  // Demonstração da gestão com dados fictícios, aberta sem login para a validação do piloto.
+  if (pathname === '/demo-gestao') return <GestaoApp orgName="Barbearia Dom Marza" />
 
   if (recovering) return <NewPassword />
   if (!ready) return <div className="app" />
@@ -89,6 +94,9 @@ export default function PartnerApp() {
       </Shell>
     )
   }
+  // A gestão ocupa a tela toda, com a navegação própria (Agenda, Comanda, Clientes, Caixa, Resumo, Config…).
+  if (isManager && pathname === '/gestao') return <GestaoApp orgName={myOrg?.name} papelInicial={membership.role} voltar="#/painel" />
+
   const expiring = sub?.days_left != null && sub.days_left <= 5 && (
     <p className="note">Seu acesso vence em {sub.days_left} dia{sub.days_left === 1 ? '' : 's'}. Fale com a equipe BLS para renovar.</p>
   )
@@ -117,6 +125,7 @@ export default function PartnerApp() {
   return (
     <Shell tabs={<>
       <NavLink to="/painel">Agenda</NavLink>
+      <NavLink to="/gestao">Gestão</NavLink>
       <NavLink to="/configurar">Minha barbearia</NavLink>
       {adminTab}
     </>}>

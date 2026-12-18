@@ -106,6 +106,8 @@ export type Pacote = Base & {
   vendidoEm: string
   valor: number
   pagamento: Pagamento
+  /** Taxa de comissão gravada na venda (Diário P). Vazia = regra atual da Config, como no modelo. */
+  taxaHistorica?: number | null
   status: 'Ativo' | 'Encerrado' | 'Cancelado'
 }
 export type UsoPacote = Base & { pacoteId: string; comandaId: string | null; data: string; tipo: 'cabelo' | 'barba'; status: 'ativo' | 'cancelado' }
