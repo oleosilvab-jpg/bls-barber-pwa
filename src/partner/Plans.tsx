@@ -15,7 +15,7 @@ const CARDS = [
 ]
 
 /** Vitrine dos planos na tela inicial do app Pro (antes do cadastro). */
-export default function Plans() {
+export default function Plans({ only }: { only?: string[] } = {}) {
   const [prices, setPrices] = useState<Record<string, number>>(FALLBACK)
   useEffect(() => {
     Promise.all([
@@ -31,12 +31,12 @@ export default function Plans() {
   return (
     <section className="plans stack">
       <div>
-        <p className="eyebrow">Planos BLS Barber Pro</p>
+        <p className="eyebrow">{only ? 'Plano' : 'Planos BLS Barber Pro'}</p>
         <h2>Comece com 30 dias grátis</h2>
         <p className="muted small">Depois, uma mensalidade simples. Sem taxa por agendamento.</p>
       </div>
       <div className="plan-grid">
-        {CARDS.map((c) => (
+        {CARDS.filter((c) => !only || only.includes(c.code)).map((c) => (
           <article key={c.code} className={'plan-card' + (c.best ? ' best' : '')}>
             {c.best && <span className="plan-badge">Mais escolhido</span>}
             <h3>{c.title}</h3>
