@@ -16,10 +16,15 @@ await page.goto(URL)
 await page.evaluate(() => localStorage.clear())
 await page.reload()
 
-const nav = (t) => page.getByRole('navigation').getByRole('button', { name: t, exact: true }).click()
+const nav = async (t) => {
+  const abrir = page.getByRole('button', { name: 'Abrir menu' })
+  if (await abrir.isVisible()) { await abrir.click(); await page.waitForTimeout(250) }
+  await page.getByRole('navigation').getByRole('button', { name: t, exact: true }).click()
+}
 const status = () => page.locator('.g-status').innerText()
 const metric = async (label) => (await page.locator('.g-metrics div', { has: page.locator('small', { hasText: new RegExp(`^${label}$`) }) }).locator('strong').innerText()).replace(/\s/g, ' ')
 const dlg = () => page.locator('dialog[open]')
+const area = page.locator('section[aria-label="Área de trabalho"]')
 const passo = async (nome, f) => { try { await f(); console.log('ok  ', nome) } catch (e) { console.log('FALHOU', nome, '\n   ', e.message.split('\n').slice(0, 6).join(' | ')); process.exitCode = 1 } }
 const shot = async (n) => shots && page.screenshot({ path: `${shots}/${n}.png`, fullPage: true })
 
@@ -66,8 +71,8 @@ await passo('Comanda a partir da agenda: corte + produto em Pix entra no caixa e
   await page.locator('.g-slot.booked', { hasText: 'Cliente Exemplo D' }).getByRole('button').click()
   await page.locator('.g-detail').getByRole('button', { name: 'Comanda', exact: true }).click()
   await page.getByRole('button', { name: '+ produto' }).click()
-  await page.getByLabel('Produto', { exact: true }).selectOption({ label: 'Produto exemplo' })
-  await page.getByLabel('Forma de pagamento').selectOption('Pix')
+  await area.getByLabel('Produto', { exact: true }).selectOption({ label: 'Produto exemplo' })
+  await area.getByLabel('Forma de pagamento').selectOption('Pix')
   assert.equal(await metric('Total'), 'R$ 94,00')
   await shot('03-comanda')
   await page.getByRole('button', { name: 'Finalizar comanda' }).click()
@@ -82,7 +87,7 @@ await passo('Reabrir a comanda e editar atualiza a mesma venda (sem duplicar)', 
   await nav('Agenda')
   await page.locator('.g-slot.booked', { hasText: 'Cliente Exemplo D' }).getByRole('button').click()
   await page.getByRole('button', { name: 'Reabrir comanda' }).click()
-  await page.getByLabel('Valor (R$)').first().fill('80')
+  await area.getByLabel('Valor (R$)').first().fill('80')
   await page.getByRole('button', { name: 'Finalizar comanda' }).click()
   assert.match(await status(), /Mesma comanda atualizada/)
   await nav('Caixa')
@@ -92,17 +97,17 @@ await passo('Reabrir a comanda e editar atualiza a mesma venda (sem duplicar)', 
 
 await passo('Valor pago diferente do total é bloqueado', async () => {
   await nav('Comanda')
-  await page.getByLabel('Cliente').selectOption({ label: 'Cliente Exemplo A' })
-  await page.getByLabel('Serviço').selectOption({ label: 'Barba exemplo' })
-  await page.getByLabel('Forma de pagamento').selectOption('Dinheiro')
-  await page.getByLabel('Valor pago (R$)').fill('40')
+  await area.getByLabel('Cliente').selectOption({ label: 'Cliente Exemplo A' })
+  await area.getByLabel('Serviço').selectOption({ label: 'Barba exemplo' })
+  await area.getByLabel('Forma de pagamento').selectOption('Dinheiro')
+  await area.getByLabel('Valor pago (R$)').fill('40')
   await page.getByRole('button', { name: 'Finalizar comanda' }).click()
   assert.match(await status(), /Valor pago difere/)
 })
 
 await passo('Fiado vai para A receber e não entra no caixa; entrada de saldo quita', async () => {
-  await page.getByLabel('Valor pago (R$)').fill('')
-  await page.getByLabel('Forma de pagamento').selectOption('Fiado')
+  await area.getByLabel('Valor pago (R$)').fill('')
+  await area.getByLabel('Forma de pagamento').selectOption('Fiado')
   await page.getByRole('button', { name: 'Finalizar comanda' }).click()
   await nav('Caixa')
   assert.equal(await metric('Recebido'), 'R$ 204,00')
@@ -162,11 +167,11 @@ await passo('Pacote: venda entra no Diário e o uso na comanda baixa um crédito
   await dlg().getByLabel('Valor (R$)').fill('120')
   await dlg().getByRole('button', { name: 'Salvar venda' }).click()
   await nav('Comanda')
-  await page.getByLabel('Cliente').selectOption({ label: 'Cliente Exemplo A' })
-  await page.getByLabel('Serviço').selectOption({ label: 'Corte exemplo' })
-  await page.getByLabel('Valor (R$)').first().fill('0')
-  await page.getByLabel('Forma de pagamento').selectOption('Pacote')
-  await page.getByLabel('Pacote do cliente').selectOption({ index: 1 })
+  await area.getByLabel('Cliente').selectOption({ label: 'Cliente Exemplo A' })
+  await area.getByLabel('Serviço').selectOption({ label: 'Corte exemplo' })
+  await area.getByLabel('Valor (R$)').first().fill('0')
+  await area.getByLabel('Forma de pagamento').selectOption('Pacote')
+  await area.getByLabel('Pacote do cliente').selectOption({ index: 1 })
   await page.getByRole('button', { name: 'Finalizar comanda' }).click()
   await nav('Pacotes')
   await page.locator('.g-record', { hasText: 'Cliente Exemplo A' }).getByText('Cabelo 3/4').waitFor()
@@ -177,7 +182,7 @@ await passo('Clientes: cadastro e busca', async () => {
   await page.getByRole('button', { name: '+ cliente' }).click()
   await dlg().getByLabel('Nome').fill('Cliente Exemplo E')
   await dlg().getByRole('button', { name: 'Salvar' }).click()
-  await page.getByLabel('Buscar nome').fill('exemplo e')
+  await area.getByLabel('Buscar nome').fill('exemplo e')
   assert.equal(await page.locator('.g-record').count(), 1)
 })
 
@@ -196,7 +201,7 @@ await passo('Config: comissão nova só muda lançamentos sem taxa gravada (linh
 
 await passo('Metas: definir meta e ver % no Dashboard', async () => {
   await nav('Metas')
-  const inp = page.getByLabel('Meta de faturamento de Maio')
+  const inp = area.getByLabel('Meta de faturamento de Maio')
   await inp.fill('500'); await inp.blur()
   await nav('Dashboard')
   await page.getByText('de R$ 500,00').waitFor()
@@ -208,7 +213,7 @@ await passo('Sincronização: pendente → sincronizado; falha vira erro e recup
   await page.waitForTimeout(2500)
   assert.equal(await metric('Pendente'), '0')
   assert.equal(await metric('Erro'), '0')
-  await page.getByLabel('Simular Google fora do ar').check()
+  await area.getByLabel('Simular Google fora do ar').check()
   await nav('Despesas')
   await page.getByRole('button', { name: '+ despesa' }).click()
   await dlg().getByLabel('Descrição').fill('Energia teste')
@@ -217,7 +222,7 @@ await passo('Sincronização: pendente → sincronizado; falha vira erro e recup
   await page.locator('.g-record', { hasText: 'Energia teste' }).getByText('Pendente').waitFor()
   await page.locator('.g-record', { hasText: 'Energia teste' }).getByText('Erro').waitFor({ timeout: 5000 })
   await nav('Sincronização')
-  await page.getByLabel('Simular Google fora do ar').uncheck()
+  await area.getByLabel('Simular Google fora do ar').uncheck()
   await page.getByRole('button', { name: 'Tentar de novo agora' }).click()
   await page.waitForTimeout(2000)
   assert.equal(await metric('Erro'), '0')
@@ -226,7 +231,7 @@ await passo('Sincronização: pendente → sincronizado; falha vira erro e recup
 
 await passo('Barbeiro vê só Agenda, Comanda, Clientes e Minhas comissões', async () => {
   await page.getByLabel('Ver como').selectOption('barber')
-  const botoes = await page.getByRole('navigation').getByRole('button').allInnerTexts()
+  const botoes = await page.getByRole('navigation').getByRole('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')))
   assert.deepEqual(botoes, ['Agenda', 'Comanda', 'Clientes', 'Minhas comissões'])
 })
 
@@ -237,9 +242,36 @@ await passo('Consulta do dono é somente leitura', async () => {
   assert.equal(await page.getByRole('button', { name: 'Encaixe' }).count(), 0)
 })
 
-await passo('Desktop: layout sem rolagem horizontal', async () => {
-  await page.setViewportSize({ width: 1280, height: 900 })
+await passo('Menu lateral no celular abre e fecha; Voltar retorna à tela anterior', async () => {
   await page.getByRole('button', { name: 'Voltar à gestão' }).click()
+  await nav('Caixa')
+  await nav('Despesas')
+  assert.equal(await page.locator('.g-crumb').innerText(), 'Despesas')
+  await page.getByRole('button', { name: 'Voltar', exact: true }).click()
+  assert.equal(await page.locator('.g-crumb').innerText(), 'Caixa')
+  await page.getByRole('button', { name: 'Abrir menu' }).click()
+  await page.waitForTimeout(250)
+  assert.ok(await page.locator('.g-menu-open').count())
+  await page.getByRole('button', { name: 'Fechar menu' }).click()
+  assert.equal(await page.locator('.g-menu-open').count(), 0)
+  await shot('07-menu-celular')
+})
+
+await passo('Desktop: menu à esquerda minimiza e expande', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const largura = () => page.locator('.g-side').evaluate((e) => e.getBoundingClientRect().width)
+  assert.ok((await largura()) > 200)
+  await page.getByRole('button', { name: 'Minimizar menu' }).click()
+  await page.waitForTimeout(300)
+  assert.ok((await largura()) < 80)
+  await nav('Dashboard')
+  await shot('08-menu-minimizado')
+  await page.getByRole('button', { name: 'Expandir menu' }).click()
+  await page.waitForTimeout(300)
+  assert.ok((await largura()) > 200)
+})
+
+await passo('Desktop: layout sem rolagem horizontal', async () => {
   await nav('Resumo'); await page.getByRole('button', { name: 'Ano', exact: true }).click()
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
   await shot('06-resumo-desktop')

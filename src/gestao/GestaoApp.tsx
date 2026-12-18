@@ -13,6 +13,10 @@ const PRINCIPAIS = ['Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config'
 const FINANCEIRO = ['Dashboard', 'Despesas', 'Entradas', 'A receber', 'Pacotes', 'Estoque', 'Comissões', 'Metas', 'Dias do mês', 'Sincronização'] as const
 type Tela = (typeof PRINCIPAIS)[number] | (typeof FINANCEIRO)[number]
 const TELAS_BARBEIRO: Tela[] = ['Agenda', 'Comanda', 'Clientes', 'Comissões']
+const ICONES: Record<Tela, string> = {
+  Agenda: '📅', Comanda: '🧾', Clientes: '👥', Caixa: '💰', Resumo: '📋', Config: '⚙️', Dashboard: '📊', Despesas: '💸', Entradas: '📥',
+  'A receber': '⏳', Pacotes: '🎟️', Estoque: '📦', Comissões: '✂️', Metas: '🎯', 'Dias do mês': '🗓️', Sincronização: '🔄',
+}
 
 type Ctx = {
   d: Dados; day: string; setDay: (s: string) => void; hoje: string; ro: boolean; papel: Papel; eu: string
@@ -26,7 +30,16 @@ function tentar(ctx: Ctx, f: () => unknown, ok: string) {
 
 export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar }: { orgName?: string; papelInicial?: Papel; voltar?: string }) {
   const { dados: d } = st.useGestao()
-  const [tela, setTela] = useState<Tela>('Agenda')
+  const [tela, setTelaBruta] = useState<Tela>('Agenda')
+  const [historico, setHistorico] = useState<Tela[]>([])
+  const [menuAberto, setMenuAberto] = useState(false)
+  const [minimizado, setMinimizado] = useState(() => { try { return localStorage.getItem('bls-gestao-menu') === 'min' } catch { return false } })
+  const setTela = (t: Tela) => {
+    if (t !== tela) setHistorico((h) => [...h.slice(-29), tela])
+    setTelaBruta(t)
+    setMenuAberto(false)
+  }
+  const minimizar = (v: boolean) => { setMinimizado(v); try { localStorage.setItem('bls-gestao-menu', v ? 'min' : '') } catch { /* ignora */ } }
   const [day, setDay] = useState(HOJE_DEMO)
   const [ro, setRo] = useState(false)
   const [papel, setPapel] = useState<Papel>(papelInicial)
@@ -81,20 +94,35 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   const semWhats = d.clientes.filter((c) => c.ativo && !c.telefone).length
 
   return (
-    <div className="gestao">
-      <main>
-        <div className="g-banner">Versão piloto com dados fictícios. Os dados ficam só neste aparelho e a sincronização com o Google Sheets é simulada.</div>
-        <header className="g-brand"><span className="g-mark" aria-hidden="true">BLS</span><div><h1>{orgName}</h1><small>BLS Barber Pro · Gestão{voltar && <> · <a href={voltar} style={{ color: 'inherit' }}>voltar ao painel</a></>}</small></div></header>
-        <nav className="g-nav" aria-label="Telas de gestão">
+    <div className={`gestao g-layout${minimizado ? ' g-min' : ''}${menuAberto ? ' g-menu-open' : ''}`}>
+      <aside className="g-side" aria-label="Menu da gestão">
+        <div className="g-side-head">
+          <span className="g-mark g-mark-sm" aria-hidden="true">BLS</span>
+          <span className="g-side-title">Gestão</span>
+          <button className="g-icon g-only-desktop" onClick={() => minimizar(!minimizado)} aria-label={minimizado ? 'Expandir menu' : 'Minimizar menu'} title={minimizado ? 'Expandir menu' : 'Minimizar menu'}>{minimizado ? '»' : '«'}</button>
+          <button className="g-icon g-only-mobile" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">×</button>
+        </div>
+        <nav className="g-menu" aria-label="Telas de gestão">
           {PRINCIPAIS.filter((t) => permitidas.includes(t)).map((t) => (
-            <button key={t} className={telaAtual === t ? 'active' : ''} aria-current={telaAtual === t ? 'page' : undefined} onClick={() => ctx.go(t)}>{t}</button>
+            <button key={t} className={telaAtual === t ? 'active' : ''} aria-current={telaAtual === t ? 'page' : undefined} aria-label={t} title={t} onClick={() => ctx.go(t)}><span className="g-ico" aria-hidden="true">{ICONES[t]}</span><span className="g-txt">{t}</span></button>
           ))}
+          <div className="g-sep" role="presentation"><span className="g-txt">Financeiro e relatórios</span></div>
+          {FINANCEIRO.filter((t) => permitidas.includes(t)).map((t) => {
+            const rot = papel === 'barber' && t === 'Comissões' ? 'Minhas comissões' : t
+            return <button key={t} className={telaAtual === t ? 'active' : ''} aria-current={telaAtual === t ? 'page' : undefined} aria-label={rot} title={rot} onClick={() => ctx.go(t)}><span className="g-ico" aria-hidden="true">{ICONES[t]}</span><span className="g-txt">{rot}</span></button>
+          })}
         </nav>
-        <nav className="g-nav g-nav2" aria-label="Financeiro e relatórios">
-          {FINANCEIRO.filter((t) => permitidas.includes(t)).map((t) => (
-            <button key={t} className={telaAtual === t ? 'active' : ''} aria-current={telaAtual === t ? 'page' : undefined} onClick={() => ctx.go(t)}>{papel === 'barber' && t === 'Comissões' ? 'Minhas comissões' : t}</button>
-          ))}
-        </nav>
+        {voltar && <a className="g-side-foot" href={voltar} title="Voltar ao painel"><span className="g-ico" aria-hidden="true">⌂</span><span className="g-txt">Voltar ao painel</span></a>}
+      </aside>
+      <div className="g-scrim" onClick={() => setMenuAberto(false)} aria-hidden="true" />
+      <main>
+        <div className="g-topbar">
+          <button className="g-only-mobile" onClick={() => setMenuAberto(true)} aria-label="Abrir menu" aria-expanded={menuAberto}>☰ Menu</button>
+          <button onClick={() => { const h = [...historico]; const t = h.pop(); if (t) { setHistorico(h); setTelaBruta(t); setMsg({ s: '', erro: false }) } else if (voltar) location.href = voltar }} disabled={!historico.length && !voltar} aria-label="Voltar">← Voltar</button>
+          <span className="g-crumb">{telaAtual}</span>
+        </div>
+        <div className="g-banner">Versão piloto com dados fictícios. Os dados ficam só neste aparelho e a sincronização com o Google Sheets é simulada.</div>
+        <header className="g-brand"><span className="g-mark" aria-hidden="true">BLS</span><div><h1>{orgName}</h1><small>BLS Barber Pro · Gestão</small></div></header>
         <div className="g-actions g-mode">
           <label className="g-label" style={{ minWidth: 190 }}>Ver como
             <select value={papel} onChange={(e) => { setPapel(e.target.value as Papel); setRo(false); setTela('Agenda') }}>

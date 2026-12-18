@@ -3,7 +3,42 @@
   color-scheme:dark;background:var(--g-bg);color:var(--g-ink);font:15px/1.5 system-ui,sans-serif;min-height:100dvh}
 .gestao *{box-sizing:border-box}
 .gestao button,.gestao input,.gestao select{font:inherit}
-.gestao main{width:min(100%,960px);margin:auto;background:var(--g-panel);min-height:100dvh;padding:16px 14px 40px}
+.gestao main{width:100%;min-width:0;background:var(--g-panel);min-height:100dvh;padding:12px 18px 40px}
+/* Menu lateral à esquerda: fixo no computador (pode minimizar), gaveta no celular */
+.g-layout{display:grid;grid-template-columns:232px minmax(0,1fr);transition:grid-template-columns .2s}
+.g-layout.g-min{grid-template-columns:64px minmax(0,1fr)}
+.g-side{position:sticky;top:0;height:100dvh;overflow-y:auto;background:#0c0b08;border-right:1px solid var(--g-line);display:flex;flex-direction:column;padding:12px 8px;gap:6px;z-index:20}
+.g-side-head{display:flex;align-items:center;gap:8px;padding:0 4px 10px;border-bottom:1px solid var(--g-line)}
+.g-side-title{flex:1;color:var(--g-gold);font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+.g-mark.g-mark-sm{width:36px;height:36px;font-size:11px;border-width:1.5px}
+.gestao .g-icon{min-height:36px;min-width:36px;padding:0 8px}
+.g-menu{display:flex;flex-direction:column;gap:3px;margin-top:6px}
+.gestao .g-menu button{display:flex;align-items:center;gap:10px;border-color:transparent;text-align:left;min-height:42px;padding:6px 10px;font-weight:600}
+.gestao .g-menu button:hover{border-color:var(--g-line);background:#16130e}
+.gestao .g-menu button.active{background:var(--g-gold);color:#151007;border-color:var(--g-gold)}
+.g-ico{width:22px;text-align:center;flex:none;font-size:17px;line-height:1}
+.g-sep{margin:10px 10px 2px;color:var(--g-soft);font-size:11px;text-transform:uppercase;letter-spacing:.08em;border-top:1px solid var(--g-line);padding-top:10px}
+.g-side-foot{margin-top:auto;display:flex;align-items:center;gap:10px;color:var(--g-soft);text-decoration:none;padding:10px;border-top:1px solid var(--g-line);font-size:.9rem}
+.g-min .g-txt,.g-min .g-side-title{display:none}
+.g-min .g-side-head{flex-direction:column}
+.gestao.g-min .g-menu button{justify-content:center;padding:6px}
+.g-min .g-sep{margin:8px 4px 2px;padding-top:6px}
+.g-min .g-side-foot{justify-content:center}
+.g-topbar{display:flex;align-items:center;gap:8px;margin-bottom:10px;position:sticky;top:0;z-index:10;background:var(--g-panel);padding:6px 0}
+.g-crumb{color:var(--g-soft);font-size:.85rem;margin-left:4px}
+.g-scrim{display:none}
+.g-only-mobile{display:none!important}
+@media(max-width:760px){
+  .g-layout,.g-layout.g-min{grid-template-columns:minmax(0,1fr)}
+  .g-side{position:fixed;left:0;top:0;bottom:0;width:250px;transform:translateX(-105%);transition:transform .2s;box-shadow:4px 0 24px #000a}
+  .g-menu-open .g-side{transform:none}
+  .g-menu-open .g-scrim{display:block;position:fixed;inset:0;background:#000a;z-index:15}
+  .g-only-mobile{display:inline-flex!important}
+  .g-only-desktop{display:none!important}
+  .g-min .g-txt,.g-min .g-side-title{display:inline}
+  .gestao.g-min .g-menu button{justify-content:flex-start;padding:6px 10px}
+  .gestao main{padding:8px 12px 40px}
+}
 .gestao button{cursor:pointer;min-height:44px;padding:7px 12px;border:1px solid var(--g-gold);border-radius:5px;background:transparent;color:var(--g-gold);font-weight:600}
 .gestao button:disabled{opacity:.5;cursor:default}
 .gestao button.active,.gestao .g-primary{background:var(--g-gold);color:#151007}
