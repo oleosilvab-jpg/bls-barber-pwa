@@ -10,6 +10,8 @@ import Start from './Start'
 import BlsAdmin from './BlsAdmin'
 import Agenda from '../pages/admin/Agenda'
 import { useMyOrg } from '../lib/myOrgs'
+import { useMySubscription } from '../lib/subscription'
+import Renew from './Renew'
 
 function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.ReactNode }) {
   const { session, signOut } = useAuth()
@@ -29,6 +31,7 @@ export default function PartnerApp() {
   const { ready, session, recovering, membership, membershipReady, isManager } = useAuth()
   const [blsAdmin, setBlsAdmin] = useState(false)
   const myOrg = useMyOrg(membership?.organization_id)
+  const { sub, reload: reloadSub } = useMySubscription(membership?.organization_id)
 
   useEffect(() => {
     if (!session) return
@@ -75,6 +78,21 @@ export default function PartnerApp() {
     )
   }
 
+  // Mensalidade vencida: bloqueia o app Pro (o Admin BLS continua acessível para a equipe BLS).
+  if (sub && !sub.access_active) {
+    return (
+      <Shell tabs={adminTab ? <><NavLink to="/" end>Acesso</NavLink>{adminTab}</> : undefined}>
+        <Routes>
+          {blsAdmin && <Route path="/bls" element={<BlsAdmin />} />}
+          <Route path="*" element={<Renew org={membership.organization_id} sub={sub} isManager={isManager} onSent={reloadSub} />} />
+        </Routes>
+      </Shell>
+    )
+  }
+  const expiring = sub?.days_left != null && sub.days_left <= 5 && (
+    <p className="note">Seu acesso vence em {sub.days_left} dia{sub.days_left === 1 ? '' : 's'}. Fale com a equipe BLS para renovar.</p>
+  )
+
   if (!isManager) {
     // Barbeiro da equipe: só a própria agenda (o banco já filtra pelos agendamentos dele).
     return (
@@ -102,6 +120,7 @@ export default function PartnerApp() {
       <NavLink to="/configurar">Minha barbearia</NavLink>
       {adminTab}
     </>}>
+      {expiring}
       <Routes>
         <Route path="/configurar" element={<Start org={membership.organization_id} />} />
         <Route path="/painel/*" element={<Admin agendaView="today" />} />

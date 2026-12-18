@@ -9,7 +9,8 @@ import Admin from './pages/admin/Admin'
 import NewPassword from './pages/NewPassword'
 import { RETURN_KEY } from './pages/Login'
 import Shops from './pages/Shops'
-import { useOrg } from './lib/org'
+import { resolveHostOrg, useOrg } from './lib/org'
+import { supabase } from './lib/supabase'
 import { displayName, logoUrl, useCatalog } from './lib/catalog'
 
 export default function App() {
@@ -18,6 +19,9 @@ export default function App() {
   const org = useOrg()
   const { catalog } = useCatalog(org?.slug)
   const brand = catalog?.branding ?? null
+  useEffect(() => {
+    resolveHostOrg(async (host) => (await supabase.rpc('resolve_organization_host_v1', { p_hostname: host })).data as string | null)
+  }, [])
   // White Label: as cores da barbearia substituem o dourado BLS durante o agendamento.
   useEffect(() => {
     const root = document.documentElement.style

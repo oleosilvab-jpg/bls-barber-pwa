@@ -37,3 +37,13 @@ export function useOrg(): OrgChoice | null {
 export function publicOrgUrl(slug: string, base = window.location.origin): string {
   return base.replace(/\/$/, '') + '/' + slug
 }
+
+// Subdomínio (slug.blsbarber.com.br) ou domínio próprio White Label: o banco diz qual barbearia é,
+// e só responde por domínios verificados pela equipe BLS.
+const PLATFORM_HOSTS = /(^localhost$)|(^127\.)|(\.vercel\.app$)|(^(www\.)?blsbarber\.com\.br$)/
+export async function resolveHostOrg(rpc: (host: string) => Promise<string | null>) {
+  const host = window.location.hostname.toLowerCase()
+  if (PLATFORM_HOSTS.test(host) || direct) return
+  const slug = await rpc(host)
+  if (slug && current?.slug !== slug) setOrg({ slug, name: '' })
+}
