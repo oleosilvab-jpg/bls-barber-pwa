@@ -24,7 +24,7 @@ export default function App() {
   if (!session) {
     return (
       <div className="app">
-        <header className="topbar"><span className="brand">BLS <span>Barber PRO</span></span></header>
+        <header className="topbar"><span className="brand">BLS <span>Barber</span></span></header>
         <main className="content"><Login gate /></main>
       </div>
     )
@@ -32,7 +32,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <Link to="/" className="brand">BLS <span>Barber PRO</span></Link>
+        <Link to="/" className="brand">BLS <span>Barber</span></Link>
         <Link to="/conta" className="chip">Minha conta</Link>
       </header>
       <main className="content">

@@ -8,13 +8,15 @@ import { supabase } from '../lib/supabase'
 import Register from './Register'
 import Start from './Start'
 import BlsAdmin from './BlsAdmin'
+import Agenda from '../pages/admin/Agenda'
+import { useMyOrg } from '../lib/myOrgs'
 
 function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.ReactNode }) {
   const { session, signOut } = useAuth()
   return (
     <div className="app">
       <header className="topbar">
-        <Link to="/painel" className="brand">BLS <span>Barber PRO</span><span className="badge-tag">Barbearias</span></Link>
+        <Link to="/painel" className="brand">BLS <span>Barber Pro</span></Link>
         {session && <button className="chip" onClick={signOut}>Sair</button>}
       </header>
       <main className="content">{children}</main>
@@ -26,6 +28,7 @@ function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.Rea
 export default function PartnerApp() {
   const { ready, session, recovering, membership, membershipReady, isManager } = useAuth()
   const [blsAdmin, setBlsAdmin] = useState(false)
+  const myOrg = useMyOrg(membership?.organization_id)
 
   useEffect(() => {
     if (!session) return
@@ -73,11 +76,21 @@ export default function PartnerApp() {
   }
 
   if (!isManager) {
+    // Barbeiro da equipe: só a própria agenda (o banco já filtra pelos agendamentos dele).
     return (
       <Shell>
         <div className="stack">
-          <h1>Sua conta é de barbeiro</h1>
-          <p className="muted">Quem gerencia serviços e horários é o dono ou o administrador da barbearia. Se você quer cadastrar a sua própria barbearia, use outra conta de e-mail.</p>
+          <h1>Minha agenda{myOrg ? ` · ${myOrg.name}` : ''}</h1>
+          {myOrg && !myOrg.barbers_manage_own_appointments && (
+            <p className="muted small">Nesta barbearia, quem aprova os pedidos é o dono ou o administrador.</p>
+          )}
+          <Agenda
+            org={membership.organization_id}
+            initialView="today"
+            orgName={myOrg?.name}
+            canReschedule={false}
+            canChangeStatus={myOrg?.barbers_manage_own_appointments ?? false}
+          />
         </div>
       </Shell>
     )

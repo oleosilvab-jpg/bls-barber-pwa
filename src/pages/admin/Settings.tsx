@@ -3,6 +3,7 @@ import { errorMessage, supabase } from '../../lib/supabase'
 
 export default function Settings({ org }: { org: string }) {
   const [travel, setTravel] = useState<number | ''>('')
+  const [barbersManage, setBarbersManage] = useState(true)
   const [id, setId] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -11,8 +12,8 @@ export default function Settings({ org }: { org: string }) {
   const [locMsg, setLocMsg] = useState<string | null>(null)
 
   useEffect(() => {
-    supabase.from('app_settings').select('id, travel_minutes').eq('organization_id', org).maybeSingle()
-      .then(({ data }) => { if (data) { setId(data.id); setTravel(data.travel_minutes ?? 30) } })
+    supabase.from('app_settings').select('id, travel_minutes, barbers_manage_own_appointments').eq('organization_id', org).maybeSingle()
+      .then(({ data }) => { if (data) { setId(data.id); setTravel(data.travel_minutes ?? 30); setBarbersManage(data.barbers_manage_own_appointments ?? true) } })
     supabase.from('organizations').select('slug, city, region').eq('id', org).maybeSingle()
       .then(({ data }) => { if (data) { setSlug(data.slug); setLoc({ city: data.city ?? '', region: data.region ?? '' }) } })
   }, [org])
@@ -28,8 +29,8 @@ export default function Settings({ org }: { org: string }) {
     e.preventDefault()
     setMsg(null); setError(null)
     const { error } = id
-      ? await supabase.from('app_settings').update({ travel_minutes: Number(travel) }).eq('id', id)
-      : await supabase.from('app_settings').insert({ organization_id: org, travel_minutes: Number(travel) })
+      ? await supabase.from('app_settings').update({ travel_minutes: Number(travel), barbers_manage_own_appointments: barbersManage }).eq('id', id)
+      : await supabase.from('app_settings').insert({ organization_id: org, travel_minutes: Number(travel), barbers_manage_own_appointments: barbersManage })
     if (error) setError(errorMessage(error)); else setMsg('Ajustes salvos.')
   }
 
@@ -50,6 +51,7 @@ export default function Settings({ org }: { org: string }) {
           <input type="number" min="0" step="5" inputMode="numeric" value={travel} onChange={(e) => setTravel(e.target.value === '' ? '' : Number(e.target.value))} />
         </label>
         <p className="muted small">O app deixa esse intervalo livre antes e depois de cada atendimento.</p>
+        <label className="check"><input type="checkbox" checked={barbersManage} onChange={(e) => setBarbersManage(e.target.checked)} /> Barbeiros da equipe podem aprovar, recusar e concluir os próprios agendamentos</label>
         {error && <p className="alert">{error}</p>}
         {msg && <p className="note">{msg}</p>}
         <button className="btn primary">Salvar</button>

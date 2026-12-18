@@ -32,9 +32,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'BLS Barber PRO',
+        name: 'BLS Barber',
         short_name: 'BLS Barber',
-        description: 'Agende seu corte com o Leo Silva',
+        description: 'Encontre barbearias e agende seu corte',
         lang: 'pt-BR',
         theme_color: '#111111',
         background_color: '#111111',

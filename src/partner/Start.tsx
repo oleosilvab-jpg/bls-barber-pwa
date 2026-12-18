@@ -34,7 +34,7 @@ export default function Start({ org }: { org: string }) {
   const ready = steps.every((s) => s.done)
 
   function share() {
-    const text = `Agende seu horário na ${info?.name ?? 'minha barbearia'} pelo app BLS Barber PRO.`
+    const text = `Agende seu horário na ${info?.name ?? 'minha barbearia'} pelo app BLS Barber.`
     if (navigator.share) navigator.share({ title: info?.name, text, url: clientApp }).catch(() => {})
     else navigator.clipboard.writeText(`${text} ${clientApp}`).then(() => setCopied(true))
   }

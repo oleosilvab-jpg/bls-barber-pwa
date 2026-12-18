@@ -53,7 +53,6 @@ end;
 $$;
 revoke execute on function private.guard_appointment_insert() from public, anon, authenticated;
 
-drop trigger if exists guard_appointment_insert on public.appointments;
 create trigger guard_appointment_insert before insert on public.appointments
   for each row execute function private.guard_appointment_insert();
 
@@ -309,7 +308,6 @@ $$;
 revoke execute on function private.barber_can_manage(uuid, uuid) from public, anon;
 grant execute on function private.barber_can_manage(uuid, uuid) to authenticated;
 
-drop policy if exists "Barbers update own appointment status" on public.appointments;
 create policy "Barbers update own appointment status"
   on public.appointments for update to authenticated
   using (private.barber_can_manage(organization_id, professional_id))

@@ -5,10 +5,12 @@ import Services from './Services'
 import Hours from './Hours'
 import Blocks from './Blocks'
 import Settings from './Settings'
+import { useMyOrg } from '../../lib/myOrgs'
 
 /** agendaView: aba da agenda que abre primeiro (o app das barbearias abre no dia de hoje). */
 export default function Admin({ agendaView }: { agendaView?: View } = {}) {
   const { ready, session, membership, isManager } = useAuth()
+  const myOrg = useMyOrg(membership?.organization_id)
   if (!ready) return null
   if (!session) return <Navigate to="/entrar?voltar=/painel" replace />
   if (membership === null) return <p className="muted">Carregando…</p>
@@ -24,7 +26,7 @@ export default function Admin({ agendaView }: { agendaView?: View } = {}) {
         <NavLink to="/painel/ajustes">Ajustes</NavLink>
       </nav>
       <Routes>
-        <Route index element={<Agenda org={org} initialView={agendaView} />} />
+        <Route index element={<Agenda org={org} initialView={agendaView} orgName={myOrg?.name} />} />
         <Route path="servicos" element={<Services org={org} />} />
         <Route path="horarios" element={<Hours org={org} />} />
         <Route path="bloqueios" element={<Blocks org={org} />} />
