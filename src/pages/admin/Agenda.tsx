@@ -8,10 +8,10 @@ type Appt = {
   services: { name: string; price: number } | null
 }
 
-type View = 'pending' | 'upcoming' | 'today' | 'history'
+export type View = 'pending' | 'upcoming' | 'today' | 'history'
 
-export default function Agenda({ org }: { org: string }) {
-  const [view, setView] = useState<View>('pending')
+export default function Agenda({ org, initialView = 'pending' }: { org: string; initialView?: View }) {
+  const [view, setView] = useState<View>(initialView)
   const [rows, setRows] = useState<Appt[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)

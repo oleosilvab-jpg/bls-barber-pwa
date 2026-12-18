@@ -1,12 +1,13 @@
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { useAuth } from '../../auth'
-import Agenda from './Agenda'
+import Agenda, { type View } from './Agenda'
 import Services from './Services'
 import Hours from './Hours'
 import Blocks from './Blocks'
 import Settings from './Settings'
 
-export default function Admin() {
+/** agendaView: aba da agenda que abre primeiro (o app das barbearias abre no dia de hoje). */
+export default function Admin({ agendaView }: { agendaView?: View } = {}) {
   const { ready, session, membership, isManager } = useAuth()
   if (!ready) return null
   if (!session) return <Navigate to="/entrar?voltar=/painel" replace />
@@ -23,7 +24,7 @@ export default function Admin() {
         <NavLink to="/painel/ajustes">Ajustes</NavLink>
       </nav>
       <Routes>
-        <Route index element={<Agenda org={org} />} />
+        <Route index element={<Agenda org={org} initialView={agendaView} />} />
         <Route path="servicos" element={<Services org={org} />} />
         <Route path="horarios" element={<Hours org={org} />} />
         <Route path="bloqueios" element={<Blocks org={org} />} />

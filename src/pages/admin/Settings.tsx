@@ -33,7 +33,7 @@ export default function Settings({ org }: { org: string }) {
     if (error) setError(errorMessage(error)); else setMsg('Ajustes salvos.')
   }
 
-  const link = window.location.origin + window.location.pathname + (slug ? '#/b/' + slug : '#/agendar')
+  const link = window.location.origin + window.location.pathname.replace(/barbearia\/?$/, '') + (slug ? '#/b/' + slug : '#/agendar')
   return (
     <div className="stack">
       <h2>Ajustes</h2>

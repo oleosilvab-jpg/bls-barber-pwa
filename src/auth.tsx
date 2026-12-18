@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 
@@ -8,6 +8,9 @@ type AuthState = {
   ready: boolean
   session: Session | null
   membership: Membership | null
+  /** true depois que a busca do vínculo terminou (membership pode continuar null). */
+  membershipReady: boolean
+  refreshMembership: () => Promise<void>
   isManager: boolean
   recovering: boolean
   clearRecovering: () => void
@@ -20,6 +23,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [session, setSession] = useState<Session | null>(null)
   const [membership, setMembership] = useState<Membership | null>(null)
+  const [membershipReady, setMembershipReady] = useState(false)
   const [recovering, setRecovering] = useState(false)
 
   useEffect(() => {
@@ -35,23 +39,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const uid = session?.user.id
-  useEffect(() => {
-    if (!uid) { setMembership(null); return }
-    supabase
+  const loadMembership = useCallback(async () => {
+    if (!uid) { setMembership(null); setMembershipReady(false); return }
+    const { data } = await supabase
       .from('organization_members')
       .select('organization_id, role')
       .eq('user_id', uid)
       .eq('status', 'active')
-      .then(({ data }) => {
-        const rows = (data ?? []) as Membership[]
-        setMembership(rows.find((r) => r.role === 'owner' || r.role === 'admin') ?? rows[0] ?? null)
-      })
+    const rows = (data ?? []) as Membership[]
+    setMembership(rows.find((r) => r.role === 'owner' || r.role === 'admin') ?? rows[0] ?? null)
+    setMembershipReady(true)
   }, [uid])
+  useEffect(() => { loadMembership() }, [loadMembership])
 
   const value: AuthState = {
     ready,
     session,
     membership,
+    membershipReady,
+    refreshMembership: loadMembership,
     isManager: !!membership && (membership.role === 'owner' || membership.role === 'admin'),
     recovering,
     clearRecovering: () => setRecovering(false),

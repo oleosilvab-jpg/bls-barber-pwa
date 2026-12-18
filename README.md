@@ -5,6 +5,12 @@ App web instalável para agendamento da BLS Barber PRO, usando o Supabase existe
 - Cliente: escolhe serviço, dia e horário, entra (e-mail/senha ou Google) e confirma pela RPC `submit_authenticated_booking_request_v2` (chave de idempotência + horário com fuso).
 - Dono/admin: aba **Painel** com agenda (aprovar, recusar, concluir, cancelar, remarcar, WhatsApp, mapa), serviços, horários, folgas e ajustes.
 
+## App das barbearias (`/barbearia/`)
+Segunda página do mesmo site, instalável à parte ("BLS Parceiro"):
+- O dono entra ou cria a conta, cadastra a barbearia (nome, tipo, cidade, bairro) pela RPC `register_organization_v1` e cai no passo a passo: serviços, horários e agenda (o mesmo **Painel**).
+- A barbearia nova fica fora da busca dos clientes até um admin da BLS (e-mail em `private.admin_allowlist`) aprovar na aba **Admin BLS**.
+- O SQL está em `supabase/cadastro_barbearias.sql` (aditivo, com bloco para desfazer).
+
 ## Rodar
 ```
 npm install

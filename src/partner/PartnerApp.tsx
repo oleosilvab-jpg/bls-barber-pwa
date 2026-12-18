@@ -1,0 +1,100 @@
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { useAuth } from '../auth'
+import Login from '../pages/Login'
+import NewPassword from '../pages/NewPassword'
+import Admin from '../pages/admin/Admin'
+import { supabase } from '../lib/supabase'
+import Register from './Register'
+import Start from './Start'
+import BlsAdmin from './BlsAdmin'
+
+function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.ReactNode }) {
+  const { session, signOut } = useAuth()
+  return (
+    <div className="app">
+      <header className="topbar">
+        <Link to="/painel" className="brand">BLS <span>Barber PRO</span><span className="badge-tag">Barbearias</span></Link>
+        {session && <button className="chip" onClick={signOut}>Sair</button>}
+      </header>
+      <main className="content">{children}</main>
+      {tabs && <nav className="tabbar">{tabs}</nav>}
+    </div>
+  )
+}
+
+export default function PartnerApp() {
+  const { ready, session, recovering, membership, membershipReady, isManager } = useAuth()
+  const [blsAdmin, setBlsAdmin] = useState(false)
+
+  useEffect(() => {
+    if (!session) return
+    let alive = true
+    supabase.rpc('am_i_bls_admin').then(({ data }) => { if (alive) setBlsAdmin(data === true) })
+    return () => { alive = false }
+  }, [session])
+
+  if (recovering) return <NewPassword />
+  if (!ready) return <div className="app" />
+
+  if (!session) {
+    return (
+      <Shell>
+        <div className="stack">
+          <section className="hero">
+            <p className="eyebrow">Para barbearias e barbeiros</p>
+            <h1>Receba agendamentos pelo app</h1>
+            <ul className="perks">
+              <li>Seus clientes encontram você pelo nome ou pela região</li>
+              <li>Você define serviços, preços e horários</li>
+              <li>Aprova, remarca e acompanha a agenda pelo celular</li>
+            </ul>
+          </section>
+          <p className="muted">Entre ou crie a conta do responsável pela barbearia para começar o cadastro.</p>
+          <Login />
+        </div>
+      </Shell>
+    )
+  }
+
+  if (!membershipReady) return <Shell><div className="card skeleton" /></Shell>
+
+  const adminTab = blsAdmin && <NavLink to="/bls">Admin BLS</NavLink>
+
+  if (!membership) {
+    return (
+      <Shell tabs={adminTab ? <><NavLink to="/" end>Cadastro</NavLink>{adminTab}</> : undefined}>
+        <Routes>
+          {blsAdmin && <Route path="/bls" element={<BlsAdmin />} />}
+          <Route path="*" element={<Register />} />
+        </Routes>
+      </Shell>
+    )
+  }
+
+  if (!isManager) {
+    return (
+      <Shell>
+        <div className="stack">
+          <h1>Sua conta é de barbeiro</h1>
+          <p className="muted">Quem gerencia serviços e horários é o dono ou o administrador da barbearia. Se você quer cadastrar a sua própria barbearia, use outra conta de e-mail.</p>
+        </div>
+      </Shell>
+    )
+  }
+
+  return (
+    <Shell tabs={<>
+      <NavLink to="/painel">Agenda</NavLink>
+      <NavLink to="/configurar">Minha barbearia</NavLink>
+      {adminTab}
+    </>}>
+      <Routes>
+        <Route path="/configurar" element={<Start org={membership.organization_id} />} />
+        <Route path="/painel/*" element={<Admin agendaView="today" />} />
+        {blsAdmin && <Route path="/bls" element={<BlsAdmin />} />}
+        <Route path="*" element={<Navigate to="/painel" replace />} />
+      </Routes>
+    </Shell>
+  )
+}
