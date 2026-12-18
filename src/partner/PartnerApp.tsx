@@ -17,6 +17,7 @@ import { useContaGestao } from '../gestao/conta'
 import { perfilDaConta } from '../gestao/types'
 import Invite, { INVITE_KEY } from './Invite'
 import Plans from './Plans'
+import { APP_NAME, MODE } from './mode'
 import Blocks from '../pages/admin/Blocks'
 import Hours from '../pages/admin/Hours'
 
@@ -25,7 +26,7 @@ function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.Rea
   return (
     <div className="app">
       <header className="topbar">
-        <Link to="/painel" className="brand">BLS <span>Barber Pro</span></Link>
+        <Link to={MODE === 'adm' ? '/bls' : '/painel'} className="brand">BLS <span>{APP_NAME[MODE]}</span></Link>
         {session && <button className="chip" onClick={signOut}>Sair</button>}
       </header>
       <main className="content">{children}</main>
@@ -37,6 +38,7 @@ function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.Rea
 export default function PartnerApp() {
   const { ready, session, recovering, membership, membershipReady, isManager } = useAuth()
   const [blsAdmin, setBlsAdmin] = useState(false)
+  const [blsAdminReady, setBlsAdminReady] = useState(false)
   const myOrg = useMyOrg(membership?.organization_id)
   const { sub, reload: reloadSub } = useMySubscription(membership?.organization_id)
   const { pathname } = useLocation()
@@ -52,7 +54,7 @@ export default function PartnerApp() {
   useEffect(() => {
     if (!session) return
     let alive = true
-    supabase.rpc('am_i_bls_admin').then(({ data }) => { if (alive) setBlsAdmin(data === true) })
+    supabase.rpc('am_i_bls_admin').then(({ data }) => { if (alive) { setBlsAdmin(data === true); setBlsAdminReady(true) } })
     return () => { alive = false }
   }, [session])
 
@@ -64,22 +66,60 @@ export default function PartnerApp() {
 
   const inviteRoute = <Route path="/convite/:token" element={<Invite />} />
 
+  // BLS Barber ADM: só a administração da plataforma.
+  if (MODE === 'adm') {
+    if (!session) return (
+      <Shell>
+        <div className="stack">
+          <section className="hero">
+            <p className="eyebrow">Equipe BLS</p>
+            <h1>BLS Barber ADM</h1>
+            <p className="muted">Cadastros, profissionais, mensalidades e financeiro da plataforma.</p>
+          </section>
+          <Login />
+        </div>
+      </Shell>
+    )
+    if (!blsAdminReady) return <Shell><div className="card skeleton" /></Shell>
+    if (!blsAdmin) return <Shell><p className="alert">Esta conta não tem acesso ao BLS Barber ADM.</p></Shell>
+    return (
+      <Shell>
+        <Routes>
+          <Route path="/bls/*" element={<BlsAdmin />} />
+          <Route path="*" element={<Navigate to="/bls" replace />} />
+        </Routes>
+      </Shell>
+    )
+  }
+
   if (!session) {
     if (loc.pathname.startsWith('/convite/')) return <Shell><Routes>{inviteRoute}</Routes></Shell>
     return (
       <Shell>
         <div className="stack">
-          <section className="hero">
-            <p className="eyebrow">Para barbearias e barbeiros</p>
-            <h1>Receba agendamentos pelo app</h1>
-            <ul className="perks">
-              <li>Seus clientes encontram você pelo nome ou pela região</li>
-              <li>Você define serviços, preços e horários</li>
-              <li>Aprova, remarca e acompanha a agenda pelo celular</li>
-            </ul>
-          </section>
-          <Plans />
-          <p className="muted">Entre ou crie sua conta para começar. Barbeiro de equipe: abra o link de convite que o seu gestor enviou.</p>
+          {MODE === 'exclusive' ? (
+            <section className="hero">
+              <p className="eyebrow">BLS Barber Exclusive</p>
+              <h1>Atenda a domicílio na sua região</h1>
+              <ul className="perks">
+                <li>Clientes da sua cidade e dos seus bairros encontram você</li>
+                <li>Agenda com o endereço de cada atendimento</li>
+                <li>Você escolhe as regiões, os serviços e os horários</li>
+              </ul>
+            </section>
+          ) : (
+            <section className="hero">
+              <p className="eyebrow">Para barbearias e barbeiros</p>
+              <h1>Receba agendamentos pelo app</h1>
+              <ul className="perks">
+                <li>Seus clientes encontram você pelo nome ou pela região</li>
+                <li>Você define serviços, preços e horários</li>
+                <li>Aprova, remarca e acompanha a agenda pelo celular</li>
+              </ul>
+            </section>
+          )}
+          <Plans only={MODE === 'exclusive' ? ['individual'] : undefined} />
+          <p className="muted">{MODE === 'exclusive' ? 'Entre ou crie sua conta para começar.' : 'Entre ou crie sua conta para começar. Barbeiro de equipe: abra o link de convite que o seu gestor enviou.'}</p>
           <Login />
         </div>
       </Shell>
@@ -88,7 +128,7 @@ export default function PartnerApp() {
 
   if (!membershipReady) return <Shell><div className="card skeleton" /></Shell>
 
-  const adminTab = blsAdmin && <NavLink to="/bls">Admin BLS</NavLink>
+  const adminTab = blsAdmin && MODE === 'pro' && <NavLink to="/bls">Admin BLS</NavLink>
 
   if (!membership) {
     return (
@@ -96,7 +136,7 @@ export default function PartnerApp() {
         <Routes>
           {blsAdmin && <Route path="/bls/*" element={<BlsAdmin />} />}
           {inviteRoute}
-          <Route path="*" element={<Register />} />
+          <Route path="*" element={<Register fixed={MODE === 'exclusive' ? 'exclusive' : undefined} />} />
         </Routes>
       </Shell>
     )

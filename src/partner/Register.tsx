@@ -13,11 +13,11 @@ function inviteToken(v: string) {
   return m?.[1] ?? null
 }
 
-export default function Register() {
+export default function Register({ fixed }: { fixed?: 'exclusive' } = {}) {
   const { session, refreshMembership } = useAuth()
   const nav = useNavigate()
   const meta = (session?.user.user_metadata ?? {}) as { full_name?: string; name?: string }
-  const [who, setWho] = useState<Who>('')
+  const [who, setWho] = useState<Who>(fixed ?? '')
   const [team, setTeam] = useState<'' | 'solo' | 'team'>('')
   const [attends, setAttends] = useState(true)
   const [invite, setInvite] = useState('')
@@ -61,15 +61,15 @@ export default function Register() {
     <form className="stack" onSubmit={submit}>
       <div>
         <p className="eyebrow">Passo 1 de 3</p>
-        <h1>Crie seu perfil no BLS Barber Pro</h1>
-        <p className="muted">Escolha o seu perfil. Cada um tem as telas certas para o seu dia a dia.</p>
+        <h1>{fixed ? 'Crie seu perfil no BLS Barber Exclusive' : 'Crie seu perfil no BLS Barber Pro'}</h1>
+        <p className="muted">{fixed ? 'Conte onde você atende. Os clientes dessas regiões vão encontrar você.' : 'Escolha o seu perfil. Cada um tem as telas certas para o seu dia a dia.'}</p>
       </div>
 
-      <div className="choice three">
+      {!fixed && <div className="choice three">
         {option('owner', 'Dono de barbearia', 'Tenho um ponto fixo. Sou o gestor.')}
         {option('team_barber', 'Barbeiro de uma equipe', 'Trabalho na barbearia de alguém.')}
         {option('exclusive', 'Barbeiro a domicílio', 'BLS Barber Exclusive: vou até o cliente.')}
-      </div>
+      </div>}
 
       {who === 'team_barber' && (
         <div className="card stack">
