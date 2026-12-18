@@ -1,7 +1,7 @@
 // Motor de cálculo. Cada função reproduz uma fórmula do "Modelo de gestão BLS" (aba e célula indicadas).
 // Regra geral do modelo: Bruto usa a data do atendimento (Diário A); Recebido usa a data de pagamento (Diário L).
 import type { Dados, LinhaDiario, Comanda, ItemTipo, Pagamento } from './types.ts'
-import { PAGAMENTOS_CAIXA } from './types.ts'
+import { PAGAMENTOS_CAIXA, PAGAMENTOS_ESPECIAIS } from './types.ts'
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 const inMonth = (iso: string | null, ano: number, mes: number) => !!iso && iso.startsWith(`${ano}-${String(mes).padStart(2, '0')}`)
@@ -110,10 +110,17 @@ export function resumoAno(d: Dados, ano = d.config.ano) {
   return { meses, total: { ...total, margem: total.bruto ? total.resultado / total.bruto : 0, ticket: total.atendimentos ? round2(total.bruto / total.atendimentos) : 0 } }
 }
 
+/** Formas cadastradas que viram dinheiro no caixa (todas menos Fiado, Pacote, Parceria e Presente). */
+export function formasCaixa(d: Dados): string[] {
+  const f = (d.config.formasPagamento ?? []).map((x) => x.nome).filter((n) => !PAGAMENTOS_ESPECIAIS.includes(n))
+  const usadas = [...new Set([...d.comandas.map((c) => c.pagamento), ...d.saldos.map((s) => s.pagamento ?? '')])].filter((n) => n && !PAGAMENTOS_ESPECIAIS.includes(n) && !f.includes(n))
+  return f.length ? [...f, ...usadas] : PAGAMENTOS_CAIXA
+}
+
 /** Entradas B5:B10 — recebimentos efetivos de um dia, por forma. */
 export function entradasDia(d: Dados, data: string, linhas = diario(d)) {
   const doDia = linhas.filter((l) => l.recebidoEm === data)
-  const porForma = PAGAMENTOS_CAIXA.map((f) => ({ forma: f, valor: sum(doDia.filter((l) => l.pagamento === f), (l) => l.pago) }))
+  const porForma = formasCaixa(d).map((f) => ({ forma: f, valor: sum(doDia.filter((l) => l.pagamento === f), (l) => l.pago) }))
   return { porForma, total: sum(porForma, (x) => x.valor), linhas: doDia }
 }
 

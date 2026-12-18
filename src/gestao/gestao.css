@@ -115,3 +115,13 @@
 .g-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 @media(min-width:900px){.g-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:400px){.gestao main{padding-inline:10px}.g-grid3{grid-template-columns:1fr 1fr}.g-metrics{grid-template-columns:1fr 1fr}.g-slot{grid-template-columns:49px minmax(0,1fr) auto}.g-slot .g-badge{font-size:10px}.g-brand{gap:9px}.g-nav button{padding-inline:9px}.g-metrics div{padding:8px}}
+/* Config: perfil, horários, listas editáveis */
+.g-perfis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.g-perfil{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px;border:1px solid var(--g-line,#3a3a3a);border-radius:10px;background:transparent;color:inherit}
+.g-perfil.on{border-color:var(--g-gold,#c9a54a);box-shadow:inset 0 0 0 1px var(--g-gold,#c9a54a)}
+.g-perfil small{opacity:.8}
+.g-horario{display:grid;grid-template-columns:130px 1fr 1fr;gap:8px;align-items:center;margin-top:6px}
+.g-inline{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.g-inline input{flex:1;min-width:160px}
+.g-passos{border-color:var(--g-gold,#c9a54a)}
+.g-passos div{margin-top:4px}

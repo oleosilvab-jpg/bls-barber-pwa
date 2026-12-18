@@ -6,10 +6,21 @@ export type SyncStatus = 'pendente' | 'sincronizado' | 'erro'
 export type ItemTipo = 'Serviço' | 'Produto' | 'Gorjeta'
 
 /** Formas de pagamento do modelo (Config / validação do Diário). */
-export const PAGAMENTOS = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Fiado', 'Pacote', 'Parceria', 'Presente'] as const
-export type Pagamento = (typeof PAGAMENTOS)[number]
-/** Formas que entram no caixa como dinheiro recebido (aba Entradas). */
+export const PAGAMENTOS = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Fiado', 'Pacote', 'Parceria', 'Presente']
+/** Cada barbearia cadastra as formas que recebe; estas têm regra própria: Fiado (não entra no caixa) e Pacote/Parceria/Presente. */
+export type Pagamento = string
+/** Formas que entram no caixa como dinheiro recebido (aba Entradas), quando a barbearia não cadastrou outras. */
 export const PAGAMENTOS_CAIXA: Pagamento[] = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito']
+export const PAGAMENTOS_ESPECIAIS = ['Fiado', 'Pacote', 'Parceria', 'Presente']
+export type FormaPagamento = { nome: string; ativa: boolean }
+/** Perfil da barbearia escolhido no cadastro. */
+export type Perfil = 'dono_barbeiro' | 'equipe' | 'domicilio'
+export const PERFIS: { v: Perfil; titulo: string; desc: string }[] = [
+  { v: 'dono_barbeiro', titulo: 'Dono e barbeiro', desc: 'Você atende sozinho na sua barbearia ou cadeira.' },
+  { v: 'equipe', titulo: 'Dono com equipe', desc: 'Barbearia com outros profissionais, cada um com sua comissão.' },
+  { v: 'domicilio', titulo: 'Atendimento a domicílio', desc: 'Você vai até o cliente; a agenda guarda o endereço.' },
+]
+export type HorarioDia = { dia: number; aberto: boolean; inicio: string; fim: string }
 /** Formas que permitem comanda com total zero (página de referência). */
 export const PAGAMENTOS_SEM_VALOR: Pagamento[] = ['Pacote', 'Parceria', 'Presente']
 
@@ -32,7 +43,7 @@ export type ItemCatalogo = Base & {
   ativo: boolean
 }
 
-export type Cliente = Base & { nome: string; telefone: string; ativo: boolean }
+export type Cliente = Base & { nome: string; telefone: string; email?: string; endereco?: string; observacoes?: string; ativo: boolean }
 
 export type AgendaStatus = 'Agendado' | 'Feito' | 'Cancelado' | 'Solicitado'
 export type Agendamento = Base & {
@@ -44,6 +55,7 @@ export type Agendamento = Base & {
   duracaoMin: number
   status: AgendaStatus
   origem: 'app do cliente' | 'gestão' | 'demonstração'
+  endereco?: string
 }
 
 export type ComandaItem = {
@@ -120,11 +132,13 @@ export type CaixaDia = Base & { data: string; estado: 'Aberto' | 'Fechado'; fech
 export type Meta = Base & { ano: number; mes: number; metaFaturamento: number | null; metaLucro: number | null }
 
 export type Config = {
+  perfil: Perfil
   ano: number
   crescimentoMensal: number // Metas e Projeções (ex.: 0,05)
   agendaIntervalo: number
-  agendaInicio: string
-  agendaFim: string
+  /** Horário de atendimento por dia da semana (0 = domingo). */
+  horarios: HorarioDia[]
+  formasPagamento: FormaPagamento[]
   categoriasDespesa: string[]
 }
 
@@ -170,3 +184,18 @@ export type LinhaDiario = {
   barbeiroId: string
   clienteId: string
 }
+
+/** Categorias de despesa por perfil (Config da planilha usada pelos mentorados: Dono de barbearia, MEI). */
+export const CATEGORIAS_POR_PERFIL: Record<Perfil, string[]> = {
+  equipe: ['Aluguel', 'Energia', 'Água', 'Internet', 'Produtos / Insumos', 'Salários / Pró-labore', 'Marketing', 'Impostos', 'Manutenção', 'Equipamentos', 'Sistema / Agenda', 'Outros'],
+  dono_barbeiro: ['Aluguel da cadeira / espaço', 'Produtos / Insumos', 'Equipamentos e ferramentas', 'Marketing', 'Impostos (MEI)', 'Transporte', 'Cursos e capacitação', 'Outros'],
+  domicilio: ['Produtos / Insumos', 'Equipamentos e ferramentas', 'Transporte', 'Alimentação', 'Marketing', 'Impostos (MEI)', 'Cursos e capacitação', 'Outros'],
+}
+export const horariosPadrao = (): HorarioDia[] => [0, 1, 2, 3, 4, 5, 6].map((dia) => ({ dia, aberto: dia !== 0, inicio: '08:00', fim: dia === 6 ? '18:00' : '20:00' }))
+export const formasPadrao = (): FormaPagamento[] => PAGAMENTOS.map((nome) => ({ nome, ativa: true }))
+
+/** Contrato com o cadastro (organizations.account_kind, migração 20261218260000_perfis). */
+export type AccountKind = 'owner_barber' | 'owner_team' | 'exclusive'
+export const perfilDaConta = (k?: AccountKind | null): Perfil | null => (k === 'owner_barber' ? 'dono_barbeiro' : k === 'owner_team' ? 'equipe' : k === 'exclusive' ? 'domicilio' : null)
+/** organization_members.permissions resolvido por get_my_organizations_v1 (gestor = tudo true). */
+export type PermissoesBarbeiro = Partial<Record<'manage_own_appointments' | 'block_own_hours' | 'edit_own_hours' | 'view_own_commissions' | 'view_own_sales' | 'view_clients', boolean>>

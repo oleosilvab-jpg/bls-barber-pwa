@@ -4,9 +4,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import './gestao.css'
 import * as calc from './calc.ts'
 import * as st from './store.ts'
-import type { Dados, Pagamento, Papel } from './types.ts'
-import { PAGAMENTOS, PAGAMENTOS_CAIXA } from './types.ts'
-import { HOJE_DEMO } from './demoData.ts'
+import type { Dados, Pagamento, Papel, PermissoesBarbeiro } from './types.ts'
+import { CATEGORIAS_POR_PERFIL, PAGAMENTOS_ESPECIAIS, PERFIS } from './types.ts'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
 
 const PRINCIPAIS = ['Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config'] as const
@@ -23,13 +22,18 @@ type Ctx = {
   say: (s: string, erro?: boolean) => void; go: (t: Tela) => void; abrirComanda: (p: { agendamentoId?: string; comandaId?: string }) => void
 }
 const nome = (xs: { id: string; nome: string }[], id: string) => xs.find((x) => x.id === id)?.nome ?? '–'
+/** Formas de pagamento ativas cadastradas pela barbearia ('caixa' = só as que viram dinheiro no caixa). Mantém a atual na lista. */
+function formas(d: Dados, tipo: 'todas' | 'caixa', atual?: string) {
+  const l = d.config.formasPagamento.filter((f) => f.ativa).map((f) => f.nome).filter((n) => tipo === 'todas' || !PAGAMENTOS_ESPECIAIS.includes(n))
+  return atual && !l.includes(atual) ? [...l, atual] : l
+}
 
 function tentar(ctx: Ctx, f: () => unknown, ok: string) {
   try { f(); ctx.say(ok); return true } catch (e) { ctx.say(st.ErroMsg(e), true); return false }
 }
 
-export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar }: { orgName?: string; papelInicial?: Papel; voltar?: string }) {
-  const { dados: d } = st.useGestao()
+export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro }) {
+  const { dados: d, hoje, modo } = st.useGestao()
   const [tela, setTelaBruta] = useState<Tela>('Agenda')
   const [historico, setHistorico] = useState<Tela[]>([])
   const [menuAberto, setMenuAberto] = useState(false)
@@ -40,16 +44,20 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
     setMenuAberto(false)
   }
   const minimizar = (v: boolean) => { setMinimizado(v); try { localStorage.setItem('bls-gestao-menu', v ? 'min' : '') } catch { /* ignora */ } }
-  const [day, setDay] = useState(HOJE_DEMO)
+  const [day, setDay] = useState(hoje)
   const [ro, setRo] = useState(false)
   const [papel, setPapel] = useState<Papel>(papelInicial)
   const [msg, setMsg] = useState<{ s: string; erro: boolean }>({ s: '', erro: false })
   const [form, setForm] = useState<st.FormComanda | null>(null)
   const eu = d.barbeiros[0]?.id ?? ''
-  const permitidas: Tela[] = papel === 'barber' ? TELAS_BARBEIRO : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda'))
+  const equipe = d.config.perfil === 'equipe'
+  // Comissões e visão de barbeiro só fazem sentido para dono com equipe (pedido da Talita).
+  // Permissões que o gestor dá ao barbeiro (sem informação = padrão da demonstração: tudo liberado).
+  const telasBarbeiro = TELAS_BARBEIRO.filter((t) => !permissoes || (t === 'Comissões' ? permissoes.view_own_commissions !== false : t === 'Clientes' ? permissoes.view_clients !== false : t === 'Comanda' ? permissoes.view_own_sales !== false : true))
+  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões'))
 
   const ctx: Ctx = {
-    d, day, setDay, hoje: HOJE_DEMO, ro, papel, eu,
+    d, day, setDay, hoje, ro, papel, eu,
     say: (s, erro = false) => setMsg({ s, erro }),
     go: (t) => { setMsg({ s: '', erro: false }); if (t === 'Comanda') ctx.abrirComanda({}); else setTela(t); window.scrollTo(0, 0) },
     abrirComanda: ({ agendamentoId, comandaId }) => {
@@ -121,12 +129,14 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
           <button onClick={() => { const h = [...historico]; const t = h.pop(); if (t) { setHistorico(h); setTelaBruta(t); setMsg({ s: '', erro: false }) } else if (voltar) location.href = voltar }} disabled={!historico.length && !voltar} aria-label="Voltar">← Voltar</button>
           <span className="g-crumb">{telaAtual}</span>
         </div>
-        <div className="g-banner">Versão piloto com dados fictícios. Os dados ficam só neste aparelho e a sincronização com o Google Sheets é simulada.</div>
+        <div className="g-banner">{modo === 'demo'
+          ? <>Versão piloto com dados fictícios. Para cadastrar a sua barbearia, use <b>Começar do zero</b> em Config.</>
+          : <>Versão piloto. Os dados ficam só neste aparelho e a sincronização com o Google Sheets é simulada.</>}</div>
         <header className="g-brand"><span className="g-mark" aria-hidden="true">BLS</span><div><h1>{orgName}</h1><small>BLS Barber Pro · Gestão</small></div></header>
         <div className="g-actions g-mode">
           <label className="g-label" style={{ minWidth: 190 }}>Ver como
             <select value={papel} onChange={(e) => { setPapel(e.target.value as Papel); setRo(false); setTela('Agenda') }}>
-              <option value="owner">Proprietário</option><option value="admin">Administrador</option><option value="barber">Barbeiro ({nome(d.barbeiros, eu)})</option>
+              <option value="owner">Proprietário</option><option value="admin">Administrador</option>{equipe && <option value="barber">Barbeiro ({nome(d.barbeiros, eu)})</option>}
             </select>
           </label>
           {papel !== 'barber' && <button onClick={() => { setRo(!ro); ctx.say(!ro ? 'Consulta: somente leitura.' : '') }} aria-pressed={ro}>{ro ? 'Voltar à gestão' : 'Ver consulta do dono'}</button>}
@@ -148,7 +158,10 @@ function Agenda({ ctx }: { ctx: Ctx }) {
   const [book, setBook] = useState<{ hora: string; id?: string } | null>(null)
   const [cancelar, setCancelar] = useState<string | null>(null)
   const cfg = d.config
-  const ini = minutos(cfg.agendaInicio), fim = minutos(cfg.agendaFim)
+  const hd = st.horarioDoDia(day, d)
+  const ini = minutos(hd.inicio), fim = hd.aberto ? minutos(hd.fim) : ini
+  const ativos = d.barbeiros.filter((b) => b.ativo)
+  if (!ativos.some((b) => b.id === barb) && ativos[0] && papel !== 'barber') setBarb(ativos[0].id)
   const doDia = d.agenda.filter((x) => x.data === day && x.barbeiroId === barb && x.status !== 'Cancelado')
   const tempos = new Set<number>(doDia.flatMap((x) => [minutos(x.hora), minutos(x.hora) + x.duracaoMin]))
   for (let i = ini; i < fim; i += cfg.agendaIntervalo) tempos.add(i)
@@ -158,12 +171,14 @@ function Agenda({ ctx }: { ctx: Ctx }) {
     <>
       <h2>Agenda</h2>
       <DateBar day={day} setDay={(s) => { ctx.setDay(s); setSel(null) }} hoje={ctx.hoje} />
-      {papel !== 'barber' && d.barbeiros.length > 1 && (
+      {!ativos.length && <p className="g-evidence">Cadastre {cfg.perfil === 'equipe' ? 'os barbeiros' : 'você como barbeiro'} e os serviços em <button onClick={() => ctx.go('Config')}>Config</button> para usar a agenda.</p>}
+      {!hd.aberto && <p className="g-evidence">Fechado neste dia. O horário de atendimento fica em Config.</p>}
+      {papel !== 'barber' && ativos.length > 1 && (
         <div className="g-chips" style={{ marginBottom: 10 }}>
-          {d.barbeiros.filter((b) => b.ativo).map((b) => <button key={b.id} className={barb === b.id ? 'active' : ''} onClick={() => setBarb(b.id)}>{b.nome}</button>)}
+          {ativos.map((b) => <button key={b.id} className={barb === b.id ? 'active' : ''} onClick={() => setBarb(b.id)}>{b.nome}</button>)}
         </div>
       )}
-      {!ro && <button className="g-primary" onClick={() => setBook({ hora: hh(ini) })}>Encaixe</button>}
+      {!ro && hd.aberto && ativos.length > 0 && <button className="g-primary" onClick={() => setBook({ hora: hh(ini) })}>Encaixe</button>}
       <p className="g-sub">Horários por dia · toque no nome para ver os detalhes. Pedidos feitos pelo app do cliente aparecem aqui sem mudar o fluxo de agendamento.</p>
       {lista.map((n) => {
         const hit = doDia.find((x) => minutos(x.hora) === n)
@@ -177,7 +192,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
                 <time>{hh(n)}</time>
                 <button onClick={() => setSel(sel === hit.id ? null : hit.id)} aria-expanded={sel === hit.id}>
                   {nome(d.clientes, hit.clienteId)}
-                  <small>{servs}{c ? ` · ${money(calc.totalComanda(c))} · ${c.pagamento}` : ` · ${hit.duracaoMin} min`}<br />até {hh(n + hit.duracaoMin)}{hit.origem === 'app do cliente' ? ' · pelo app' : ''}</small>
+                  <small>{servs}{c ? ` · ${money(calc.totalComanda(c))} · ${c.pagamento}` : ` · ${hit.duracaoMin} min`}<br />até {hh(n + hit.duracaoMin)}{hit.origem === 'app do cliente' ? ' · pelo app' : ''}{hit.endereco ? ` · ${hit.endereco}` : ''}</small>
                 </button>
                 <span className={`g-badge ${hit.status === 'Feito' ? 'done' : ''}`}>{hit.status.toLowerCase()}</span>
               </div>
@@ -222,11 +237,18 @@ function BookForm({ ctx, hora, id, barbeiroId, onDone }: { ctx: Ctx; hora: strin
   const [cli, setCli] = useState(x?.clienteId ?? '')
   const [serv, setServ] = useState(x?.servicos[0] ?? '')
   const [dur, setDur] = useState(x?.duracaoMin ?? 30)
+  const [barb, setBarb] = useState(x?.barbeiroId ?? barbeiroId)
+  const [end, setEnd] = useState(x?.endereco ?? '')
+  const [novo, setNovo] = useState({ nome: '', tel: '' })
   const [erro, setErro] = useState('')
+  const domicilio = d.config.perfil === 'domicilio'
   return (
     <>
       <div className="g-grid2"><DateField label="Data" value={data} onChange={setData} /><Field label="Hora"><input type="time" value={h} onChange={(e) => setH(e.target.value)} /></Field></div>
-      <Field label="Cliente"><select value={cli} onChange={(e) => setCli(e.target.value)}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), 'Selecionar')}</select></Field>
+      <Field label="Cliente"><select value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome }))], 'Selecionar')}</select></Field>
+      {cli === '__novo' && <div className="g-grid2"><Field label="Nome do cliente"><input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} /></Field><Field label="WhatsApp"><input inputMode="tel" value={novo.tel} onChange={(e) => setNovo({ ...novo, tel: e.target.value })} /></Field></div>}
+      {d.config.perfil === 'equipe' && d.barbeiros.filter((b) => b.ativo).length > 1 && ctx.papel !== 'barber' && <Field label="Barbeiro"><select value={barb} onChange={(e) => setBarb(e.target.value)}>{options(d.barbeiros.filter((b) => b.ativo).map((b) => ({ v: b.id, l: b.nome })))}</select></Field>}
+      {domicilio && <Field label="Endereço do atendimento"><input value={end} onChange={(e) => setEnd(e.target.value)} placeholder="Rua, número, bairro" /></Field>}
       <Field label="Serviço"><select value={serv} onChange={(e) => { setServ(e.target.value); const s = d.catalogo.find((c) => c.id === e.target.value); if (s?.duracaoMin) setDur(s.duracaoMin) }}>
         {options(d.catalogo.filter((c) => c.tipo === 'Serviço' && c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
       <Field label="Duração (min)"><input type="number" min={15} step={15} value={dur} onChange={(e) => setDur(Number(e.target.value))} /></Field>
@@ -234,7 +256,9 @@ function BookForm({ ctx, hora, id, barbeiroId, onDone }: { ctx: Ctx; hora: strin
       <button className="g-primary" onClick={() => {
         try {
           const sv = x && x.servicos[0] === serv ? x.servicos : serv ? [serv] : []
-          st.salvarAgendamento({ id, data, hora: h, clienteId: cli, barbeiroId: x?.barbeiroId ?? barbeiroId, servicos: sv, duracaoMin: dur })
+          if (domicilio && !end.trim()) throw new st.ErroGestao('Informe o endereço do atendimento.')
+          const clienteId = cli === '__novo' ? st.salvarCliente({ nome: novo.nome, telefone: novo.tel, endereco: domicilio ? end : '' }) : cli
+          st.salvarAgendamento({ id, data, hora: h, clienteId, barbeiroId: barb, servicos: sv, duracaoMin: dur, endereco: domicilio ? end.trim() : undefined })
           ctx.setDay(data); ctx.say('Horário salvo.'); onDone()
         } catch (e) { setErro(st.ErroMsg(e)) }
       }}>Salvar na agenda</button>
@@ -263,9 +287,9 @@ function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormComanda; s
       <div className="g-grid3">
         <DateField label="Data do atendimento" value={form.data} onChange={(v) => set({ data: v })} />
         <Field label="Hora"><input type="time" value={form.hora} onChange={(e) => set({ hora: e.target.value })} /></Field>
-        <Field label="Barbeiro">
+        {d.config.perfil === 'equipe' && <Field label="Barbeiro">
           <select value={form.barbeiroId} disabled={papel === 'barber'} onChange={(e) => set({ barbeiroId: e.target.value })}>{options(d.barbeiros.filter((b) => b.ativo).map((b) => ({ v: b.id, l: b.nome })))}</select>
-        </Field>
+        </Field>}
       </div>
       <Field label="Cliente"><select value={form.clienteId} onChange={(e) => set({ clienteId: e.target.value, pacoteId: null })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
       <div>
@@ -287,7 +311,7 @@ function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormComanda; s
       <div className="g-actions"><button onClick={() => add('Serviço')}>+ serviço</button><button onClick={() => add('Produto')}>+ produto</button><button onClick={() => add('Gorjeta')}>+ gorjeta</button></div>
       <Metrics items={[['Total', total], ['Pago efetivo', pagoEf], ['Diferença pago − itens', calc.round2(pagoEf - total)]]} />
       <div className="g-grid2">
-        <Field label="Forma de pagamento"><select value={form.pagamento} onChange={(e) => set({ pagamento: e.target.value as Pagamento })}>{options(PAGAMENTOS.map((p) => ({ v: p, l: p })), '')}</select></Field>
+        <Field label="Forma de pagamento"><select value={form.pagamento} onChange={(e) => set({ pagamento: e.target.value as Pagamento })}>{options(formas(d, 'todas', form.pagamento).map((p) => ({ v: p, l: p })), '')}</select></Field>
         <Field label="Valor pago (R$)"><input type="number" min={0} step=".01" placeholder="Em branco = total" disabled={form.pagamento === 'Fiado'} value={form.pagoInformado} onChange={(e) => set({ pagoInformado: e.target.value === '' ? '' : Number(e.target.value) })} /></Field>
       </div>
       {form.pagamento === 'Pacote' && (
@@ -357,11 +381,15 @@ function ClienteForm({ ctx, id, onDone }: { ctx: Ctx; id?: string; onDone: () =>
   const c = ctx.d.clientes.find((x) => x.id === id)
   const [n, setN] = useState(c?.nome ?? '')
   const [t, setT] = useState(c?.telefone ?? '')
+  const [f, setF] = useState({ email: c?.email ?? '', endereco: c?.endereco ?? '', observacoes: c?.observacoes ?? '' })
   return (
     <>
       <Field label="Nome"><input value={n} onChange={(e) => setN(e.target.value)} /></Field>
-      <Field label="Telefone / WhatsApp"><input value={t} inputMode="tel" onChange={(e) => setT(e.target.value)} /></Field>
-      <button className="g-primary" onClick={() => { if (tentar(ctx, () => st.salvarCliente({ id, nome: n, telefone: t }), 'Cliente salvo.')) onDone() }}>Salvar</button>
+      <Field label="Telefone / WhatsApp"><input value={t} inputMode="tel" placeholder="(00) 00000-0000" onChange={(e) => setT(e.target.value)} /></Field>
+      <Field label="E-mail (opcional)"><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+      <Field label={ctx.d.config.perfil === 'domicilio' ? 'Endereço' : 'Endereço (opcional)'}><input value={f.endereco} onChange={(e) => setF({ ...f, endereco: e.target.value })} /></Field>
+      <Field label="Observações (preferências, alergias…)"><input value={f.observacoes} onChange={(e) => setF({ ...f, observacoes: e.target.value })} /></Field>
+      <button className="g-primary" onClick={() => { if (tentar(ctx, () => st.salvarCliente({ id, nome: n, telefone: t, ...f }), 'Cliente salvo.')) onDone() }}>Salvar</button>
     </>
   )
 }
@@ -372,7 +400,7 @@ function FichaCliente({ ctx, id, podeMovimentar, podeEditar }: { ctx: Ctx; id: s
   const [mov, setMov] = useState<'Entrada' | 'Saída' | null>(null)
   const [editar, setEditar] = useState(false)
   const [v, setV] = useState('')
-  const [forma, setForma] = useState<Pagamento>('Pix')
+  const [forma, setForma] = useState<Pagamento>(formas(d, 'caixa')[0] ?? '')
   const [motivo, setMotivo] = useState('')
   const hist = [
     ...d.comandas.filter((x) => x.clienteId === id).map((x) => ({ id: x.id, data: x.data, t: `${x.itens.map((i) => i.nome).join(' + ')} · ${x.pagamento}${x.status === 'cancelada' ? ' · cancelada' : ''}`, v: calc.totalComanda(x), off: x.status === 'cancelada' })),
@@ -382,13 +410,14 @@ function FichaCliente({ ctx, id, podeMovimentar, podeEditar }: { ctx: Ctx; id: s
   return (
     <>
       <p>{c.nome}{c.telefone ? ` · ${c.telefone}` : ''}</p>
+      {(c.email || c.endereco || c.observacoes) && <p className="g-sub">{[c.email, c.endereco, c.observacoes].filter(Boolean).join(' · ')}</p>}
       <p><b>Saldo do cliente: {money(calc.saldoCliente(d, id))}</b></p>
       {(podeEditar || podeMovimentar) && <div className="g-actions">{podeEditar && <button onClick={() => setEditar(true)}>Editar dados</button>}{podeMovimentar && <><button onClick={() => setMov('Entrada')}>Entrada</button><button onClick={() => setMov('Saída')}>Saída</button></>}</div>}
       {mov && (
         <div className="g-box">
           <Field label="Valor (R$)"><input type="number" min=".01" step=".01" value={v} onChange={(e) => setV(e.target.value)} /></Field>
           {mov === 'Entrada'
-            ? <Field label="Forma"><select value={forma} onChange={(e) => setForma(e.target.value as Pagamento)}>{options(PAGAMENTOS_CAIXA.map((p) => ({ v: p, l: p })))}</select></Field>
+            ? <Field label="Forma"><select value={forma} onChange={(e) => setForma(e.target.value as Pagamento)}>{options(formas(d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
             : <Field label="Motivo"><input value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Field>}
           <p className="g-sub">Data: {br(ctx.day)}. {mov === 'Entrada' ? 'Entra no caixa do dia e abate o fiado.' : 'Reduz o saldo do cliente.'}</p>
           <button className="g-primary" onClick={() => { if (tentar(ctx, () => st.movimentarSaldo({ clienteId: id, data: ctx.day, tipo: mov, valor: Number(v), pagamento: mov === 'Entrada' ? forma : null, motivo }), 'Saldo atualizado.')) { setMov(null); setV(''); setMotivo('') } }}>Confirmar</button>
@@ -459,7 +488,7 @@ function Caixa({ ctx }: { ctx: Ctx }) {
 }
 
 function DespesaForm({ ctx, data, onDone }: { ctx: Ctx; data: string; onDone: () => void }) {
-  const [f, setF] = useState({ data, categoria: ctx.d.config.categoriasDespesa[0] ?? 'Outros', tipo: 'Variável' as 'Fixa' | 'Variável', descricao: '', valor: '', pagamento: 'Pix' as Pagamento })
+  const [f, setF] = useState({ data, categoria: ctx.d.config.categoriasDespesa[0] ?? 'Outros', tipo: 'Variável' as 'Fixa' | 'Variável', descricao: '', valor: '', pagamento: (formas(ctx.d, 'caixa')[0] ?? '') as Pagamento })
   return (
     <>
       <DateField label="Data" value={f.data} onChange={(v) => setF({ ...f, data: v })} />
@@ -468,7 +497,7 @@ function DespesaForm({ ctx, data, onDone }: { ctx: Ctx; data: string; onDone: ()
         <Field label="Categoria"><select value={f.categoria} onChange={(e) => setF({ ...f, categoria: e.target.value })}>{options(ctx.d.config.categoriasDespesa.map((c) => ({ v: c, l: c })))}</select></Field>
         <Field label="Tipo"><select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value as 'Fixa' | 'Variável' })}><option>Fixa</option><option>Variável</option></select></Field>
         <Field label="Valor (R$)"><input type="number" min=".01" step=".01" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></Field>
-        <Field label="Forma"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options(PAGAMENTOS_CAIXA.map((p) => ({ v: p, l: p })))}</select></Field>
+        <Field label="Forma"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options(formas(ctx.d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
       </div>
       <button className="g-primary" onClick={() => { if (tentar(ctx, () => st.salvarDespesa({ ...f, valor: Number(f.valor) }), 'Saída registrada.')) onDone() }}>Salvar saída</button>
     </>
@@ -525,24 +554,79 @@ function Config({ ctx }: { ctx: Ctx }) {
   const c = d.config
   const [edit, setEdit] = useState<string | null>(null)
   const [editBar, setEditBar] = useState<string | null>(null)
+  const [novaForma, setNovaForma] = useState('')
+  const [novaCat, setNovaCat] = useState('')
+  const [perfilPend, setPerfilPend] = useState<typeof c.perfil | null>(null)
+  const [zerar, setZerar] = useState<'zero' | 'demo' | null>(null)
   const geral = (t: string) => (t === 'Serviço' ? 'comissão do barbeiro' : t === 'Produto' ? '0% se o item não tiver regra' : 'regra do item')
+  const WD = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
+  const solo = c.perfil !== 'equipe'
+  const passos = [
+    { ok: d.barbeiros.some((b) => b.ativo), t: solo ? 'Cadastre seu nome como barbeiro' : 'Cadastre os barbeiros da equipe' },
+    { ok: d.catalogo.some((x) => x.tipo === 'Serviço' && x.ativo), t: 'Cadastre seus serviços e preços' },
+    { ok: c.horarios.some((h) => h.aberto), t: 'Defina o horário de atendimento' },
+    { ok: c.formasPagamento.some((f) => f.ativa), t: 'Escolha as formas de pagamento que você aceita' },
+    { ok: d.clientes.length > 0, t: 'Cadastre seus clientes (ou crie na hora do agendamento)' },
+  ]
+  const escolherPerfil = (v: typeof c.perfil) => {
+    if (ro || v === c.perfil) return
+    setPerfilPend(v)
+  }
   return (
     <>
       <h2>Config</h2>
-      <div className="g-grid3">
-        <Field label="Intervalo da agenda"><select disabled={ro} value={c.agendaIntervalo} onChange={(e) => st.salvarConfig({ agendaIntervalo: Number(e.target.value) })}>{options(['15', '30', '60'].map((v) => ({ v, l: v + ' min' })))}</select></Field>
-        <Field label="Início"><input type="time" disabled={ro} value={c.agendaInicio} onChange={(e) => e.target.value < c.agendaFim && st.salvarConfig({ agendaInicio: e.target.value })} /></Field>
-        <Field label="Fim"><input type="time" disabled={ro} value={c.agendaFim} onChange={(e) => e.target.value > c.agendaInicio && st.salvarConfig({ agendaFim: e.target.value })} /></Field>
-        <Field label="Ano de referência"><input type="number" disabled={ro} value={c.ano} onChange={(e) => st.salvarConfig({ ano: Number(e.target.value) })} /></Field>
-        <Field label="Crescimento mensal esperado (%)"><input type="number" step=".1" disabled={ro} value={calc.round2(c.crescimentoMensal * 100)} onChange={(e) => st.salvarConfig({ crescimentoMensal: Number(e.target.value) / 100 })} /></Field>
+      {passos.some((x) => !x.ok) && (
+        <div className="g-box g-passos" aria-label="Primeiros passos">
+          <strong>Primeiros passos</strong>
+          {passos.map((x) => <div key={x.t}>{x.ok ? '✓' : '○'} {x.t}</div>)}
+        </div>
+      )}
+      <h3>Tipo de atendimento</h3>
+      <div className="g-perfis" role="radiogroup" aria-label="Tipo de atendimento">
+        {PERFIS.map((p) => (
+          <button key={p.v} role="radio" aria-checked={c.perfil === p.v} disabled={ro} className={'g-perfil' + (c.perfil === p.v ? ' on' : '')} onClick={() => escolherPerfil(p.v)}>
+            <strong>{p.titulo}</strong><small>{p.desc}</small>
+          </button>
+        ))}
       </div>
-      <h3>Barbeiros</h3>
+      <h3>Horário de atendimento</h3>
       <div className="g-box">
-        <small>% geral de comissão: vale para serviços sem regra própria.</small>
+        <Field label="Intervalo da agenda"><select disabled={ro} value={c.agendaIntervalo} onChange={(e) => st.salvarConfig({ agendaIntervalo: Number(e.target.value) })}>{options(['15', '30', '60'].map((v) => ({ v, l: v + ' min' })))}</select></Field>
+        {c.horarios.map((h) => (
+          <div className="g-horario" key={h.dia}>
+            <label className="g-label"><input type="checkbox" disabled={ro} checked={h.aberto} onChange={(e) => tentar(ctx, () => st.salvarHorario({ ...h, aberto: e.target.checked }), 'Horário salvo.')} />{WD[h.dia]}</label>
+            {h.aberto ? (
+              <>
+                <input type="time" aria-label={`${WD[h.dia]} abre`} disabled={ro} value={h.inicio} onChange={(e) => tentar(ctx, () => st.salvarHorario({ ...h, inicio: e.target.value }), 'Horário salvo.')} />
+                <input type="time" aria-label={`${WD[h.dia]} fecha`} disabled={ro} value={h.fim} onChange={(e) => tentar(ctx, () => st.salvarHorario({ ...h, fim: e.target.value }), 'Horário salvo.')} />
+              </>
+            ) : <small>Fechado</small>}
+          </div>
+        ))}
+      </div>
+      <h3>{solo ? 'Barbeiro' : 'Barbeiros'}</h3>
+      <div className="g-box">
+        <small>{solo ? 'Você é o barbeiro. O % geral vale para serviços sem regra própria (use 100% se a renda é toda sua).' : '% geral de comissão: vale para serviços sem regra própria.'}</small>
         {d.barbeiros.map((b) => (
           <div className="g-record" key={b.id}><span>{b.nome}<small>{pct(b.comissaoGeral)}{b.ativo ? '' : ' · inativo'} · <SyncBadge s={b.sync} /></small></span>{!ro && <button onClick={() => setEditBar(b.id)}>Editar</button>}</div>
         ))}
-        {!ro && <button onClick={() => setEditBar('novo')}>+ barbeiro</button>}
+        {!ro && (!solo || !d.barbeiros.some((b) => b.ativo)) && <button onClick={() => setEditBar('novo')}>+ barbeiro</button>}
+      </div>
+      <h3>Formas de pagamento</h3>
+      <div className="g-box">
+        <small>Marque as que você aceita. Fiado, Pacote, Parceria e Presente sempre ficam disponíveis na comanda.</small>
+        {c.formasPagamento.map((f) => (
+          <div className="g-record" key={f.nome}>
+            <label className="g-label"><input type="checkbox" disabled={ro} checked={f.ativa} onChange={(e) => tentar(ctx, () => st.salvarFormaPagamento(f.nome, e.target.checked ? 'ativar' : 'desativar'), 'Forma de pagamento salva.')} />{f.nome}</label>
+            {!ro && <button onClick={() => tentar(ctx, () => st.salvarFormaPagamento(f.nome, 'remover'), 'Forma removida.')}>Remover</button>}
+          </div>
+        ))}
+        {!ro && (
+          <div className="g-inline">
+            <input aria-label="Nova forma de pagamento" placeholder="Ex.: Pix Nubank, Vale" value={novaForma} onChange={(e) => setNovaForma(e.target.value)} />
+            <button onClick={() => { if (tentar(ctx, () => st.salvarFormaPagamento(novaForma, 'incluir'), 'Forma incluída.')) setNovaForma('') }}>+ forma</button>
+          </div>
+        )}
       </div>
       {(['Serviço', 'Produto', 'Gorjeta'] as const).map((k) => (
         <div key={k}>
@@ -560,7 +644,47 @@ function Config({ ctx }: { ctx: Ctx }) {
         </div>
       ))}
       <h3>Categorias de despesa</h3>
-      <div className="g-box"><small>{c.categoriasDespesa.join(' · ')}</small></div>
+      <div className="g-box">
+        {c.categoriasDespesa.map((x) => (
+          <div className="g-record" key={x}><span>{x}</span>{!ro && <button aria-label={`Remover categoria ${x}`} onClick={() => tentar(ctx, () => st.salvarCategoria(x, 'remover'), 'Categoria removida.')}>Remover</button>}</div>
+        ))}
+        {!ro && (
+          <div className="g-inline">
+            <input aria-label="Nova categoria" placeholder="Ex.: Lavanderia" value={novaCat} onChange={(e) => setNovaCat(e.target.value)} />
+            <button onClick={() => { if (tentar(ctx, () => st.salvarCategoria(novaCat, 'incluir'), 'Categoria incluída.')) setNovaCat('') }}>+ categoria</button>
+          </div>
+        )}
+      </div>
+      <h3>Planejamento</h3>
+      <div className="g-grid3">
+        <Field label="Ano de referência"><input type="number" disabled={ro} value={c.ano} onChange={(e) => st.salvarConfig({ ano: Number(e.target.value) })} /></Field>
+        <Field label="Crescimento mensal esperado (%)"><input type="number" step=".1" disabled={ro} value={calc.round2(c.crescimentoMensal * 100)} onChange={(e) => st.salvarConfig({ crescimentoMensal: Number(e.target.value) / 100 })} /></Field>
+      </div>
+      {!ro && (
+        <>
+          <h3>Dados</h3>
+          <div className="g-box g-inline">
+            <button onClick={() => setZerar('zero')}>Começar do zero</button>
+            <button onClick={() => setZerar('demo')}>Restaurar dados fictícios</button>
+          </div>
+        </>
+      )}
+      <Modal title="Trocar tipo de atendimento" open={!!perfilPend} onClose={() => setPerfilPend(null)}>
+        {perfilPend && (
+          <>
+            <p>Mudar para “{PERFIS.find((p) => p.v === perfilPend)?.titulo}”. Quer também trocar as categorias de despesa pelas sugeridas para esse tipo?</p>
+            <small>{CATEGORIAS_POR_PERFIL[perfilPend].join(' · ')}</small>
+            <div className="g-inline">
+              <button className="g-primary" onClick={() => { st.salvarPerfil(perfilPend, true); setPerfilPend(null); ctx.say('Tipo de atendimento e categorias atualizados.') }}>Trocar e usar categorias sugeridas</button>
+              <button onClick={() => { st.salvarPerfil(perfilPend, false); setPerfilPend(null); ctx.say('Tipo de atendimento atualizado.') }}>Trocar e manter categorias</button>
+            </div>
+          </>
+        )}
+      </Modal>
+      <Modal title={zerar === 'zero' ? 'Começar do zero' : 'Restaurar dados fictícios'} open={!!zerar} onClose={() => setZerar(null)}>
+        <p>{zerar === 'zero' ? 'Apaga todos os dados desta demonstração (clientes, comandas, agenda, despesas) para você cadastrar a sua barbearia.' : 'Volta para os dados de exemplo da planilha modelo. O que você cadastrou aqui será apagado.'}</p>
+        <button className="g-primary" onClick={() => { if (zerar === 'zero') st.comecarDoZero(); else st.restaurarDemo(); setZerar(null); ctx.say(zerar === 'zero' ? 'Pronto. Comece pelos primeiros passos.' : 'Dados fictícios restaurados.') }}>Confirmar</button>
+      </Modal>
       <Modal title="Editar item" open={!!edit} onClose={() => setEdit(null)}>{edit && <ItemForm ctx={ctx} id={edit} onDone={() => setEdit(null)} />}</Modal>
       <Modal title="Barbeiro" open={!!editBar} onClose={() => setEditBar(null)}>{editBar && <BarbeiroForm ctx={ctx} id={editBar} onDone={() => setEditBar(null)} />}</Modal>
     </>
@@ -627,8 +751,8 @@ function Dashboard({ ctx }: { ctx: Ctx }) {
       {mt.metaFaturamento != null
         ? <div className="g-box"><div className="g-row"><span>{money(mt.realizado)} de {money(mt.metaFaturamento)}</span><b>{pct(mt.pctMeta)}</b></div><div className="g-bar"><i style={{ width: `${Math.min(100, (mt.pctMeta ?? 0) * 100)}%` }} /></div><small className="g-sub">Falta {money(mt.falta ?? 0)}</small></div>
         : <p className="g-sub">Sem meta definida para este mês. Defina em Metas.</p>}
-      <h3>Desempenho por barbeiro</h3>
-      {x.porBarbeiro.map((b) => (
+      {ctx.d.config.perfil === 'equipe' && <h3>Desempenho por barbeiro</h3>}
+      {ctx.d.config.perfil === 'equipe' && x.porBarbeiro.map((b) => (
         <div className="g-box" key={b.barbeiro.id}>
           <div className="g-row"><b>{b.barbeiro.nome}</b><span className="g-money">{money(b.bruto)}</span></div>
           <div className="g-bar"><i style={{ width: `${(b.bruto / maxB) * 100}%` }} /></div>
@@ -726,7 +850,7 @@ function Pacotes({ ctx }: { ctx: Ctx }) {
 }
 function PacoteForm({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
   const { d } = ctx
-  const [f, setF] = useState({ clienteId: '', barbeiroId: d.barbeiros[0]?.id ?? '', nome: 'Pacote', creditosCabelo: '4', creditosBarba: '0', valor: '', pagamento: 'Pix' as Pagamento, vendidoEm: ctx.day })
+  const [f, setF] = useState({ clienteId: '', barbeiroId: d.barbeiros[0]?.id ?? '', nome: 'Pacote', creditosCabelo: '4', creditosBarba: '0', valor: '', pagamento: (formas(d, 'caixa')[0] ?? '') as Pagamento, vendidoEm: ctx.day })
   return (
     <>
       <Field label="Cliente"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
@@ -736,7 +860,7 @@ function PacoteForm({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
         <Field label="Créditos cabelo"><input type="number" min={0} value={f.creditosCabelo} onChange={(e) => setF({ ...f, creditosCabelo: e.target.value })} /></Field>
         <Field label="Créditos barba"><input type="number" min={0} value={f.creditosBarba} onChange={(e) => setF({ ...f, creditosBarba: e.target.value })} /></Field>
         <Field label="Valor (R$)"><input type="number" min={0} step=".01" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></Field>
-        <Field label="Pagamento"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options([...PAGAMENTOS_CAIXA, 'Fiado'].map((p) => ({ v: p, l: p })))}</select></Field>
+        <Field label="Pagamento"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options([...formas(d, 'caixa'), ...(formas(d, 'todas').includes('Fiado') ? ['Fiado'] : [])].map((p) => ({ v: p, l: p })))}</select></Field>
       </div>
       <DateField label="Vendido em" value={f.vendidoEm} onChange={(v) => setF({ ...f, vendidoEm: v })} />
       <button className="g-primary" onClick={() => { if (tentar(ctx, () => st.venderPacote({ ...f, creditosCabelo: Number(f.creditosCabelo), creditosBarba: Number(f.creditosBarba), valor: Number(f.valor) }), 'Pacote vendido.')) onDone() }}>Salvar venda</button>

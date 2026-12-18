@@ -1,6 +1,7 @@
 // Dados fictícios. As linhas de 15 e 16/05/2030 são as mesmas do "Modelo de gestão BLS" (.xlsx),
 // para conferir os totais do app com os da planilha. Nenhum nome, telefone ou valor é real.
 import type { Base, Dados } from './types.ts'
+import { formasPadrao, horariosPadrao } from './types.ts'
 
 const T = '2030-05-01T12:00:00Z'
 const b = (id: string): Base => ({ id, criadoEm: T, atualizadoEm: T, sync: 'sincronizado' })
@@ -8,11 +9,12 @@ const b = (id: string): Base => ({ id, criadoEm: T, atualizadoEm: T, sync: 'sinc
 export function dadosDemo(): Dados {
   return {
     config: {
+      perfil: 'equipe',
       ano: 2030,
       crescimentoMensal: 0.05,
       agendaIntervalo: 30,
-      agendaInicio: '08:00',
-      agendaFim: '20:00',
+      horarios: horariosPadrao(),
+      formasPagamento: formasPadrao(),
       categoriasDespesa: ['Aluguel', 'Energia', 'Água', 'Internet', 'Insumos', 'Produtos / Insumos', 'Salários / Pró-labore', 'Marketing', 'Impostos', 'Manutenção', 'Equipamentos', 'Sistema / Agenda', 'Outros'],
     },
     barbeiros: [
@@ -79,3 +81,14 @@ export function dadosDemo(): Dados {
 
 /** Data usada como "hoje" na demonstração. */
 export const HOJE_DEMO = '2030-05-15'
+
+/** Barbearia vazia, para o dono preencher do zero (sem nenhum dado fictício). */
+export function dadosVazios(hoje: string): Dados {
+  const d = dadosDemo()
+  return {
+    ...d,
+    config: { ...d.config, ano: Number(hoje.slice(0, 4)), perfil: 'dono_barbeiro', categoriasDespesa: ['Aluguel da cadeira / espaço', 'Produtos / Insumos', 'Equipamentos e ferramentas', 'Marketing', 'Impostos (MEI)', 'Transporte', 'Cursos e capacitação', 'Outros'] },
+    barbeiros: [], catalogo: [], clientes: [], agenda: [], comandas: [], saldos: [], despesas: [], pacotes: [], usosPacote: [],
+    produtos: [], estoque: [], caixas: [], metas: [], auditoria: [],
+  }
+}

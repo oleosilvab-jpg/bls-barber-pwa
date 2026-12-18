@@ -4,7 +4,8 @@
 import { useSyncExternalStore } from 'react'
 import type { Auditoria, Base, Comanda, ComandaItem, Dados, ItemTipo, Pagamento } from './types.ts'
 import { PAGAMENTOS_SEM_VALOR } from './types.ts'
-import { dadosDemo } from './demoData.ts'
+import { dadosDemo, dadosVazios, HOJE_DEMO } from './demoData.ts'
+import { CATEGORIAS_POR_PERFIL, type HorarioDia, type Perfil } from './types.ts'
 import { pagoEfetivo, round2, saldoPacote, taxaParaGravar, totalComanda } from './calc.ts'
 
 const KEY = 'bls-gestao-demo-v1'
@@ -12,17 +13,27 @@ const KEY = 'bls-gestao-demo-v1'
 export type Entidade = Exclude<keyof Dados, 'config' | 'auditoria'>
 export type FilaItem = { id: string; entidade: Entidade; registroId: string; acao: Auditoria['acao']; tentativas: number; proximaEm: number; status: 'pendente' | 'erro' | 'sincronizado'; erro?: string; em: string }
 
-type Estado = { dados: Dados; fila: FilaItem[]; simularFalha: boolean }
+type Estado = { dados: Dados; fila: FilaItem[]; simularFalha: boolean; modo: 'demo' | 'proprio'; hoje: string }
+
+const hojeReal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+const demo = (): Estado => ({ dados: dadosDemo(), fila: [], simularFalha: false, modo: 'demo', hoje: HOJE_DEMO })
 
 function carregar(): Estado {
   try {
     const s = localStorage.getItem(KEY)
-    if (s) return JSON.parse(s) as Estado
+    if (s) {
+      const e = JSON.parse(s) as Estado
+      // dados salvos por uma versão anterior: completa os campos novos da Config
+      e.dados.config = { ...dadosDemo().config, ...e.dados.config }
+      e.modo ??= 'demo'
+      e.hoje = e.modo === 'demo' ? HOJE_DEMO : hojeReal()
+      return e
+    }
   } catch { /* ignora */ }
-  return { dados: dadosDemo(), fila: [], simularFalha: false }
+  return demo()
 }
 
-let estado: Estado = typeof localStorage === 'undefined' ? { dados: dadosDemo(), fila: [], simularFalha: false } : carregar()
+let estado: Estado = typeof localStorage === 'undefined' ? demo() : carregar()
 const ouvintes = new Set<() => void>()
 function emitir() {
   estado = { ...estado }
@@ -61,15 +72,21 @@ const caixaFechado = (data: string | null) => !!data && estado.dados.caixas.some
 
 // ---------- Agenda ----------
 const min = (t: string) => { const [a, b] = t.split(':').map(Number); return a * 60 + b }
+export function horarioDoDia(data: string, d: Dados = estado.dados): HorarioDia {
+  const dia = new Date(data + 'T12:00:00Z').getUTCDay()
+  return d.config.horarios.find((h) => h.dia === dia) ?? { dia, aberto: false, inicio: '08:00', fim: '18:00' }
+}
 export function horarioLivre(data: string, hora: string, dur: number, barbeiroId: string, ignorarId?: string) {
-  const c = estado.dados.config
-  if (!hora || dur <= 0 || min(hora) < min(c.agendaInicio) || min(hora) + dur > min(c.agendaFim)) return false
+  const h = horarioDoDia(data)
+  if (!h.aberto || !hora || dur <= 0 || min(hora) < min(h.inicio) || min(hora) + dur > min(h.fim)) return false
   return !estado.dados.agenda.some((x) => x.id !== ignorarId && x.data === data && x.barbeiroId === barbeiroId && x.status !== 'Cancelado' &&
     min(hora) < min(x.hora) + x.duracaoMin && min(hora) + dur > min(x.hora))
 }
 
-export function salvarAgendamento(p: { id?: string; data: string; hora: string; clienteId: string; barbeiroId: string; servicos: string[]; duracaoMin: number }) {
+export function salvarAgendamento(p: { id?: string; data: string; hora: string; clienteId: string; barbeiroId: string; servicos: string[]; duracaoMin: number; endereco?: string }) {
   if (!p.clienteId) falha('Escolha o cliente.')
+  if (!p.barbeiroId) falha('Cadastre um barbeiro em Config antes de agendar.')
+  if (!horarioDoDia(p.data).aberto) falha('A barbearia não abre neste dia. Ajuste o horário de atendimento em Config.')
   if (!horarioLivre(p.data, p.hora, p.duracaoMin, p.barbeiroId, p.id)) falha('Confira o horário: ele se sobrepõe a outro ou está fora do expediente.')
   const atual = estado.dados.agenda.find((x) => x.id === p.id)
   const id = p.id ?? novoId('ag')
@@ -177,12 +194,13 @@ export function cancelarComanda(id: string, motivo: string) {
 }
 
 // ---------- Clientes e saldo ----------
-export function salvarCliente(p: { id?: string; nome: string; telefone: string }) {
+export function salvarCliente(p: { id?: string; nome: string; telefone: string; email?: string; endereco?: string; observacoes?: string }) {
   const nome = p.nome.trim()
   if (nome.length < 2) falha('Informe o nome do cliente.')
+  if (p.email && !/^\S+@\S+\.\S+$/.test(p.email.trim())) falha('Confira o e-mail.')
   const atual = estado.dados.clientes.find((x) => x.id === p.id)
   const id = p.id ?? novoId('cli')
-  gravar('clientes', { ...(atual ?? { criadoEm: agora(), ativo: true }), id, nome, telefone: p.telefone.trim() } as Dados['clientes'][number], atual ? 'editar' : 'criar')
+  gravar('clientes', { ...(atual ?? { criadoEm: agora(), ativo: true }), id, nome, telefone: p.telefone.trim(), email: p.email?.trim() ?? '', endereco: p.endereco?.trim() ?? '', observacoes: p.observacoes?.trim() ?? '' } as Dados['clientes'][number], atual ? 'editar' : 'criar')
   emitir()
   return id
 }
@@ -275,7 +293,41 @@ export function tentarDeNovo(id?: string) {
   estado.fila = estado.fila.map((f) => (f.status === 'erro' && (!id || f.id === id) ? { ...f, status: 'pendente', proximaEm: Date.now() } : f))
   emitir()
 }
-export function restaurarDemo() { estado = { dados: dadosDemo(), fila: [], simularFalha: false }; emitir() }
+export function restaurarDemo() { estado = demo(); emitir() }
+/** Apaga os dados fictícios e deixa a barbearia em branco para o dono cadastrar tudo. */
+export function comecarDoZero() { const hoje = hojeReal(); estado = { dados: dadosVazios(hoje), fila: [], simularFalha: false, modo: 'proprio', hoje }; emitir() }
+
+export function salvarPerfil(perfil: Perfil, trocarCategorias: boolean) {
+  estado.dados = { ...estado.dados, config: { ...estado.dados.config, perfil, ...(trocarCategorias ? { categoriasDespesa: [...CATEGORIAS_POR_PERFIL[perfil]] } : {}) } }
+  emitir()
+}
+export function salvarHorario(h: HorarioDia) {
+  if (h.aberto && !(h.inicio < h.fim)) falha('O horário de início precisa ser antes do fim.')
+  estado.dados = { ...estado.dados, config: { ...estado.dados.config, horarios: estado.dados.config.horarios.map((x) => (x.dia === h.dia ? h : x)) } }
+  emitir()
+}
+export function salvarFormaPagamento(nome: string, acao: 'incluir' | 'ativar' | 'desativar' | 'remover') {
+  const n = nome.trim()
+  if (!n) falha('Informe o nome da forma de pagamento.')
+  let f = estado.dados.config.formasPagamento
+  if (acao === 'incluir') {
+    if (f.some((x) => x.nome.toLowerCase() === n.toLowerCase())) falha('Essa forma já está cadastrada.')
+    f = [...f, { nome: n, ativa: true }]
+  } else if (acao === 'remover') {
+    if (estado.dados.comandas.some((c) => c.pagamento === n) || estado.dados.despesas.some((x) => x.pagamento === n)) falha('Já há lançamentos com essa forma. Desative em vez de remover.')
+    f = f.filter((x) => x.nome !== n)
+  } else f = f.map((x) => (x.nome === n ? { ...x, ativa: acao === 'ativar' } : x))
+  estado.dados = { ...estado.dados, config: { ...estado.dados.config, formasPagamento: f } }
+  emitir()
+}
+export function salvarCategoria(nome: string, acao: 'incluir' | 'remover') {
+  const n = nome.trim()
+  if (!n) falha('Informe o nome da categoria.')
+  const c = estado.dados.config.categoriasDespesa
+  if (acao === 'incluir' && c.some((x) => x.toLowerCase() === n.toLowerCase())) falha('Essa categoria já existe.')
+  estado.dados = { ...estado.dados, config: { ...estado.dados.config, categoriasDespesa: acao === 'incluir' ? [...c, n] : c.filter((x) => x !== n) } }
+  emitir()
+}
 
 function marcarRegistro(entidade: Entidade, id: string, sync: Base['sync'], erro?: string) {
   const lista = estado.dados[entidade] as unknown as Base[]
