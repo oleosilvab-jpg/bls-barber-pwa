@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { useCatalog } from '../lib/catalog'
+import { useOrg } from '../lib/org'
 import { addDays, brl, dayLabel, fmtPhone, longDate, onlyDigits, todayISO } from '../lib/format'
-import { ORG_SLUG, errorMessage, isNetworkError, supabase } from '../lib/supabase'
+import { errorMessage, isNetworkError, supabase } from '../lib/supabase'
 
 type Slot = { starts_at: string; ends_at: string; local_time: string }
 type Draft = { serviceId?: string; professionalId?: string; date?: string; slot?: Slot; key?: string }
@@ -17,7 +18,9 @@ function loadDraft(): Draft {
 }
 
 export default function Book() {
-  const { catalog, error: catalogError } = useCatalog()
+  const org = useOrg()
+  const ORG_SLUG = org?.slug ?? ''
+  const { catalog, error: catalogError } = useCatalog(org?.slug)
   const { session } = useAuth()
   const nav = useNavigate()
   const [params] = useSearchParams()
@@ -58,7 +61,7 @@ export default function Book() {
       setSlots((data?.slots ?? []) as Slot[])
     })
     return () => { alive = false }
-  }, [service, professionalId, draft.date, reload])
+  }, [service, professionalId, draft.date, reload, ORG_SLUG])
 
   // Preenche o formulário: último envio salvo no aparelho, senão o perfil da conta.
   const uid = session?.user.id
@@ -120,7 +123,7 @@ export default function Book() {
         <h1>{done.status === 'approved' ? 'Horário confirmado!' : 'Solicitação enviada!'}</h1>
         <p className="muted">
           {service?.name} · {draft.date && longDate(draft.date)} às {draft.slot?.local_time}.
-          {done.status !== 'approved' && ' Você será avisado assim que o Leo aprovar.'}
+          {done.status !== 'approved' && ' Você será avisado assim que o barbeiro aprovar.'}
         </p>
         <Link to="/conta" className="btn primary">Ver meus horários</Link>
         <button className="btn ghost" onClick={() => { setDone(null); setDraft({}); }}>Fazer outro agendamento</button>

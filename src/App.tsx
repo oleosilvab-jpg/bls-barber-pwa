@@ -8,10 +8,13 @@ import MyBookings from './pages/MyBookings'
 import Admin from './pages/admin/Admin'
 import NewPassword from './pages/NewPassword'
 import { RETURN_KEY } from './pages/Login'
+import Shops from './pages/Shops'
+import { useOrg } from './lib/org'
 
 export default function App() {
   const { session, isManager, recovering, ready } = useAuth()
   const nav = useNavigate()
+  const org = useOrg()
   useEffect(() => {
     const back = sessionStorage.getItem(RETURN_KEY)
     if (session && back) { sessionStorage.removeItem(RETURN_KEY); nav(back, { replace: true }) }
@@ -34,8 +37,9 @@ export default function App() {
       </header>
       <main className="content">
         <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/agendar" element={<Book />} />
+          <Route path="/" element={org ? <Home /> : <Shops />} />
+          <Route path="/barbearias" element={<Shops />} />
+          <Route path="/agendar" element={org ? <Book /> : <Shops />} />
           <Route path="/entrar" element={<Login />} />
           <Route path="/conta" element={<MyBookings />} />
           <Route path="/painel/*" element={<Admin />} />

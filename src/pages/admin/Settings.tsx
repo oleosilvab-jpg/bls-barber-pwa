@@ -6,11 +6,22 @@ export default function Settings({ org }: { org: string }) {
   const [id, setId] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [loc, setLoc] = useState({ city: '', region: '' })
+  const [locMsg, setLocMsg] = useState<string | null>(null)
 
   useEffect(() => {
     supabase.from('app_settings').select('id, travel_minutes').eq('organization_id', org).maybeSingle()
       .then(({ data }) => { if (data) { setId(data.id); setTravel(data.travel_minutes ?? 30) } })
+    supabase.from('organizations').select('city, region').eq('id', org).maybeSingle()
+      .then(({ data }) => { if (data) setLoc({ city: data.city ?? '', region: data.region ?? '' }) })
   }, [org])
+
+  async function saveLoc(e: React.FormEvent) {
+    e.preventDefault()
+    setLocMsg(null); setError(null)
+    const { error } = await supabase.from('organizations').update({ city: loc.city.trim() || null, region: loc.region.trim() || null }).eq('id', org)
+    if (error) setError(errorMessage(error)); else setLocMsg('Região salva. Os clientes já encontram você pela busca.')
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
@@ -25,6 +36,14 @@ export default function Settings({ org }: { org: string }) {
   return (
     <div className="stack">
       <h2>Ajustes</h2>
+      <form className="card stack" onSubmit={saveLoc}>
+        <strong>Onde você atende</strong>
+        <p className="muted small">Os clientes encontram sua barbearia buscando por esses nomes.</p>
+        <label>Cidade<input value={loc.city} onChange={(e) => setLoc({ ...loc, city: e.target.value })} placeholder="Ex.: São Paulo" /></label>
+        <label>Região ou bairros<input value={loc.region} onChange={(e) => setLoc({ ...loc, region: e.target.value })} placeholder="Ex.: Zona Sul, Moema, Vila Mariana" /></label>
+        {locMsg && <p className="note">{locMsg}</p>}
+        <button className="btn primary">Salvar região</button>
+      </form>
       <form className="card stack" onSubmit={save}>
         <label>Tempo de deslocamento entre clientes (min)
           <input type="number" min="0" step="5" inputMode="numeric" value={travel} onChange={(e) => setTravel(e.target.value === '' ? '' : Number(e.target.value))} />

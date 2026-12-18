@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../lib/catalog'
+import { setOrg, useOrg } from '../lib/org'
 import { brl } from '../lib/format'
 
 type BIPEvent = Event & { prompt: () => Promise<void> }
 
 export default function Home() {
-  const { catalog, error } = useCatalog()
+  const org = useOrg()
+  const { catalog, error } = useCatalog(org?.slug)
   const [installEvt, setInstallEvt] = useState<BIPEvent | null>(null)
   const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
@@ -21,8 +23,9 @@ export default function Home() {
     <div className="stack">
       <section className="hero">
         <p className="eyebrow">Barbeiro a domicílio</p>
-        <h1>{catalog?.organization.name ?? 'BLS Barber PRO'}</h1>
-        <p className="muted">Escolha o serviço, o dia e o horário. O Leo vai até você.</p>
+        <h1>{catalog?.organization.name ?? org?.name}</h1>
+        <button className="link left" onClick={() => setOrg(null)}>Trocar barbearia</button>
+        <p className="muted">Escolha o serviço, o dia e o horário. O barbeiro vai até você.</p>
         <Link to="/agendar" className="btn primary big">Agendar agora</Link>
       </section>
 
