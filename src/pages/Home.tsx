@@ -1,0 +1,61 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useCatalog } from '../lib/catalog'
+import { brl } from '../lib/format'
+
+type BIPEvent = Event & { prompt: () => Promise<void> }
+
+export default function Home() {
+  const { catalog, error } = useCatalog()
+  const [installEvt, setInstallEvt] = useState<BIPEvent | null>(null)
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
+
+  useEffect(() => {
+    const h = (e: Event) => { e.preventDefault(); setInstallEvt(e as BIPEvent) }
+    window.addEventListener('beforeinstallprompt', h)
+    return () => window.removeEventListener('beforeinstallprompt', h)
+  }, [])
+
+  return (
+    <div className="stack">
+      <section className="hero">
+        <p className="eyebrow">Barbeiro a domicílio</p>
+        <h1>{catalog?.organization.name ?? 'BLS Barber PRO'}</h1>
+        <p className="muted">Escolha o serviço, o dia e o horário. O Leo vai até você.</p>
+        <Link to="/agendar" className="btn primary big">Agendar agora</Link>
+      </section>
+
+      {error && !catalog && <p className="alert">{error}</p>}
+
+      <section>
+        <h2>Serviços</h2>
+        <div className="list">
+          {(catalog?.services ?? []).map((s) => (
+            <Link key={s.id} to={`/agendar?servico=${s.id}`} className="card row">
+              <div>
+                <strong>{s.name}</strong>
+                <div className="muted small">{s.duration_minutes} min</div>
+              </div>
+              <span className="price">{brl(Number(s.price))}</span>
+            </Link>
+          ))}
+          {!catalog && !error && <div className="card skeleton" />}
+        </div>
+      </section>
+
+      {!standalone && (
+        <section className="card install">
+          <strong>Instale o app no celular</strong>
+          {installEvt ? (
+            <button className="btn" onClick={() => installEvt.prompt()}>Instalar</button>
+          ) : isIOS ? (
+            <p className="muted small">No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”.</p>
+          ) : (
+            <p className="muted small">No Chrome, abra o menu ⋮ e toque em “Instalar app” ou “Adicionar à tela inicial”.</p>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,34 @@
+import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { useAuth } from '../../auth'
+import Agenda from './Agenda'
+import Services from './Services'
+import Hours from './Hours'
+import Blocks from './Blocks'
+import Settings from './Settings'
+
+export default function Admin() {
+  const { ready, session, membership, isManager } = useAuth()
+  if (!ready) return null
+  if (!session) return <Navigate to="/entrar?voltar=/painel" replace />
+  if (membership === null) return <p className="muted">Carregando…</p>
+  if (!isManager) return <p className="alert">Esta conta não tem acesso ao painel da barbearia.</p>
+  const org = membership.organization_id
+  return (
+    <div className="stack">
+      <nav className="subtabs">
+        <NavLink to="/painel" end>Agenda</NavLink>
+        <NavLink to="/painel/servicos">Serviços</NavLink>
+        <NavLink to="/painel/horarios">Horários</NavLink>
+        <NavLink to="/painel/bloqueios">Folgas</NavLink>
+        <NavLink to="/painel/ajustes">Ajustes</NavLink>
+      </nav>
+      <Routes>
+        <Route index element={<Agenda org={org} />} />
+        <Route path="servicos" element={<Services org={org} />} />
+        <Route path="horarios" element={<Hours org={org} />} />
+        <Route path="bloqueios" element={<Blocks org={org} />} />
+        <Route path="ajustes" element={<Settings org={org} />} />
+      </Routes>
+    </div>
+  )
+}

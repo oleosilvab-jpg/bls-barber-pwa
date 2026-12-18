@@ -1,0 +1,46 @@
+import { useEffect } from 'react'
+import { NavLink, Route, Routes, Link, useNavigate } from 'react-router-dom'
+import { useAuth } from './auth'
+import Home from './pages/Home'
+import Book from './pages/Book'
+import Login from './pages/Login'
+import MyBookings from './pages/MyBookings'
+import Admin from './pages/admin/Admin'
+import NewPassword from './pages/NewPassword'
+import { RETURN_KEY } from './pages/Login'
+
+export default function App() {
+  const { session, isManager, recovering, ready } = useAuth()
+  const nav = useNavigate()
+  useEffect(() => {
+    const back = sessionStorage.getItem(RETURN_KEY)
+    if (session && back) { sessionStorage.removeItem(RETURN_KEY); nav(back, { replace: true }) }
+  }, [session, nav])
+  if (recovering) return <NewPassword />
+  return (
+    <div className="app">
+      <header className="topbar">
+        <Link to="/" className="brand">BLS <span>Barber PRO</span></Link>
+        {ready && (session
+          ? <Link to="/conta" className="chip">Minha conta</Link>
+          : <Link to="/entrar" className="chip">Entrar</Link>)}
+      </header>
+      <main className="content">
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/agendar" element={<Book />} />
+          <Route path="/entrar" element={<Login />} />
+          <Route path="/conta" element={<MyBookings />} />
+          <Route path="/painel/*" element={<Admin />} />
+          <Route path="*" element={<Home />} />
+        </Routes>
+      </main>
+      <nav className="tabbar">
+        <NavLink to="/" end>Início</NavLink>
+        <NavLink to="/agendar">Agendar</NavLink>
+        <NavLink to="/conta">Meus horários</NavLink>
+        {isManager && <NavLink to="/painel">Painel</NavLink>}
+      </nav>
+    </div>
+  )
+}

@@ -1,0 +1,142 @@
+import { useCallback, useEffect, useState } from 'react'
+import { spToIso, addDays, brl, fmtDateTime, fmtPhone, fmtTime, localDateOf, longDate, STATUS_LABEL, todayISO, whatsappLink } from '../../lib/format'
+import { errorMessage, supabase } from '../../lib/supabase'
+
+type Appt = {
+  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; created_at: string
+  clients: { name: string; phone: string; email: string | null; number: string | null; neighborhood: string | null; city: string | null } | null
+  services: { name: string; price: number } | null
+}
+
+type View = 'pending' | 'upcoming' | 'today' | 'history'
+
+export default function Agenda({ org }: { org: string }) {
+  const [view, setView] = useState<View>('pending')
+  const [rows, setRows] = useState<Appt[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [pendingCount, setPendingCount] = useState(0)
+  const [moving, setMoving] = useState<{ id: string; date: string; time: string } | null>(null)
+
+  const load = useCallback(async () => {
+    setError(null)
+    const nowIso = new Date().toISOString()
+    let q = supabase.from('appointments')
+      .select('id, starts_at, duration_minutes, status, address, notes, created_at, clients(name, phone, email, number, neighborhood, city), services(name, price)')
+      .eq('organization_id', org)
+    if (view === 'pending') q = q.eq('status', 'pending').gte('starts_at', nowIso).order('starts_at')
+    if (view === 'upcoming') q = q.in('status', ['pending', 'approved']).gte('starts_at', nowIso).order('starts_at').limit(100)
+    if (view === 'today') {
+      const t = todayISO()
+      q = q.gte('starts_at', `${t}T00:00:00-03:00`).lt('starts_at', `${addDays(t, 1)}T00:00:00-03:00`).order('starts_at')
+    }
+    if (view === 'history') q = q.lt('starts_at', nowIso).order('starts_at', { ascending: false }).limit(100)
+    const { data, error } = await q
+    if (error) { setError(errorMessage(error)); setRows([]); return }
+    setRows(data as unknown as Appt[])
+    const { count } = await supabase.from('appointments').select('id', { count: 'exact', head: true })
+      .eq('organization_id', org).eq('status', 'pending').gte('starts_at', nowIso)
+    setPendingCount(count ?? 0)
+  }, [org, view])
+
+  useEffect(() => { setRows(null); load() }, [load])
+
+  // Atualiza quando o app volta para a frente.
+  useEffect(() => {
+    const h = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', h)
+    return () => document.removeEventListener('visibilitychange', h)
+  }, [load])
+
+  async function setStatus(a: Appt, status: string) {
+    const verbs: Record<string, string> = { rejected: 'recusar', cancelled: 'cancelar' }
+    if (verbs[status] && !confirm(`Deseja ${verbs[status]} o horário de ${a.clients?.name ?? 'cliente'}?`)) return
+    setBusy(a.id)
+    const { error } = await supabase.from('appointments').update({ status }).eq('id', a.id)
+    setBusy(null)
+    if (error) { setError(errorMessage(error)); return }
+    load()
+  }
+
+  async function reschedule(e: React.FormEvent) {
+    e.preventDefault()
+    if (!moving) return
+    setBusy(moving.id)
+    const { error } = await supabase.from('appointments').update({ starts_at: spToIso(moving.date, moving.time) }).eq('id', moving.id)
+    setBusy(null)
+    if (error) { setError(errorMessage(error)); return }
+    setMoving(null); load()
+  }
+
+  // Agrupa por dia.
+  const groups: [string, Appt[]][] = []
+  for (const r of rows ?? []) {
+    const d = localDateOf(r.starts_at)
+    const g = groups.find((x) => x[0] === d)
+    if (g) g[1].push(r); else groups.push([d, [r]])
+  }
+  const dayTotal = (list: Appt[]) => list.filter((a) => ['approved', 'completed'].includes(a.status)).reduce((s, a) => s + Number(a.services?.price ?? 0), 0)
+
+  return (
+    <div className="stack">
+      <div className="chips">
+        <button className={'chip' + (view === 'pending' ? ' on' : '')} onClick={() => setView('pending')}>Pendentes{pendingCount > 0 && <b className="count">{pendingCount}</b>}</button>
+        <button className={'chip' + (view === 'today' ? ' on' : '')} onClick={() => setView('today')}>Hoje</button>
+        <button className={'chip' + (view === 'upcoming' ? ' on' : '')} onClick={() => setView('upcoming')}>Próximos</button>
+        <button className={'chip' + (view === 'history' ? ' on' : '')} onClick={() => setView('history')}>Histórico</button>
+      </div>
+      {error && <p className="alert">{error}</p>}
+      {rows === null && <div className="card skeleton" />}
+      {rows?.length === 0 && <p className="muted">{view === 'pending' ? 'Nenhum pedido esperando aprovação.' : 'Nada por aqui.'}</p>}
+
+      {groups.map(([day, list]) => (
+        <section key={day} className="stack tight">
+          <div className="row">
+            <h2 className="cap">{day === todayISO() ? 'Hoje' : longDate(day)}</h2>
+            {dayTotal(list) > 0 && <span className="muted small">{brl(dayTotal(list))}</span>}
+          </div>
+          {list.map((a) => {
+            const c = a.clients
+            const addr = [a.address, c?.number, c?.neighborhood, c?.city].filter(Boolean).join(', ')
+            const msg = `Olá ${c?.name?.split(' ')[0] ?? ''}! Aqui é o Leo, da BLS Barber PRO, sobre o seu horário de ${fmtDateTime(a.starts_at)} (${a.services?.name ?? ''}).`
+            return (
+              <div key={a.id} className={'card appt ' + a.status}>
+                <div className="row">
+                  <strong className="time">{fmtTime(a.starts_at)}</strong>
+                  <span className={'badge ' + a.status}>{STATUS_LABEL[a.status]}</span>
+                </div>
+                <div><strong>{c?.name ?? 'Cliente'}</strong> · {a.services?.name} · {brl(Number(a.services?.price ?? 0))}</div>
+                <a className="muted small" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`} target="_blank" rel="noreferrer">📍 {addr}</a>
+                {a.notes && <div className="muted small">“{a.notes}”</div>}
+                <div className="actions">
+                  {c?.phone && <a className="btn small" href={whatsappLink(c.phone, msg)} target="_blank" rel="noreferrer">WhatsApp {fmtPhone(c.phone)}</a>}
+                  {a.status === 'pending' && <>
+                    <button className="btn small primary" disabled={busy === a.id} onClick={() => setStatus(a, 'approved')}>Aprovar</button>
+                    <button className="btn small danger" disabled={busy === a.id} onClick={() => setStatus(a, 'rejected')}>Recusar</button>
+                  </>}
+                  {a.status === 'approved' && <>
+                    <button className="btn small primary" disabled={busy === a.id} onClick={() => setStatus(a, 'completed')}>Concluir</button>
+                    <button className="btn small danger" disabled={busy === a.id} onClick={() => setStatus(a, 'cancelled')}>Cancelar</button>
+                  </>}
+                  {['pending', 'approved'].includes(a.status) && moving?.id !== a.id && (
+                    <button className="btn small ghost" onClick={() => setMoving({ id: a.id, date: localDateOf(a.starts_at), time: fmtTime(a.starts_at) })}>Remarcar</button>
+                  )}
+                </div>
+                {moving?.id === a.id && (
+                  <form className="grid3" onSubmit={reschedule}>
+                    <input type="date" required min={todayISO()} value={moving.date} onChange={(e) => setMoving({ ...moving, date: e.target.value })} />
+                    <input type="time" required step="900" value={moving.time} onChange={(e) => setMoving({ ...moving, time: e.target.value })} />
+                    <div className="actions" style={{ marginTop: 0 }}>
+                      <button className="btn small primary" disabled={busy === a.id}>Salvar</button>
+                      <button type="button" className="btn small ghost" onClick={() => setMoving(null)}>✕</button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )
+          })}
+        </section>
+      ))}
+    </div>
+  )
+}
