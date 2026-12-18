@@ -7,13 +7,14 @@ export default function Settings({ org }: { org: string }) {
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loc, setLoc] = useState({ city: '', region: '' })
+  const [slug, setSlug] = useState('')
   const [locMsg, setLocMsg] = useState<string | null>(null)
 
   useEffect(() => {
     supabase.from('app_settings').select('id, travel_minutes').eq('organization_id', org).maybeSingle()
       .then(({ data }) => { if (data) { setId(data.id); setTravel(data.travel_minutes ?? 30) } })
-    supabase.from('organizations').select('city, region').eq('id', org).maybeSingle()
-      .then(({ data }) => { if (data) setLoc({ city: data.city ?? '', region: data.region ?? '' }) })
+    supabase.from('organizations').select('slug, city, region').eq('id', org).maybeSingle()
+      .then(({ data }) => { if (data) { setSlug(data.slug); setLoc({ city: data.city ?? '', region: data.region ?? '' }) } })
   }, [org])
 
   async function saveLoc(e: React.FormEvent) {
@@ -32,7 +33,7 @@ export default function Settings({ org }: { org: string }) {
     if (error) setError(errorMessage(error)); else setMsg('Ajustes salvos.')
   }
 
-  const link = window.location.origin + window.location.pathname + '#/agendar'
+  const link = window.location.origin + window.location.pathname + (slug ? '#/b/' + slug : '#/agendar')
   return (
     <div className="stack">
       <h2>Ajustes</h2>
