@@ -6,13 +6,14 @@ type Overview = {
   plan_code: string | null; price_cents: number | null; plan_status: string | null; current_period_end: string | null
   days_left: number | null; access_active: boolean; open_request: boolean
   last_paid_at: string | null; last_amount_cents: number | null; total_paid_cents: number; payments_count: number
+  account_kind?: string; tier_code?: string | null; tier_name?: string | null; team_size?: number | null
 }
 type Payment = {
   id: string; organization_id: string; organization_name: string; owner_email: string | null; plan_code: string | null
   amount_cents: number; method: string; paid_at: string; days: number; period_end: string; note: string | null
   created_at: string; voided_at: string | null
 }
-type Plan = { code: string; name: string; price_cents: number | null }
+type Plan = { code: string; name: string; price_cents: number | null; tier?: boolean }
 
 const METHODS: Record<string, string> = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão', transferencia: 'Transferência', boleto: 'Boleto', outro: 'Outro' }
 const brl = (c: number | null | undefined) => (c == null ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
@@ -37,16 +38,18 @@ export default function Finance() {
   const [prices, setPrices] = useState<Record<string, string>>({})
 
   const load = async () => {
-    const [o, p, pl] = await Promise.all([
-      supabase.rpc('admin_finance_overview_v1'),
+    let [o, p, pl, tiers] = await Promise.all([
+      supabase.rpc('admin_finance_overview_v2'),
       supabase.rpc('admin_list_payments_v1'),
-      supabase.from('plans').select('code,name,price_cents').order('sort_order'),
+      supabase.from('plans').select('code,name,price_cents').eq('code', 'white_label'),
+      supabase.from('price_tiers').select('code,name,price_cents').order('sort_order'),
     ])
+    if (o.error && /admin_finance_overview_v2|schema cache/i.test(o.error.message)) o = await supabase.rpc('admin_finance_overview_v1')
     const err = o.error || p.error || pl.error
     if (err) setError(errorMessage(err))
     setOrgs((o.data ?? []) as Overview[])
     setPays((p.data ?? []) as Payment[])
-    const plansData = (pl.data ?? []) as Plan[]
+    const plansData = [...((tiers.data ?? []) as Plan[]).map((t) => ({ ...t, tier: true })), ...((pl.data ?? []) as Plan[]).map((x) => ({ ...x, name: 'White Label · sem limite' }))]
     setPlans(plansData)
     setPrices(Object.fromEntries(plansData.map((x) => [x.code, centsToInput(x.price_cents)])))
   }
@@ -82,11 +85,13 @@ export default function Finance() {
     if (error) setError(errorMessage(error)); else load()
   }
 
-  async function savePrice(code: string) {
-    const v = prices[code]?.trim()
+  async function savePrice(pl: Plan) {
+    const v = prices[pl.code]?.trim()
     const cents = v ? toCents(v) : null
-    if (v && cents == null) return setError('Preço inválido.')
-    const { error } = await supabase.rpc('admin_set_plan_price_v1', { p_plan_code: code, p_price_cents: cents })
+    if ((v && cents == null) || (pl.tier && cents == null)) return setError('Preço inválido.')
+    const { error } = pl.tier
+      ? await supabase.rpc('admin_set_price_tier_v1', { p_code: pl.code, p_price_cents: cents })
+      : await supabase.rpc('admin_set_plan_price_v1', { p_plan_code: pl.code, p_price_cents: cents })
     if (error) setError(errorMessage(error)); else { setOk('Preço salvo.'); load() }
   }
 
@@ -181,7 +186,8 @@ export default function Finance() {
                 <div className="row"><strong>{o.organization_name}</strong><span className={'badge ' + cls}>{text}</span></div>
                 <div className="muted small">
                   {o.owner_email}<br />
-                  Plano {planName(o.plan_code)}{o.plan_status === 'trial' ? ' (teste grátis)' : ''} · {brl(o.price_cents)}/mês · vencimento {dateBR(o.current_period_end)}<br />
+                  {o.tier_name ?? `Plano ${planName(o.plan_code)}`}{o.team_size ? ` · ${o.team_size} barbeiro(s) na equipe` : ''}{o.plan_status === 'trial' ? ' · teste grátis' : ''}<br />
+                  {brl(o.price_cents)}/mês · vencimento {dateBR(o.current_period_end)}<br />
                   Último pagamento: {o.last_paid_at ? `${brl(o.last_amount_cents)} em ${dateBR(o.last_paid_at)}` : 'nenhum'} · total pago {brl(o.total_paid_cents)} ({o.payments_count})
                   {o.open_request && <><br /><b>Pediu renovação</b></>}
                 </div>
@@ -224,17 +230,17 @@ export default function Finance() {
       </section>
 
       <section className="stack tight">
-        <h2>Preço dos planos</h2>
+        <h2>Tabela de preços</h2>
         <div className="card stack tight">
           {plans.map((pl) => (
             <div key={pl.code} className="row">
               <label style={{ flex: 1 }}>{pl.name} (R$/mês)
                 <input inputMode="decimal" value={prices[pl.code] ?? ''} onChange={(e) => setPrices({ ...prices, [pl.code]: e.target.value })} placeholder="0,00" />
               </label>
-              <button className="btn small" onClick={() => savePrice(pl.code)}>Salvar</button>
+              <button className="btn small" onClick={() => savePrice(pl)}>Salvar</button>
             </div>
           ))}
-          <p className="muted small">Esse valor já vem preenchido quando você registra um pagamento.</p>
+          <p className="muted small">O preço de cada barbearia é calculado sozinho pelo tipo de conta e pelo tamanho da equipe, e já vem preenchido quando você registra um pagamento.</p>
         </div>
       </section>
     </div>

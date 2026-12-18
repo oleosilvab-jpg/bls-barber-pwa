@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { MySubscription } from '../lib/subscription'
 import { errorMessage, supabase } from '../lib/supabase'
 
@@ -7,6 +7,11 @@ export default function Renew({ org, sub, isManager, onSent }: { org: string; su
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [price, setPrice] = useState<{ tier_name: string; price_cents: number } | null>(null)
+  useEffect(() => {
+    if (!isManager) return
+    supabase.rpc('get_my_price_v1', { p_organization_id: org }).then(({ data }) => setPrice(((data ?? []) as { tier_name: string; price_cents: number }[])[0] ?? null))
+  }, [org, isManager])
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
@@ -24,6 +29,12 @@ export default function Renew({ org, sub, isManager, onSent }: { org: string; su
         {sub.status === 'trial' ? 'O período de teste' : 'A mensalidade'} do BLS Barber Pro {ended ? `venceu em ${ended}` : 'não está ativa'}.
         Para voltar a usar agenda, serviços e horários, renove o acesso com a equipe BLS.
       </p>
+      {price && (
+        <div className="card">
+          <span className="muted small">Seu plano</span><br />
+          <strong>{price.tier_name}</strong> · {(price.price_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/mês
+        </div>
+      )}
       {!isManager && <p className="note">Peça ao dono da barbearia para renovar o acesso.</p>}
       {isManager && (sub.pending_request
         ? <p className="note">Pedido de renovação enviado. A equipe BLS libera seu acesso assim que confirmar o pagamento.</p>
