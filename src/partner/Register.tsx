@@ -38,7 +38,7 @@ export default function Register() {
       return
     }
     await refreshMembership()
-    nav('/', { replace: true })
+    nav('/configurar', { replace: true })
   }
 
   return (

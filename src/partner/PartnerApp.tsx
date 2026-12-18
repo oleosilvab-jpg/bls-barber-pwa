@@ -14,7 +14,7 @@ function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.Rea
   return (
     <div className="app">
       <header className="topbar">
-        <Link to="/" className="brand">BLS <span>Barber PRO</span><span className="badge-tag">Barbearias</span></Link>
+        <Link to="/painel" className="brand">BLS <span>Barber PRO</span><span className="badge-tag">Barbearias</span></Link>
         {session && <button className="chip" onClick={signOut}>Sair</button>}
       </header>
       <main className="content">{children}</main>
@@ -85,15 +85,15 @@ export default function PartnerApp() {
 
   return (
     <Shell tabs={<>
-      <NavLink to="/" end>Início</NavLink>
-      <NavLink to="/painel">Painel</NavLink>
+      <NavLink to="/painel">Agenda</NavLink>
+      <NavLink to="/configurar">Minha barbearia</NavLink>
       {adminTab}
     </>}>
       <Routes>
-        <Route path="/" element={<Start org={membership.organization_id} />} />
-        <Route path="/painel/*" element={<Admin />} />
+        <Route path="/configurar" element={<Start org={membership.organization_id} />} />
+        <Route path="/painel/*" element={<Admin agendaView="today" />} />
         {blsAdmin && <Route path="/bls" element={<BlsAdmin />} />}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/painel" replace />} />
       </Routes>
     </Shell>
   )
