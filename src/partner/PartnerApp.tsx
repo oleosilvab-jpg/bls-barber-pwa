@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import Login from '../pages/Login'
 import NewPassword from '../pages/NewPassword'
@@ -9,12 +9,16 @@ import Register from './Register'
 import Start from './Start'
 import BlsAdmin from './BlsAdmin'
 import Agenda from '../pages/admin/Agenda'
-import { useMyOrg } from '../lib/myOrgs'
+import { permsOf, useMyOrg } from '../lib/myOrgs'
 import { useMySubscription } from '../lib/subscription'
 import Renew from './Renew'
 import GestaoApp from '../gestao/GestaoApp'
 import { useContaGestao } from '../gestao/conta'
 import { perfilDaConta } from '../gestao/types'
+import Invite, { INVITE_KEY } from './Invite'
+import Plans from './Plans'
+import Blocks from '../pages/admin/Blocks'
+import Hours from '../pages/admin/Hours'
 
 function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.ReactNode }) {
   const { session, signOut } = useAuth()
@@ -37,6 +41,14 @@ export default function PartnerApp() {
   const { sub, reload: reloadSub } = useMySubscription(membership?.organization_id)
   const { pathname } = useLocation()
 
+  const nav = useNavigate()
+  const loc = useLocation()
+  // Convite aberto antes de entrar/confirmar o e-mail: volta para ele depois do login.
+  useEffect(() => {
+    const pending = localStorage.getItem(INVITE_KEY)
+    if (session && pending && !loc.pathname.startsWith('/convite/')) nav('/convite/' + pending, { replace: true })
+  }, [session]) // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!session) return
     let alive = true
@@ -50,7 +62,10 @@ export default function PartnerApp() {
   if (recovering) return <NewPassword />
   if (!ready) return <div className="app" />
 
+  const inviteRoute = <Route path="/convite/:token" element={<Invite />} />
+
   if (!session) {
+    if (loc.pathname.startsWith('/convite/')) return <Shell><Routes>{inviteRoute}</Routes></Shell>
     return (
       <Shell>
         <div className="stack">
@@ -63,7 +78,8 @@ export default function PartnerApp() {
               <li>Aprova, remarca e acompanha a agenda pelo celular</li>
             </ul>
           </section>
-          <p className="muted">Entre ou crie a conta do responsável pela barbearia para começar o cadastro.</p>
+          <Plans />
+          <p className="muted">Entre ou crie sua conta para começar. Barbeiro de equipe: abra o link de convite que o seu gestor enviou.</p>
           <Login />
         </div>
       </Shell>
@@ -79,6 +95,7 @@ export default function PartnerApp() {
       <Shell tabs={adminTab ? <><NavLink to="/" end>Cadastro</NavLink>{adminTab}</> : undefined}>
         <Routes>
           {blsAdmin && <Route path="/bls/*" element={<BlsAdmin />} />}
+          {inviteRoute}
           <Route path="*" element={<Register />} />
         </Routes>
       </Shell>
@@ -104,22 +121,37 @@ export default function PartnerApp() {
   )
 
   if (!isManager) {
-    // Barbeiro da equipe: só a própria agenda (o banco já filtra pelos agendamentos dele).
+    // Barbeiro da equipe: app reduzido com a própria agenda e o que o gestor liberou.
+    const perms = permsOf(myOrg)
+    const pro = myOrg?.professional_id ?? null
+    const tabs = (perms.block_own_hours || perms.edit_own_hours) ? <>
+      <NavLink to="/" end>Agenda</NavLink>
+      {perms.block_own_hours && <NavLink to="/folgas">Folgas</NavLink>}
+      {perms.edit_own_hours && <NavLink to="/horarios">Horários</NavLink>}
+    </> : undefined
     return (
-      <Shell>
-        <div className="stack">
-          <h1>Minha agenda{myOrg ? ` · ${myOrg.name}` : ''}</h1>
-          {myOrg && !myOrg.barbers_manage_own_appointments && (
-            <p className="muted small">Nesta barbearia, quem aprova os pedidos é o dono ou o administrador.</p>
-          )}
-          <Agenda
-            org={membership.organization_id}
-            initialView="today"
-            orgName={myOrg?.name}
-            canReschedule={false}
-            canChangeStatus={myOrg?.barbers_manage_own_appointments ?? false}
-          />
-        </div>
+      <Shell tabs={tabs}>
+        {expiring}
+        <Routes>
+          {inviteRoute}
+          {perms.block_own_hours && pro && <Route path="/folgas" element={<Blocks org={membership.organization_id} professionalId={pro} />} />}
+          {perms.edit_own_hours && pro && <Route path="/horarios" element={<Hours org={membership.organization_id} professionalId={pro} />} />}
+          <Route path="*" element={
+            <div className="stack">
+              <h1>Minha agenda{myOrg ? ` · ${myOrg.name}` : ''}</h1>
+              {myOrg && !perms.manage_own_appointments && (
+                <p className="muted small">Nesta barbearia, quem aprova os pedidos é o gestor.</p>
+              )}
+              <Agenda
+                org={membership.organization_id}
+                initialView="today"
+                orgName={myOrg?.name}
+                canReschedule={false}
+                canChangeStatus={perms.manage_own_appointments && (myOrg?.barbers_manage_own_appointments ?? false)}
+              />
+            </div>
+          } />
+        </Routes>
       </Shell>
     )
   }
@@ -136,6 +168,7 @@ export default function PartnerApp() {
         <Route path="/configurar" element={<Start org={membership.organization_id} />} />
         <Route path="/painel/*" element={<Admin agendaView="today" />} />
         {blsAdmin && <Route path="/bls/*" element={<BlsAdmin />} />}
+        {inviteRoute}
         <Route path="*" element={<Navigate to="/painel" replace />} />
       </Routes>
     </Shell>
