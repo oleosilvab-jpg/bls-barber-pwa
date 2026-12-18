@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
+import { publicOrgUrl } from '../../lib/org'
 
 export default function Settings({ org }: { org: string }) {
   const [travel, setTravel] = useState<number | ''>('')
@@ -34,7 +35,7 @@ export default function Settings({ org }: { org: string }) {
     if (error) setError(errorMessage(error)); else setMsg('Ajustes salvos.')
   }
 
-  const link = window.location.origin + window.location.pathname.replace(/barbearia\/?$/, '') + (slug ? '#/b/' + slug : '#/agendar')
+  const link = slug ? publicOrgUrl(slug) : window.location.origin
   return (
     <div className="stack">
       <h2>Ajustes</h2>

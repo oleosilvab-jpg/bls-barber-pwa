@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { publicOrgUrl } from '../lib/org'
 
-type Org = { name: string; slug: string; city: string | null; region: string | null; listed?: boolean }
+type Org = { name: string; slug: string; city: string | null; region: string | null; listed?: boolean; approval_status?: string }
 
 export default function Start({ org }: { org: string }) {
   const [info, setInfo] = useState<Org | null>(null)
@@ -12,7 +13,7 @@ export default function Start({ org }: { org: string }) {
 
   useEffect(() => {
     // "listed" só existe depois do SQL de cadastro; sem ele, cai na consulta básica.
-    supabase.from('organizations').select('name, slug, city, region, listed').eq('id', org).maybeSingle()
+    supabase.from('organizations').select('name, slug, city, region, listed, approval_status').eq('id', org).maybeSingle()
       .then(async ({ data, error }) => {
         if (!error) { setInfo(data as Org); return }
         const r = await supabase.from('organizations').select('name, slug, city, region').eq('id', org).maybeSingle()
@@ -24,8 +25,8 @@ export default function Start({ org }: { org: string }) {
       .then(({ count }) => setHours(count ?? 0))
   }, [org])
 
-  const clientApp = new URL('../', window.location.href.split('#')[0]).href + (info?.slug ? '#/b/' + info.slug : '')
-  const pending = info?.listed === false
+  const clientApp = info?.slug ? publicOrgUrl(info.slug) : window.location.origin
+  const pending = info?.approval_status ? info.approval_status !== 'approved' : info?.listed === false
   const steps = [
     { done: true, title: 'Barbearia cadastrada', sub: info ? [info.region, info.city].filter(Boolean).join(' · ') : '', to: '/painel/ajustes', cta: 'Editar' },
     { done: (services ?? 0) > 0, title: 'Serviços e preços', sub: services ? `${services} serviço${services > 1 ? 's' : ''} ativo${services > 1 ? 's' : ''}` : 'Cadastre pelo menos um serviço', to: '/painel/servicos', cta: services ? 'Editar' : 'Adicionar' },

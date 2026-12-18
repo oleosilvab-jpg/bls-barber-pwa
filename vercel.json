@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/barbearia", "destination": "/barbearia/index.html" },
+    { "source": "/:slug([a-z0-9]+(?:-[a-z0-9]+)*)", "destination": "/index.html" }
+  ]
+}
