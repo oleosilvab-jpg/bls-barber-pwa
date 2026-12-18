@@ -1,9 +1,31 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+// O plugin PWA injeta o manifesto e o registro do service worker do app do cliente em todas as páginas.
+// Na página das barbearias tiramos isso: ela tem manifesto próprio e registra o mesmo sw.js da raiz.
+const partnerPage: Plugin = {
+  name: 'bls-partner-page',
+  enforce: 'post',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, ctx) {
+      if (!ctx.path.includes('barbearia')) return html
+      return html
+        .replace(/<link rel="manifest" href="\.\/manifest\.webmanifest">(?=<script id="vite-plugin-pwa)/, '')
+        .replace(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/, '')
+    },
+  },
+}
 
 export default defineConfig({
   base: './',
+  build: {
+    rollupOptions: {
+      // index.html = app do cliente; barbearia/index.html = app das barbearias (cadastro + painel)
+      input: { main: 'index.html', barbearia: 'barbearia/index.html' },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -30,5 +52,6 @@ export default defineConfig({
         runtimeCaching: [],
       },
     }),
+    partnerPage,
   ],
 })

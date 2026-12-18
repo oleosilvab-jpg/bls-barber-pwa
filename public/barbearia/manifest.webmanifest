@@ -1,0 +1,17 @@
+{
+  "name": "BLS Barber PRO para Barbearias",
+  "short_name": "BLS Parceiro",
+  "description": "Cadastre sua barbearia, monte serviços e horários e gerencie a agenda.",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#111111",
+  "background_color": "#111111",
+  "icons": [
+    { "src": "../icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "../icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "../icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
