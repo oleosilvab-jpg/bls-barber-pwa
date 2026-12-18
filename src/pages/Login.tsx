@@ -5,11 +5,11 @@ import { appUrl, errorMessage, supabase } from '../lib/supabase'
 
 export const RETURN_KEY = 'bls.return'
 
-export default function Login() {
+export default function Login({ gate = false }: { gate?: boolean }) {
   const { session } = useAuth()
   const nav = useNavigate()
   const [params] = useSearchParams()
-  const back = params.get('voltar') || '/conta'
+  const back = params.get('voltar') || (gate ? '/' : '/conta')
   const [mode, setMode] = useState<'in' | 'up' | 'reset'>('in')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -55,6 +55,13 @@ export default function Login() {
 
   return (
     <div className="stack narrow">
+      {gate && (
+        <div className="hero">
+          <p className="eyebrow">Barbeiro a domicílio</p>
+          <h1>Bem-vindo à BLS Barber PRO</h1>
+          <p className="muted">Entre ou crie sua conta para ver os serviços e agendar seu horário.</p>
+        </div>
+      )}
       <h1>{mode === 'up' ? 'Criar conta' : mode === 'reset' ? 'Recuperar senha' : 'Entrar'}</h1>
       {mode !== 'reset' && (
         <>

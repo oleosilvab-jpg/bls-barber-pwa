@@ -17,13 +17,20 @@ export default function App() {
     if (session && back) { sessionStorage.removeItem(RETURN_KEY); nav(back, { replace: true }) }
   }, [session, nav])
   if (recovering) return <NewPassword />
+  if (!ready) return <div className="app" />
+  if (!session) {
+    return (
+      <div className="app">
+        <header className="topbar"><span className="brand">BLS <span>Barber PRO</span></span></header>
+        <main className="content"><Login gate /></main>
+      </div>
+    )
+  }
   return (
     <div className="app">
       <header className="topbar">
         <Link to="/" className="brand">BLS <span>Barber PRO</span></Link>
-        {ready && (session
-          ? <Link to="/conta" className="chip">Minha conta</Link>
-          : <Link to="/entrar" className="chip">Entrar</Link>)}
+        <Link to="/conta" className="chip">Minha conta</Link>
       </header>
       <main className="content">
         <Routes>
