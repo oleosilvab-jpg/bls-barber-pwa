@@ -109,20 +109,22 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
 
       <div className="slots-day">
         {rows.map((r) => {
-          const free = !r.here.length && !r.busy && !r.blocked && r.inHours && !r.past && canBook
+          // Toda linha abre o agendamento (inclusive horário passado, para controle da agenda).
+          const book = canBook ? () => setBooking(toHM(r.m)) : undefined
           return (
-            <div key={r.m} className={'slot-row' + (r.inHours ? '' : ' out') + (r.past ? ' past' : '')}>
+            <div key={r.m} className={'slot-row' + (r.inHours ? '' : ' out') + (r.past ? ' past' : '') + (canBook ? ' bookable' : '')}
+              onClick={book} role={canBook ? 'button' : undefined} tabIndex={canBook ? 0 : undefined}
+              onKeyDown={(e) => { if (book && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); book() } }}>
               <span className="slot-time">{toHM(r.m)}</span>
               <div className="slot-body">
                 {r.here.map((a) => (
-                  <button key={a.id} className={'slot-appt ' + a.status} onClick={() => setOpen(a)}>
+                  <button key={a.id} className={'slot-appt ' + a.status} onClick={(e) => { e.stopPropagation(); setOpen(a) }}>
                     <strong>{fmtTime(a.starts_at)} · {a.clients?.name ?? 'Cliente'}</strong>
                     <span className="small">{a.services?.name} · {a.duration_minutes} min · {STATUS_LABEL[a.status]}</span>
                   </button>
                 ))}
                 {!r.here.length && r.busy && <span className="slot-busy">em atendimento</span>}
                 {!r.here.length && !r.busy && r.blocked && <span className="slot-busy">Folga / bloqueado</span>}
-                {free && <button className="slot-free" onClick={() => setBooking(toHM(r.m))}>+ Agendar</button>}
               </div>
             </div>
           )

@@ -49,6 +49,12 @@ export default function Book() {
   // Muda serviço, profissional ou dia: nova intenção, nova chave.
   const update = (patch: Draft) => setDraft((d) => ({ ...d, ...patch, slot: 'slot' in patch ? patch.slot : undefined, key: undefined }))
 
+  // Antecedência mínima definida pelo profissional: esconde os horários próximos demais.
+  const [notice, setNotice] = useState(0)
+  useEffect(() => {
+    supabase.rpc('get_booking_notice_v1', { p_organization_slug: ORG_SLUG }).then(({ data, error }) => setNotice(error ? 0 : Number(data ?? 0)))
+  }, [ORG_SLUG])
+
   useEffect(() => {
     if (!service || !professionalId || !draft.date) { setSlots(null); return }
     let alive = true
@@ -58,10 +64,11 @@ export default function Book() {
     }).then(({ data, error }) => {
       if (!alive) return
       if (error) { setSlotsError(errorMessage(error)); setSlots([]); return }
-      setSlots((data?.slots ?? []) as Slot[])
+      const min = Date.now() + notice * 60000
+      setSlots(((data?.slots ?? []) as Slot[]).filter((s) => new Date(s.starts_at).getTime() >= min))
     })
     return () => { alive = false }
-  }, [service, professionalId, draft.date, reload, ORG_SLUG])
+  }, [service, professionalId, draft.date, reload, ORG_SLUG, notice])
 
   // Preenche o formulário: último envio salvo no aparelho, senão o perfil da conta.
   const uid = session?.user.id
