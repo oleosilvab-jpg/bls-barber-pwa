@@ -32,8 +32,9 @@ function tentar(ctx: Ctx, f: () => unknown, ok: string) {
   try { f(); ctx.say(ok); return true } catch (e) { ctx.say(st.ErroMsg(e), true); return false }
 }
 
-export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null }) {
-  const { dados: d, hoje, modo } = st.useGestao()
+export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta, orgId }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null; orgId?: string }) {
+  if (orgId) st.abrirBarbearia(orgId) // gestão real: dados da própria barbearia, sem fictícios
+  const { dados: d, hoje, modo, producao } = st.useGestao()
   // O tipo de conta escolhido no cadastro manda no perfil da gestão.
   useEffect(() => { if (perfilConta && perfilConta !== st.getEstado().dados.config.perfil) st.salvarPerfil(perfilConta, false) }, [perfilConta])
   const [tela, setTelaBruta] = useState<Tela>('Agenda')
@@ -56,7 +57,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   // Comissões e visão de barbeiro só fazem sentido para dono com equipe (pedido da Talita).
   // Permissões que o gestor dá ao barbeiro (sem informação = padrão da demonstração: tudo liberado).
   const telasBarbeiro = TELAS_BARBEIRO.filter((t) => !permissoes || (t === 'Comissões' ? permissoes.view_own_commissions !== false : t === 'Clientes' ? permissoes.view_clients !== false : t === 'Comanda' ? permissoes.view_own_sales !== false : true))
-  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões'))
+  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização'))
 
   const ctx: Ctx = {
     d, day, setDay, hoje, ro, papel, eu,
@@ -113,6 +114,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
           <button className="g-icon g-only-mobile" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">×</button>
         </div>
         <nav className="g-menu" aria-label="Telas de gestão">
+          {voltar && <a className="g-home" href={voltar} title="Voltar ao app" aria-label="Voltar ao app"><span className="g-ico" aria-hidden="true">⌂</span><span className="g-txt">Voltar ao app</span></a>}
           {PRINCIPAIS.filter((t) => permitidas.includes(t)).map((t) => (
             <button key={t} className={telaAtual === t ? 'active' : ''} aria-current={telaAtual === t ? 'page' : undefined} aria-label={t} title={t} onClick={() => ctx.go(t)}><span className="g-ico" aria-hidden="true">{ICONES[t]}</span><span className="g-txt">{t}</span></button>
           ))}
@@ -122,7 +124,6 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
             return <button key={t} className={telaAtual === t ? 'active' : ''} aria-current={telaAtual === t ? 'page' : undefined} aria-label={rot} title={rot} onClick={() => ctx.go(t)}><span className="g-ico" aria-hidden="true">{ICONES[t]}</span><span className="g-txt">{rot}</span></button>
           })}
         </nav>
-        {voltar && <a className="g-side-foot" href={voltar} title="Voltar ao painel"><span className="g-ico" aria-hidden="true">⌂</span><span className="g-txt">Voltar ao painel</span></a>}
       </aside>
       <div className="g-scrim" onClick={() => setMenuAberto(false)} aria-hidden="true" />
       <main>
@@ -131,16 +132,16 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
           <button onClick={() => { const h = [...historico]; const t = h.pop(); if (t) { setHistorico(h); setTelaBruta(t); setMsg({ s: '', erro: false }) } else if (voltar) location.href = voltar }} disabled={!historico.length && !voltar} aria-label="Voltar">← Voltar</button>
           <span className="g-crumb">{telaAtual}</span>
         </div>
-        <div className="g-banner">{modo === 'demo'
+        {!producao && <div className="g-banner">{modo === 'demo'
           ? <>Versão piloto com dados fictícios. Para cadastrar a sua barbearia, use <b>Começar do zero</b> em Config.</>
-          : <>Versão piloto. Os dados ficam só neste aparelho e a sincronização com o Google Sheets é simulada.</>}</div>
+          : <>Versão piloto. Os dados ficam só neste aparelho e a sincronização com o Google Sheets é simulada.</>}</div>}
         <header className="g-brand"><span className="g-mark" aria-hidden="true">BLS</span><div><h1>{orgName}</h1><small>BLS Barber Pro · Gestão</small></div></header>
         <div className="g-actions g-mode">
-          <label className="g-label" style={{ minWidth: 190 }}>Ver como
+          {!producao && <label className="g-label" style={{ minWidth: 190 }}>Ver como
             <select value={papel} onChange={(e) => { setPapel(e.target.value as Papel); setRo(false); setTela('Agenda') }}>
               <option value="owner">Proprietário</option><option value="admin">Administrador</option>{equipe && <option value="barber">Barbeiro ({nome(d.barbeiros, eu)})</option>}
             </select>
-          </label>
+          </label>}
           {papel !== 'barber' && <button onClick={() => { setRo(!ro); ctx.say(!ro ? 'Consulta: somente leitura.' : '') }} aria-pressed={ro}>{ro ? 'Voltar à gestão' : 'Ver consulta do dono'}</button>}
         </div>
         <p className={`g-status${msg.erro ? ' err' : ''}`} role="status" aria-live="polite">{msg.s}</p>
@@ -662,7 +663,7 @@ function Config({ ctx }: { ctx: Ctx }) {
         <Field label="Ano de referência"><input type="number" disabled={ro} value={c.ano} onChange={(e) => st.salvarConfig({ ano: Number(e.target.value) })} /></Field>
         <Field label="Crescimento mensal esperado (%)"><input type="number" step=".1" disabled={ro} value={calc.round2(c.crescimentoMensal * 100)} onChange={(e) => st.salvarConfig({ crescimentoMensal: Number(e.target.value) / 100 })} /></Field>
       </div>
-      {!ro && (
+      {!ro && !st.getEstado().producao && (
         <>
           <h3>Dados</h3>
           <div className="g-box g-inline">
