@@ -29,7 +29,7 @@ begin
              values (v_b, u_bb, 'barber', 'active', now()) returning id)
   insert into public.professionals (organization_id, user_id, display_name, professional_type, active, invitation_membership_id)
   select v_b, u_bb, 'Barbeiro B', 'barber', true, m.id from m returning id into v_prof_bb;
-  v_date := (now() at time zone 'America/Sao_Paulo')::date + 1;
+  v_date := (now() at time zone 'America/Sao_Paulo')::date + 3; -- 3 dias: fora da antecedência mínima de 24 h do cliente (Fase 2.1)
   insert into public.availability (organization_id, professional_id, weekday, start_time, end_time)
   values (v_b, v_prof_bb, extract(dow from v_date)::int, '09:00', '18:00');
 

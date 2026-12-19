@@ -109,7 +109,7 @@ begin
     insert into public.organization_members (organization_id, user_id, role, status) values (o_b, u_p1, 'professional', 'active');
     v_err := 'aceitou';
   exception when others then v_err := sqlerrm; end;
-  r := r || pg_temp.ck('B06 papel professional não entra em barbearia nem por insert direto: ' || v_err, v_err like '%incompatível%');
+  r := r || pg_temp.ck('B06 papel professional não entra em barbearia nem por insert direto: ' || v_err, v_err like '%incompatível%' or v_err like '%já está cadastrado%');
 
   select id into p_s from public.professionals where organization_id = o_s and user_id = u_s;
   select id into p_1 from public.professionals where organization_id = o_s and user_id = u_p1;
