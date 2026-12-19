@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import { Areas } from './Team'
+import LogoCard from './LogoCard'
 
 type F = { name: string; city: string; region: string; address: string; phone: string }
 
@@ -35,8 +36,9 @@ export default function Business({ org, exclusive = false }: { org: string; excl
 
   if (exclusive) return (
     <div className="stack">
+      <h2>Meus dados</h2>
+      <LogoCard org={org} />
       <form className="stack" onSubmit={save}>
-        <h2>Meus dados</h2>
         <label>Nome profissional<input required value={f.name} onChange={set('name')} placeholder="Como os clientes vão ver você" /></label>
         <label>Telefone (WhatsApp)<input required type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} placeholder="(11) 99999-9999" /></label>
         {error && <p className="alert">{error}</p>}
@@ -50,8 +52,10 @@ export default function Business({ org, exclusive = false }: { org: string; excl
   )
 
   return (
+    <div className="stack">
+    <h2>Dados do estabelecimento</h2>
+    <LogoCard org={org} />
     <form className="stack" onSubmit={save}>
-      <h2>Dados do estabelecimento</h2>
       <label>Nome do estabelecimento<input required value={f.name} onChange={set('name')} /></label>
       <label>Endereço do estabelecimento<input value={f.address} onChange={set('address')} placeholder="Rua, número e bairro (em branco se atende só a domicílio)" /></label>
       <label>Telefone<input type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} placeholder="(11) 99999-9999" /></label>
@@ -64,5 +68,6 @@ export default function Business({ org, exclusive = false }: { org: string; excl
       {msg && <p className="note">{msg}</p>}
       <button className="btn primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar dados'}</button>
     </form>
+    </div>
   )
 }

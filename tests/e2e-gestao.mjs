@@ -28,7 +28,14 @@ const area = page.locator('section[aria-label="Área de trabalho"]')
 const passo = async (nome, f) => { try { await f(); console.log('ok  ', nome) } catch (e) { console.log('FALHOU', nome, '\n   ', e.message.split('\n').slice(0, 6).join(' | ')); process.exitCode = 1 } }
 const shot = async (n) => shots && page.screenshot({ path: `${shots}/${n}.png`, fullPage: true })
 
+await passo('Gestão abre no Dashboard; Agenda, Comanda, Clientes e Caixa logo abaixo no menu', async () => {
+  await page.locator('h2', { hasText: /^Dashboard$/i }).waitFor()
+  const menu = await page.locator('.g-menu button').evaluateAll((b) => b.slice(0, 5).map((x) => x.getAttribute('aria-label')))
+  assert.deepEqual(menu, ['Dashboard', 'Agenda', 'Comanda', 'Clientes', 'Caixa'])
+})
+
 await passo('Agenda abre no dia 15/05/2030 com os horários do modelo', async () => {
+  await nav('Agenda')
   await page.getByText('15/05/2030').first().waitFor()
   assert.equal(await page.locator('.g-slot.booked').count(), 2)
   await shot('01-agenda')
@@ -69,7 +76,7 @@ let recebidoAntes
 await passo('Comanda a partir da agenda: corte + produto em Pix entra no caixa e baixa o estoque', async () => {
   await nav('Caixa'); recebidoAntes = await metric('Recebido'); await nav('Agenda')
   await page.locator('.g-slot.booked', { hasText: 'Cliente Exemplo D' }).getByRole('button').click()
-  await page.locator('.g-detail').getByRole('button', { name: 'Comanda', exact: true }).click()
+  await page.locator('.g-detail').getByRole('button', { name: 'Abrir comanda', exact: true }).click()
   await page.getByRole('button', { name: '+ produto' }).click()
   await area.getByLabel('Produto', { exact: true }).selectOption({ label: 'Produto exemplo' })
   await area.getByLabel('Forma de pagamento').selectOption('Pix')
@@ -341,6 +348,7 @@ await passo('Gestão real: começa vazia, com a data de hoje, sem fictícios e c
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto(URL.replace('demo-gestao', 'demo-gestao-vazia'))
   await page.reload()
+  await nav('Agenda')
   const hoje = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date())
   await page.getByText(hoje).first().waitFor()
   assert.equal(await page.locator('.g-banner').count(), 0)
@@ -404,6 +412,7 @@ await passo('Gestão ligada ao app: horários, clientes e agenda do app aparecem
     }))
   }, hoje)
   await page.reload()
+  await nav('Agenda')
   await area.locator('.g-slot.booked', { hasText: 'Ana do App' }).waitFor()
   assert.equal(await area.locator('.g-slot').first().locator('time').innerText(), '09:00', 'agenda começa no horário do app')
   await nav('Config')
@@ -422,7 +431,14 @@ await passo('Gestão ligada ao app: horários, clientes e agenda do app aparecem
   await dlg().getByLabel('Serviço').selectOption({ label: 'Corte' })
   await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.some((a) => a.hora === '14:00' && a.status === 'approved'))
-  await area.locator('.g-slot.booked', { hasText: 'Ana do App' }).getByRole('button').first().click()
+  // agendamento que veio do app: tocar na linha abre editar, comanda e cancelar
+  await area.locator('.g-slot.booked', { hasText: 'Ana do App' }).locator('time').click()
+  await area.locator('.g-detail').getByRole('button', { name: 'Abrir comanda' }).waitFor()
+  await area.locator('.g-detail').getByRole('button', { name: 'Editar agendamento' }).click()
+  await dlg().getByLabel('Hora').fill('11:00')
+  await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.find((a) => a.id === 'a1').hora === '11:00')
+  if (!(await area.locator('.g-detail').count())) await area.locator('.g-slot.booked', { hasText: 'Ana do App' }).locator('time').click()
   await area.locator('.g-detail').getByRole('button', { name: 'Cancelar' }).click()
   await dlg().getByRole('button', { name: 'Confirmar cancelamento' }).click()
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.find((a) => a.id === 'a1').status === 'cancelled')
@@ -430,6 +446,7 @@ await passo('Gestão ligada ao app: horários, clientes e agenda do app aparecem
   // reabrir: o app é relido e nada se duplica na Gestão
   await page.waitForTimeout(800)
   await page.reload()
+  await nav('Agenda')
   await area.locator('.g-slot.booked', { hasText: 'Bruno da Gestão' }).waitFor()
   assert.equal(await area.locator('.g-slot.booked', { hasText: 'Bruno da Gestão' }).count(), 1)
   assert.equal(await area.locator('.g-slot.booked', { hasText: 'Ana do App' }).count(), 0, 'cancelado não aparece')

@@ -201,6 +201,11 @@ export function salvarAgendamento(p: { id?: string; data: string; hora: string; 
   emitir()
   return id
 }
+export function confirmarAgendamento(id: string) {
+  const a = estado.dados.agenda.find((x) => x.id === id) ?? falha('Agendamento não encontrado.')
+  gravar('agenda', { ...a, status: 'Agendado' }, 'editar')
+  emitir()
+}
 export function cancelarAgendamento(id: string) {
   const a = estado.dados.agenda.find((x) => x.id === id) ?? falha('Agendamento não encontrado.')
   if (estado.dados.comandas.some((c) => c.agendamentoId === id && c.status === 'finalizada')) falha('Este horário já tem comanda lançada.')

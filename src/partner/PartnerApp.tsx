@@ -22,13 +22,18 @@ import { APP_NAME, MODE } from './mode'
 import Blocks from '../pages/admin/Blocks'
 import Hours from '../pages/admin/Hours'
 import { appOfUser, goToApp, type AppKind } from '../lib/homeApp'
+import { logoPublicUrl, useOrgLogo } from '../lib/orgLogo'
 
 function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.ReactNode }) {
-  const { session, signOut } = useAuth()
+  const { session, signOut, membership } = useAuth()
+  const logo = logoPublicUrl(useOrgLogo(MODE === 'adm' || !session ? null : membership?.organization_id))
   return (
     <div className="app">
       <header className="topbar">
-        <Link to={MODE === 'adm' ? '/bls' : '/painel'} className="brand">BLS <span>{APP_NAME[MODE]}</span></Link>
+        <Link to={MODE === 'adm' ? '/bls' : '/painel'} className="brand with-logo">
+          {logo && <img className="brand-logo" src={logo} alt="" />}
+          <span className="brand-name">BLS <span>{APP_NAME[MODE]}</span></span>
+        </Link>
         {session && <button className="chip" onClick={signOut}>Sair</button>}
       </header>
       <main className="content">{children}</main>
