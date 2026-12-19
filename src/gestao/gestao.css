@@ -126,3 +126,4 @@
 .g-passos{border-color:var(--g-gold,#c9a54a)}
 .g-passos div{margin-top:4px}
 .gestao .g-menu .g-home{color:var(--g-gold);text-decoration:none;border:1px solid var(--g-line);border-radius:8px;margin-bottom:6px}
+.g-nuvem{margin-left:auto;font-size:.8rem;color:var(--g-soft);white-space:nowrap}.g-nuvem-salvo{color:var(--g-green)}.g-nuvem-erro,.g-nuvem-offline{color:var(--g-red)}

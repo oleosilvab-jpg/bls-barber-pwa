@@ -14,7 +14,9 @@ let KEY = KEY_DEMO
 export type Entidade = Exclude<keyof Dados, 'config' | 'auditoria'>
 export type FilaItem = { id: string; entidade: Entidade; registroId: string; acao: Auditoria['acao']; tentativas: number; proximaEm: number; status: 'pendente' | 'erro' | 'sincronizado'; erro?: string; em: string }
 
-type Estado = { dados: Dados; fila: FilaItem[]; simularFalha: boolean; modo: 'demo' | 'proprio'; hoje: string; producao?: boolean }
+/** Situação do salvamento no Supabase (só na gestão real). */
+export type Nuvem = 'off' | 'carregando' | 'salvando' | 'salvo' | 'offline' | 'erro'
+type Estado = { dados: Dados; fila: FilaItem[]; simularFalha: boolean; modo: 'demo' | 'proprio'; hoje: string; producao?: boolean; nuvem?: Nuvem; nuvemErro?: string }
 
 const hojeReal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
 const demo = (): Estado => ({ dados: dadosDemo(), fila: [], simularFalha: false, modo: 'demo', hoje: HOJE_DEMO })
@@ -41,8 +43,98 @@ const ouvintes = new Set<() => void>()
 function emitir() {
   estado = { ...estado }
   try { localStorage.setItem(KEY, JSON.stringify(estado)) } catch { /* ignora */ }
+  if (remoto) marcarPendentes()
   ouvintes.forEach((f) => f())
 }
+function avisar() { estado = { ...estado }; ouvintes.forEach((f) => f()) }
+
+// ---------- Supabase: cada registro é uma linha (barbearia, entidade, id), gravada por upsert pelo ID ----------
+export type LinhaNuvem = { entity: string; record_id: string; data: unknown }
+export type Remoto = { carregar: () => Promise<LinhaNuvem[]>; salvar: (linhas: LinhaNuvem[]) => Promise<void> }
+let remoto: Remoto | null = null
+let salvos = new Map<string, string>() // entidade:id -> JSON que está no Supabase
+let pendentes = new Map<string, LinhaNuvem>()
+let timer: ReturnType<typeof setTimeout> | undefined
+let espera = 2000
+const chave = (e: string, id: string) => e + ':' + id
+const PEND = () => KEY + '-pendentes'
+
+/** Todas as linhas que representam os dados (listas por ID + a config como um registro só). */
+export function paraLinhas(d: Dados): LinhaNuvem[] {
+  const out: LinhaNuvem[] = [{ entity: 'config', record_id: 'config', data: d.config }]
+  for (const [k, v] of Object.entries(d)) if (Array.isArray(v)) for (const r of v as { id: string }[]) out.push({ entity: k, record_id: r.id, data: r })
+  return out
+}
+/** Monta os dados a partir das linhas do Supabase. */
+export function deLinhas(linhas: LinhaNuvem[], base: Dados): Dados {
+  const d = { ...base, config: { ...base.config } } as Record<string, unknown>
+  for (const k of Object.keys(d)) if (Array.isArray(d[k])) d[k] = []
+  for (const l of linhas) {
+    if (l.entity === 'config') d.config = { ...(base.config as object), ...(l.data as object) }
+    else if (Array.isArray(d[l.entity])) (d[l.entity] as unknown[]).push(l.data)
+  }
+  return d as unknown as Dados
+}
+function marcarPendentes() {
+  for (const l of paraLinhas(estado.dados)) {
+    const k = chave(l.entity, l.record_id)
+    if (salvos.get(k) !== JSON.stringify(l.data)) pendentes.set(k, l)
+  }
+  guardarPendentes()
+  if (pendentes.size && estado.nuvem === 'salvo') estado.nuvem = 'salvando'
+  agendarEnvio(400)
+}
+function guardarPendentes() { try { localStorage.setItem(PEND(), JSON.stringify([...pendentes.values()])) } catch { /* ignora */ } }
+function agendarEnvio(ms: number) { clearTimeout(timer); timer = setTimeout(() => { void enviar() }, ms) }
+async function enviar() {
+  if (!remoto) return
+  if (!pendentes.size) { if (estado.nuvem !== 'salvo') { estado.nuvem = 'salvo'; avisar() } return }
+  const lote = [...pendentes.values()].slice(0, 500)
+  const json = lote.map((l) => JSON.stringify(l.data))
+  estado.nuvem = 'salvando'; avisar()
+  try {
+    await remoto.salvar(lote)
+    lote.forEach((l, i) => {
+      const k = chave(l.entity, l.record_id)
+      salvos.set(k, json[i])
+      if (JSON.stringify(pendentes.get(k)?.data) === json[i]) pendentes.delete(k) // mudou de novo enquanto enviava: fica pendente
+    })
+    guardarPendentes(); espera = 2000; estado.nuvemErro = undefined
+    if (pendentes.size) agendarEnvio(0); else { estado.nuvem = 'salvo'; avisar() }
+  } catch (e) {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    estado.nuvem = offline ? 'offline' : 'erro'; estado.nuvemErro = e instanceof Error ? e.message : String(e); avisar()
+    agendarEnvio(espera); espera = Math.min(espera * 2, 60000) // novas tentativas automáticas, nada se perde
+  }
+}
+/** Liga a gestão real ao Supabase: carrega os dados da barbearia e passa a salvar cada mudança. */
+export async function conectarNuvem(r: Remoto) {
+  remoto = r
+  try { pendentes = new Map((JSON.parse(localStorage.getItem(PEND()) ?? '[]') as LinhaNuvem[]).map((l) => [chave(l.entity, l.record_id), l])) } catch { pendentes = new Map() }
+  estado.nuvem = 'carregando'; avisar()
+  try {
+    const linhas = await r.carregar()
+    if (remoto !== r) return
+    salvos = new Map(linhas.map((l) => [chave(l.entity, l.record_id), JSON.stringify(l.data)]))
+    if (linhas.length) {
+      // o que está no Supabase vale; mudanças feitas sem internet neste aparelho entram por cima
+      const pend = [...pendentes.values()]
+      const mapa = new Map(linhas.map((l) => [chave(l.entity, l.record_id), l]))
+      pend.forEach((l) => mapa.set(chave(l.entity, l.record_id), l))
+      estado.dados = deLinhas([...mapa.values()], dadosVazios(hojeReal()))
+      try { localStorage.setItem(KEY, JSON.stringify(estado)) } catch { /* ignora */ }
+    }
+    marcarPendentes() // primeira vez: sobe o que já estava neste aparelho
+    avisar()
+  } catch (e) {
+    estado.nuvem = 'erro'; estado.nuvemErro = e instanceof Error ? e.message : String(e); avisar()
+    setTimeout(() => { if (remoto === r) void conectarNuvem(r) }, 5000)
+  }
+}
+export function desconectarNuvem() { remoto = null; clearTimeout(timer); salvos = new Map(); pendentes = new Map() }
+/** Busca de novo (outro aparelho pode ter mudado algo), se não houver nada esperando envio. */
+export function atualizarDaNuvem() { if (remoto && !pendentes.size && estado.nuvem !== 'carregando') void conectarNuvem(remoto) }
+if (typeof window !== 'undefined') window.addEventListener('online', () => { if (remoto) agendarEnvio(0) })
 export function useGestao() {
   return useSyncExternalStore((f) => { ouvintes.add(f); return () => ouvintes.delete(f) }, () => estado)
 }
@@ -52,6 +144,7 @@ export const getEstado = () => estado
 export function abrirBarbearia(orgId: string) {
   const k = 'bls-gestao-' + orgId
   if (KEY === k) return
+  desconectarNuvem()
   KEY = k
   estado = { ...carregar(), producao: true, modo: 'proprio' }
   estado.hoje = hojeReal()

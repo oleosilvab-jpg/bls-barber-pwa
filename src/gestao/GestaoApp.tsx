@@ -21,6 +21,7 @@ type Ctx = {
   d: Dados; day: string; setDay: (s: string) => void; hoje: string; ro: boolean; papel: Papel; eu: string
   say: (s: string, erro?: boolean) => void; go: (t: Tela) => void; abrirComanda: (p: { agendamentoId?: string; comandaId?: string }) => void
 }
+const NUVEM: Record<st.Nuvem, string> = { off: '', carregando: '☁ Carregando…', salvando: '☁ Salvando…', salvo: '☁ Salvo', offline: '☁ Sem internet · envia quando voltar', erro: '☁ Não salvou ainda · tentando de novo' }
 const nome = (xs: { id: string; nome: string }[], id: string) => xs.find((x) => x.id === id)?.nome ?? '–'
 /** Formas de pagamento ativas cadastradas pela barbearia ('caixa' = só as que viram dinheiro no caixa). Mantém a atual na lista. */
 function formas(d: Dados, tipo: 'todas' | 'caixa', atual?: string) {
@@ -32,9 +33,16 @@ function tentar(ctx: Ctx, f: () => unknown, ok: string) {
   try { f(); ctx.say(ok); return true } catch (e) { ctx.say(st.ErroMsg(e), true); return false }
 }
 
-export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta, orgId }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null; orgId?: string }) {
+export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta, orgId, remoto }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null; orgId?: string; remoto?: st.Remoto }) {
   if (orgId) st.abrirBarbearia(orgId) // gestão real: dados da própria barbearia, sem fictícios
-  const { dados: d, hoje, modo, producao } = st.useGestao()
+  const { dados: d, hoje, modo, producao, nuvem } = st.useGestao()
+  useEffect(() => {
+    if (!remoto) return
+    void st.conectarNuvem(remoto)
+    const ver = () => { if (document.visibilityState === 'visible') st.atualizarDaNuvem() }
+    document.addEventListener('visibilitychange', ver)
+    return () => { document.removeEventListener('visibilitychange', ver); st.desconectarNuvem() }
+  }, [remoto])
   // O tipo de conta escolhido no cadastro manda no perfil da gestão.
   useEffect(() => { if (perfilConta && perfilConta !== st.getEstado().dados.config.perfil) st.salvarPerfil(perfilConta, false) }, [perfilConta])
   const [tela, setTelaBruta] = useState<Tela>('Agenda')
@@ -131,6 +139,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
           <button className="g-only-mobile" onClick={() => setMenuAberto(true)} aria-label="Abrir menu" aria-expanded={menuAberto}>☰ Menu</button>
           <button onClick={() => { const h = [...historico]; const t = h.pop(); if (t) { setHistorico(h); setTelaBruta(t); setMsg({ s: '', erro: false }) } else if (voltar) location.href = voltar }} disabled={!historico.length && !voltar} aria-label="Voltar">← Voltar</button>
           <span className="g-crumb">{telaAtual}</span>
+          {nuvem && nuvem !== 'off' && <span className={`g-nuvem g-nuvem-${nuvem}`} role="status" title={st.getEstado().nuvemErro}>{NUVEM[nuvem]}</span>}
         </div>
         {!producao && <div className="g-banner">{modo === 'demo'
           ? <>Versão piloto com dados fictícios. Para cadastrar a sua barbearia, use <b>Começar do zero</b> em Config.</>
