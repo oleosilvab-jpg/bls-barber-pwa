@@ -112,6 +112,9 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
     'Dias do mês': () => <DiasDoMes ctx={ctx} />,
     Sincronização: () => <Sincronizacao ctx={ctx} />,
   }
+  // Nome do app pela categoria: Exclusive para atendimento a domicílio, Pro para dono e barbeiro e dono com equipe.
+  const appNome = d.config.perfil === 'domicilio' ? 'BLS Barber Exclusive' : 'BLS Barber Pro'
+  const nomeLimpo = orgName.replace(/^\s*BLS Barber( Pro| Exclusive)?\s*[-–—·:]\s*/i, '').trim() || orgName
   const semWhats = d.clientes.filter((c) => c.ativo && !c.telefone).length
 
   return (
@@ -146,7 +149,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
         {!producao && <div className="g-banner">{modo === 'demo'
           ? <>Versão piloto com dados fictícios. Para cadastrar a sua barbearia, use <b>Começar do zero</b> em Config.</>
           : <>Versão piloto. Os dados ficam só neste aparelho e a sincronização com o Google Sheets é simulada.</>}</div>}
-        <header className="g-brand"><span className="g-mark" aria-hidden="true">BLS</span><div><h1>{orgName}</h1><small>BLS Barber Pro · Gestão</small></div></header>
+        <header className="g-brand"><span className="g-mark" aria-hidden="true">BLS</span><div><h1>{appNome} – {nomeLimpo}</h1><small>{appNome} · Gestão</small></div></header>
         <div className="g-actions g-mode">
           {!producao && <label className="g-label" style={{ minWidth: 190 }}>Ver como
             <select value={papel} onChange={(e) => { setPapel(e.target.value as Papel); setRo(false); setTela('Agenda') }}>
@@ -158,7 +161,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
         <p className={`g-status${msg.erro ? ' err' : ''}`} role="status" aria-live="polite">{msg.s}</p>
         {telaAtual === 'Agenda' && !ro && papel !== 'barber' && semWhats > 0 && <button className="g-alert" onClick={() => ctx.go('Clientes')}>{semWhats} clientes sem WhatsApp</button>}
         <section aria-label="Área de trabalho">{conteudo[telaAtual]()}</section>
-        <footer className="g-foot">BLS Barber Pro · Gestão</footer>
+        <footer className="g-foot">{appNome} · Gestão</footer>
       </main>
     </div>
   )
