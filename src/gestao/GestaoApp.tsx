@@ -204,7 +204,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       {!ro && hd.aberto && ativos.length > 0 && <button className="g-primary" onClick={() => setBook({ hora: hh(ini) })}>Encaixe</button>}
-      <p className="g-sub">Horários por dia · toque no nome para ver os detalhes. Pedidos feitos pelo app do cliente aparecem aqui sem mudar o fluxo de agendamento.</p>
+      <p className="g-sub">Horários por dia · toque no agendamento para editar, abrir a comanda ou cancelar. Pedidos feitos pelo app do cliente aparecem aqui sem mudar o fluxo de agendamento.</p>
       {lista.map((n) => {
         const hit = doDia.find((x) => minutos(x.hora) === n)
         if (hit) {
@@ -213,9 +213,9 @@ function Agenda({ ctx }: { ctx: Ctx }) {
           const servs = hit.servicos.map((s) => nome(d.catalogo, s)).join(' + ') || 'Serviço não informado'
           return (
             <div key={n}>
-              <div className="g-slot booked">
+              <div className="g-slot booked" onClick={() => setSel(sel === hit.id ? null : hit.id)}>
                 <time>{hh(n)}</time>
-                <button onClick={() => setSel(sel === hit.id ? null : hit.id)} aria-expanded={sel === hit.id}>
+                <button aria-expanded={sel === hit.id}>
                   {nome(d.clientes, hit.clienteId)}
                   <small>{servs}{c ? ` · ${money(calc.totalComanda(c))} · ${c.pagamento}` : ` · ${hit.duracaoMin} min`}<br />até {hh(n + hit.duracaoMin)}{hit.origem === 'app do cliente' ? ' · pelo app' : ''}{hit.endereco ? ` · ${hit.endereco}` : ''}</small>
                 </button>
@@ -227,8 +227,9 @@ function Agenda({ ctx }: { ctx: Ctx }) {
                   <div className="g-sub">{servs} · {hit.duracaoMin} min · {hit.hora} até {hh(n + hit.duracaoMin)} <SyncBadge s={hit.sync} /></div>
                   {!ro && (
                     <div className="g-actions">
-                      <button onClick={() => ctx.abrirComanda({ agendamentoId: hit.id })}>{c ? 'Reabrir comanda' : 'Comanda'}</button>
-                      {!c && <button onClick={() => setBook({ hora: hit.hora, id: hit.id })}>Mudar dia ou horário</button>}
+                      {hit.status === 'Solicitado' && <button className="g-primary" onClick={() => tentar(ctx, () => st.confirmarAgendamento(hit.id), 'Agendamento confirmado.')}>Confirmar</button>}
+                      <button onClick={() => ctx.abrirComanda({ agendamentoId: hit.id })}>{c ? 'Reabrir comanda' : 'Abrir comanda'}</button>
+                      {!c && <button onClick={() => setBook({ hora: hit.hora, id: hit.id })}>Editar agendamento</button>}
                       {!c && <button className="g-danger" onClick={() => setCancelar(hit.id)}>Cancelar</button>}
                     </div>
                   )}
@@ -267,14 +268,16 @@ function BookForm({ ctx, hora, id, barbeiroId, onDone }: { ctx: Ctx; hora: strin
   const [novo, setNovo] = useState({ nome: '', tel: '' })
   const [erro, setErro] = useState('')
   const domicilio = d.config.perfil === 'domicilio'
+  const doApp = !!x?.appIds?.length // agendamento que já está no app: muda data, hora e status
   return (
     <>
+      {doApp && <p className="g-sub">Este agendamento está no app: aqui você muda o dia e o horário. Para trocar o cliente ou o serviço, cancele e agende de novo.</p>}
       <div className="g-grid2"><DateField label="Data" value={data} onChange={setData} /><Field label="Hora"><input type="time" value={h} onChange={(e) => setH(e.target.value)} /></Field></div>
-      <Field label="Cliente"><select value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome }))], 'Selecionar')}</select></Field>
+      <Field label="Cliente"><select disabled={doApp} value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome }))], 'Selecionar')}</select></Field>
       {cli === '__novo' && <div className="g-grid2"><Field label="Nome do cliente"><input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} /></Field><Field label="WhatsApp"><input inputMode="tel" value={novo.tel} onChange={(e) => setNovo({ ...novo, tel: e.target.value })} /></Field></div>}
       {d.config.perfil === 'equipe' && d.barbeiros.filter((b) => b.ativo).length > 1 && ctx.papel !== 'barber' && <Field label="Barbeiro"><select value={barb} onChange={(e) => setBarb(e.target.value)}>{options(d.barbeiros.filter((b) => b.ativo).map((b) => ({ v: b.id, l: b.nome })))}</select></Field>}
       {domicilio && <Field label="Endereço do atendimento"><input value={end} onChange={(e) => setEnd(e.target.value)} placeholder="Rua, número, bairro" /></Field>}
-      <Field label="Serviço"><select value={serv} onChange={(e) => { setServ(e.target.value); const s = d.catalogo.find((c) => c.id === e.target.value); if (s?.duracaoMin) setDur(s.duracaoMin) }}>
+      <Field label="Serviço"><select disabled={doApp} value={serv} onChange={(e) => { setServ(e.target.value); const s = d.catalogo.find((c) => c.id === e.target.value); if (s?.duracaoMin) setDur(s.duracaoMin) }}>
         {options(d.catalogo.filter((c) => c.tipo === 'Serviço' && c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
       <Field label="Duração (min)"><input type="number" min={15} step={15} value={dur} onChange={(e) => setDur(Number(e.target.value))} /></Field>
       <p className="g-sub" role="alert">{erro}</p>
