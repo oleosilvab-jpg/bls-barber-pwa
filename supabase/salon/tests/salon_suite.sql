@@ -298,25 +298,18 @@ begin
     v_err := 'aceitou';
   exception when others then v_err := sqlstate || ' ' || sqlerrm; end;
   r := r || pg_temp.ck('G01 insert direto sobreposto no salão recusado pelo banco: ' || left(v_err, 90), v_err like '23P01%');
+  -- Barber fica fora da tabela de ocupação: o Encaixe (sobreposição de propósito) continua possível
   insert into public.clients (id, organization_id, name, phone) values ('66666666-0000-4000-8000-000000000001', o_b, 'Cliente Barber', '47977776666');
   insert into public.appointments (organization_id, professional_id, client_id, service_id, starts_at, duration_minutes, status, address)
   values (o_b, p_bb, '66666666-0000-4000-8000-000000000001', '55555555-0000-4000-8000-000000000005', (v_d + time '10:00') at time zone tz, 30, 'approved', 'x');
   begin
     insert into public.appointments (organization_id, professional_id, client_id, service_id, starts_at, duration_minutes, status, address)
-    values (o_b, p_bb, '66666666-0000-4000-8000-000000000001', '55555555-0000-4000-8000-000000000005', (v_d + time '10:15') at time zone tz, 30, 'pending', 'x');
+    values (o_b, p_bb, '66666666-0000-4000-8000-000000000001', '55555555-0000-4000-8000-000000000005', (v_d + time '10:15') at time zone tz, 30, 'approved', 'x');
     v_err := 'aceitou';
-  exception when others then v_err := sqlstate; end;
-  r := r || pg_temp.ck('G02 Barber: sobreposição direta também barrada pelo banco (' || v_err || ')', v_err = '23P01');
-  insert into public.appointments (organization_id, professional_id, client_id, service_id, starts_at, duration_minutes, status, address)
-  values (o_b, p_bb, '66666666-0000-4000-8000-000000000001', '55555555-0000-4000-8000-000000000005', (v_d + time '10:30') at time zone tz, 30, 'approved', 'x');
-  r := r || pg_temp.ck('G03 Barber: horário colado (10:30) continua aceito, sem deslocamento no banco', true);
-  perform pg_temp.as_user(u_bo); execute 'set local role authenticated';
-  update public.appointments set status = 'cancelled'
-   where organization_id = o_b and starts_at = (v_d + time '10:00') at time zone tz;
-  execute 'reset role';
-  insert into public.appointments (organization_id, professional_id, client_id, service_id, starts_at, duration_minutes, status, address)
-  values (o_b, p_bb, '66666666-0000-4000-8000-000000000001', '55555555-0000-4000-8000-000000000005', (v_d + time '10:00') at time zone tz, 30, 'approved', 'x');
-  r := r || pg_temp.ck('G04 cancelado libera o horário', true);
+  exception when others then v_err := sqlstate || ' ' || sqlerrm; end;
+  r := r || pg_temp.ck('G02 Barber: sobreposição (como no Encaixe) não é barrada pelo Salon: ' || v_err, v_err = 'aceitou');
+  r := r || pg_temp.ck('G03 Barber não gera blocos de ocupação',
+       not exists (select 1 from private.occupancy_blocks where organization_id = o_b));
 
   -- ================= H. aprovação, status da visita e remarcação =================
   perform pg_temp.as_user(u_s); execute 'set local role authenticated';

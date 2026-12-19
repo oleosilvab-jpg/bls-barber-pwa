@@ -47,3 +47,8 @@ grant execute on function auth.uid(), auth.role() to anon, authenticated, servic
 create schema if not exists private;
 grant usage on schema private to authenticated, anon;
 grant usage on schema public to anon, authenticated, service_role;
+
+-- storage mínimo (só para as políticas de upload das migrações do Barber carregarem)
+create schema if not exists storage;
+create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid, created_at timestamptz default now());
+alter table storage.objects enable row level security;

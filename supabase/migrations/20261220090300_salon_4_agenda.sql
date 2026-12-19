@@ -4,9 +4,9 @@
 -- sobrepostos para o mesmo profissional ou o mesmo recurso, mesmo com duas pessoas clicando ao mesmo tempo.
 --
 -- Compatibilidade com o Barber:
---   * Agendamentos do Barber geram 1 bloco [início, início + duração), sem deslocamento. As funções do Barber
---     já recusam qualquer sobreposição nesse intervalo (e ainda somam o deslocamento), então o banco nunca
---     recusa um horário que o Barber aceita hoje. Em produção: 5 agendamentos, 0 sobreposições (19/12/2026).
+--   * A ocupação só vale para agendamentos do Salon (itens de visita). Agendamentos do Barber NÃO geram blocos,
+--     então as regras do Barber continuam só nas funções dele, inclusive o "Encaixe" (create_manual_appointment_v2
+--     com p_fit_in), que sobrepõe horários de propósito.
 --   * Nenhuma função, política ou trigger existente é alterada. Só entram triggers novos.
 -- Desfazer: 20261220090300_salon_4_agenda.down.sql
 
@@ -112,7 +112,7 @@ create table if not exists public.appointment_resources (
 );
 create index if not exists appointment_resources_resource_idx on public.appointment_resources (resource_id);
 
--- 5) Ocupação (privada). Só existem blocos de agendamentos ativos (pending/approved).
+-- 5) Ocupação (privada). Só existem blocos de itens de visita ativos (pending/approved).
 create table if not exists private.occupancy_blocks (
   id bigint generated always as identity primary key,
   organization_id uuid not null,
@@ -160,7 +160,8 @@ declare a public.appointments;
 begin
   delete from private.occupancy_blocks where appointment_id = p_appointment_id;
   select * into a from public.appointments where id = p_appointment_id;
-  if not found or a.status not in ('pending', 'approved') then return; end if;
+  -- só itens de visita do Salon; agendamentos do Barber (visit_id nulo) ficam de fora
+  if not found or a.visit_id is null or a.status not in ('pending', 'approved') then return; end if;
   insert into private.occupancy_blocks (organization_id, appointment_id, professional_id, period)
   select a.organization_id, a.id, a.professional_id, r
   from unnest(private.salon_professional_ranges(a.starts_at, a.duration_minutes, a.buffer_before_minutes,
@@ -263,20 +264,7 @@ revoke execute on function private.sync_occupancy(uuid), private.sync_occupancy_
   private.salon_professional_ranges(timestamptz, integer, integer, integer, integer, integer),
   private.salon_resource_range(timestamptz, integer, integer, integer) from public, anon, authenticated;
 
--- 7) Ocupação dos agendamentos que já existem (Barber: 1 bloco sem deslocamento)
-do $$ begin
-  if exists (
-    select 1 from public.appointments a join public.appointments b
-      on a.professional_id = b.professional_id and a.id < b.id
-     and a.status in ('pending', 'approved') and b.status in ('pending', 'approved')
-     and tstzrange(a.starts_at, a.starts_at + make_interval(mins => a.duration_minutes), '[)')
-      && tstzrange(b.starts_at, b.starts_at + make_interval(mins => b.duration_minutes), '[)')) then
-    raise exception 'Existem agendamentos sobrepostos. Resolva-os antes de aplicar esta migração.';
-  end if;
-end $$;
-do $$ begin
-  perform private.sync_occupancy(a.id) from public.appointments a where a.status in ('pending', 'approved');
-end $$;
+-- 7) Não há o que preencher: ainda não existem visitas e o Barber não usa a tabela de ocupação.
 
 -- 8) Segurança das tabelas novas: sem acesso para anon; escrita só pelo gestor (recursos) ou pelas funções do Salon.
 revoke all on public.visits, public.resources, public.service_resources, public.appointment_resources from anon, authenticated;

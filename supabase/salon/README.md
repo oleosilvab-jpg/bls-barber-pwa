@@ -21,5 +21,5 @@ supabase/salon/local/run_cycle.sh      # base -> testes Barber -> ida -> testes 
 * `local/base/`: cópia do schema de produção (tabelas, 77 funções, 54 políticas, permissões, triggers), extraída só com SELECT.
 * `local/seed_fixture.sql`: dados fictícios.
 * `local/run_legacy_tests.sh`: roda os 12 testes do Barber (`supabase/tests/*.sql`).
-* `tests/salon_suite.sql`: 61 verificações do Salon (tudo desfeito no fim).
+* `tests/salon_suite.sql`: 60 verificações do Salon (tudo desfeito no fim).
 * `local/fingerprint.sql`: impressão digital do schema, para provar que a volta deixa o banco idêntico.
