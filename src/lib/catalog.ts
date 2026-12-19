@@ -40,7 +40,17 @@ export function useCatalog(slug: string | undefined) {
     setError(null)
     supabase.rpc('get_public_booking_catalog', { p_organization_slug: slug }).then(({ data, error }) => {
       if (error) { setError(errorMessage(error)); return }
-      if (!data) { setError('Barbearia não encontrada.'); return }
+      if (!data) {
+        // Sem catálogo: barbearia inexistente ou indisponível (mensalidade vencida). Apaga o que estava guardado.
+        localStorage.removeItem(KEY); setCatalog(null)
+        supabase.rpc('get_public_org_status_v1', { p_organization_slug: slug }).then(({ data: st }) => {
+          const s = st as { name: string; available: boolean } | null
+          setError(s && !s.available
+            ? `${s.name} está indisponível no momento para agendamentos. Escolha outra barbearia ou tente mais tarde.`
+            : 'Barbearia não encontrada.')
+        })
+        return
+      }
       setCatalog(data as Catalog)
       localStorage.setItem(KEY, JSON.stringify(data))
     })
