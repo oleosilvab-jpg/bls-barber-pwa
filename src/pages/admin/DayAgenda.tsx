@@ -44,7 +44,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
     const from = spToIso(date, '00:00'), to = spToIso(addDays(date, 1), '00:00')
     const [av, ap, bl] = await Promise.all([
       supabase.from('availability').select('start_time, end_time').eq('organization_id', org).eq('professional_id', pro).eq('weekday', weekdayOf(date)).eq('active', true),
-      supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, professional_id, clients(name, phone), services(name, price)')
+      supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, professional_id, clients!appointments_client_id_fkey(name, phone), services!appointments_service_id_fkey(name, price)')
         .eq('organization_id', org).eq('professional_id', pro).gte('starts_at', from).lt('starts_at', to).in('status', ['pending', 'approved', 'completed']).order('starts_at'),
       supabase.from('blocked_dates').select('starts_at, ends_at, professional_id').eq('organization_id', org).lt('starts_at', to).gt('ends_at', from),
     ])
