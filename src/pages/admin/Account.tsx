@@ -29,7 +29,7 @@ export default function Account({ org, myOrg, base }: { org: string; myOrg: MyOr
 function AccountHome({ org, myOrg, base }: { org: string; myOrg: MyOrg | null; base: string }) {
   const exclusive = myOrg?.account_kind === 'exclusive'
   const items: [string, string, string][] = [
-    exclusive ? ['dados', 'Meus dados e região de atendimento', 'Nome, telefone e onde você atende'] : ['dados', 'Dados do estabelecimento', 'Nome, endereço, telefone e região'],
+    exclusive ? ['dados', 'Meus dados e região de atendimento', 'Logo, nome, telefone e onde você atende'] : ['dados', 'Dados do estabelecimento', 'Logo, nome, endereço, telefone e região'],
     ['horarios', 'Horário de funcionamento e folgas', 'Dias e horários de atendimento; bloqueios na agenda'],
     ['ajustes', 'Ajustes', 'Deslocamento, permissões da equipe e link de agendamento'],
     ['plano', 'Meu plano', 'Plano contratado, valor, vencimento e marca'],
