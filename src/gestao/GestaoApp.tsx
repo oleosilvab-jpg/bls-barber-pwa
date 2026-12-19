@@ -594,13 +594,19 @@ function Config({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       <h3>Tipo de atendimento</h3>
-      <div className="g-perfis" role="radiogroup" aria-label="Tipo de atendimento">
+      {st.getEstado().producao ? (
+        <div className="g-box" aria-label="Tipo de atendimento">
+          <strong>{PERFIS.find((p) => p.v === c.perfil)?.titulo}</strong>
+          <small className="g-sub" style={{ display: 'block' }}>{PERFIS.find((p) => p.v === c.perfil)?.desc}</small>
+          <small style={{ display: 'block', marginTop: 6 }}>Para mudar de categoria, fale com a central BLS. A troca muda também o valor do plano.</small>
+        </div>
+      ) : <div className="g-perfis" role="radiogroup" aria-label="Tipo de atendimento">
         {PERFIS.map((p) => (
           <button key={p.v} role="radio" aria-checked={c.perfil === p.v} disabled={ro} className={'g-perfil' + (c.perfil === p.v ? ' on' : '')} onClick={() => escolherPerfil(p.v)}>
             <strong>{p.titulo}</strong><small>{p.desc}</small>
           </button>
         ))}
-      </div>
+      </div>}
       <h3>Horário de atendimento</h3>
       <div className="g-box">
         <Field label="Intervalo da agenda"><select disabled={ro} value={c.agendaIntervalo} onChange={(e) => st.salvarConfig({ agendaIntervalo: Number(e.target.value) })}>{options(['15', '30', '60'].map((v) => ({ v, l: v + ' min' })))}</select></Field>

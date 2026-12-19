@@ -354,6 +354,8 @@ await passo('Gestão real: começa vazia, com a data de hoje, sem fictícios e c
   await nav('Config')
   await area.getByText('Primeiros passos').waitFor()
   assert.equal(await area.getByRole('button', { name: 'Restaurar dados fictícios' }).count(), 0)
+  assert.equal(await area.getByRole('radio').count(), 0, 'tipo de atendimento só para leitura')
+  await area.getByText('fale com a central BLS').waitFor()
   await nav('Resumo')
   assert.equal(await metric('Faturamento'), 'R$ 0,00')
   await shot('10-gestao-real')
