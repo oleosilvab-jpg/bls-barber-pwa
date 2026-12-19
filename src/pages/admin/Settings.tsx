@@ -2,17 +2,20 @@ import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import { publicOrgUrl } from '../../lib/org'
 
+const NOTICE: [number, string][] = [[0, 'Sem antecedência (qualquer horário futuro)'], [30, '30 minutos'], [60, '1 hora'], [120, '2 horas'], [180, '3 horas'], [360, '6 horas'], [720, '12 horas'], [1440, '1 dia'], [2880, '2 dias'], [10080, '7 dias']]
+
 export default function Settings({ org }: { org: string }) {
   const [travel, setTravel] = useState<number | ''>('')
   const [barbersManage, setBarbersManage] = useState(true)
+  const [notice, setNotice] = useState(0)
   const [id, setId] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [slug, setSlug] = useState('')
 
   useEffect(() => {
-    supabase.from('app_settings').select('id, travel_minutes, barbers_manage_own_appointments').eq('organization_id', org).maybeSingle()
-      .then(({ data }) => { if (data) { setId(data.id); setTravel(data.travel_minutes ?? 30); setBarbersManage(data.barbers_manage_own_appointments ?? true) } })
+    supabase.from('app_settings').select('id, travel_minutes, barbers_manage_own_appointments, min_booking_notice_minutes').eq('organization_id', org).maybeSingle()
+      .then(({ data }) => { if (data) { setId(data.id); setTravel(data.travel_minutes ?? 30); setBarbersManage(data.barbers_manage_own_appointments ?? true); setNotice(data.min_booking_notice_minutes ?? 0) } })
     supabase.from('organizations').select('slug').eq('id', org).maybeSingle()
       .then(({ data }) => { if (data) setSlug(data.slug) })
   }, [org])
@@ -21,8 +24,8 @@ export default function Settings({ org }: { org: string }) {
     e.preventDefault()
     setMsg(null); setError(null)
     const { error } = id
-      ? await supabase.from('app_settings').update({ travel_minutes: Number(travel), barbers_manage_own_appointments: barbersManage }).eq('id', id)
-      : await supabase.from('app_settings').insert({ organization_id: org, travel_minutes: Number(travel), barbers_manage_own_appointments: barbersManage })
+      ? await supabase.from('app_settings').update({ travel_minutes: Number(travel), barbers_manage_own_appointments: barbersManage, min_booking_notice_minutes: notice }).eq('id', id)
+      : await supabase.from('app_settings').insert({ organization_id: org, travel_minutes: Number(travel), barbers_manage_own_appointments: barbersManage, min_booking_notice_minutes: notice })
     if (error) setError(errorMessage(error)); else setMsg('Ajustes salvos.')
   }
 
@@ -35,6 +38,12 @@ export default function Settings({ org }: { org: string }) {
           <input type="number" min="0" step="5" inputMode="numeric" value={travel} onChange={(e) => setTravel(e.target.value === '' ? '' : Number(e.target.value))} />
         </label>
         <p className="muted small">O app deixa esse intervalo livre antes e depois de cada atendimento.</p>
+        <label>Antecedência mínima para o agendamento online
+          <select value={notice} onChange={(e) => setNotice(Number(e.target.value))}>
+            {NOTICE.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          </select>
+        </label>
+        <p className="muted small">Os clientes só veem no app BLS Barber os horários a partir desse tempo. Pela sua agenda você agenda em qualquer horário.</p>
         <label className="check"><input type="checkbox" checked={barbersManage} onChange={(e) => setBarbersManage(e.target.checked)} /> Barbeiros da equipe podem aprovar, recusar e concluir os próprios agendamentos</label>
         {error && <p className="alert">{error}</p>}
         {msg && <p className="note">{msg}</p>}

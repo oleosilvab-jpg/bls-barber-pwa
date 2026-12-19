@@ -145,7 +145,9 @@ section[id] { scroll-margin-top: 72px; }
 .slots-day { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .slot-row { display: flex; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--line); padding: 6px 0; }
 .slot-row.out { opacity: .55; }
-.slot-row.past .slot-free { display: none; }
+.slot-row.bookable { cursor: pointer; border-radius: 8px; }
+.slot-row.bookable:hover, .slot-row.bookable:focus-visible { background: var(--surface); outline: none; }
+.slot-row.past .slot-time { opacity: .6; }
 .slot-time { width: 48px; flex: none; color: var(--muted); font-weight: 600; font-size: .9rem; padding-top: 4px; }
 .slot-body { flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .slot-free { flex: 1; text-align: left; padding: 8px 12px; border-radius: 10px; border: 1px dashed var(--line); background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
