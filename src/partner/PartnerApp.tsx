@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import Login from '../pages/Login'
@@ -12,7 +12,8 @@ import { permsOf, useMyOrg } from '../lib/myOrgs'
 import { useMySubscription } from '../lib/subscription'
 import Renew from './Renew'
 import GestaoApp from '../gestao/GestaoApp'
-import { useContaGestao } from '../gestao/conta'
+import { remotoSupabase, useContaGestao } from '../gestao/conta'
+import type { LinhaNuvem, Remoto } from '../gestao/store'
 import { perfilDaConta } from '../gestao/types'
 import Invite, { INVITE_KEY } from './Invite'
 import Plans from './Plans'
@@ -41,7 +42,7 @@ export default function PartnerApp() {
   const [blsAdminReady, setBlsAdminReady] = useState(false)
   const myOrg = useMyOrg(membership?.organization_id)
   const { sub, reload: reloadSub } = useMySubscription(membership?.organization_id)
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
 
   const nav = useNavigate()
   const loc = useLocation()
@@ -73,7 +74,7 @@ export default function PartnerApp() {
   // Demonstração da gestão com dados fictícios, aberta sem login para a validação do piloto.
   if (pathname === '/demo-gestao') return <GestaoApp orgName="Barbearia Dom Marza" />
   // Mesma gestão do app, em branco e com a data de hoje (como fica para uma barbearia nova), sem login.
-  if (pathname === '/demo-gestao-vazia') return <GestaoApp orgId="demo-vazia" orgName="Sua barbearia" voltar="#/" />
+  if (pathname === '/demo-gestao-vazia') return <GestaoApp orgId="demo-vazia" orgName="Sua barbearia" voltar="#/" remoto={search.includes('nuvem=teste') ? REMOTO_TESTE : undefined} />
 
   if (recovering) return <NewPassword />
   if (!ready) return <div className="app" />
@@ -240,5 +241,18 @@ export default function PartnerApp() {
 /** Gestão com o tipo de conta e as permissões do cadastro (get_my_organizations_v2). */
 function GestaoConta({ orgId, orgName, papel }: { orgId: string; orgName?: string; papel: 'owner' | 'admin' | 'barber' }) {
   const conta = useContaGestao(orgId)
-  return <GestaoApp orgId={orgId} orgName={orgName} papelInicial={papel} voltar="#/painel" perfilConta={perfilDaConta(conta?.account_kind)} permissoes={conta?.permissions ?? undefined} />
+  const remoto = useMemo(() => remotoSupabase(orgId), [orgId])
+  return <GestaoApp remoto={remoto} orgId={orgId} orgName={orgName} papelInicial={papel} voltar="#/painel" perfilConta={perfilDaConta(conta?.account_kind)} permissoes={conta?.permissions ?? undefined} />
+}
+
+/** Só para o teste automático: imita o Supabase guardando as linhas em outra chave do aparelho. */
+const REMOTO_TESTE: Remoto = {
+  async carregar() { await new Promise((r) => setTimeout(r, 50)); return JSON.parse(localStorage.getItem('bls-nuvem-teste') ?? '[]') as LinhaNuvem[] },
+  async salvar(linhas) {
+    await new Promise((r) => setTimeout(r, 50))
+    if ((window as unknown as { falharNuvem?: boolean }).falharNuvem) throw new Error('falha simulada')
+    const m = new Map((JSON.parse(localStorage.getItem('bls-nuvem-teste') ?? '[]') as LinhaNuvem[]).map((l) => [l.entity + ':' + l.record_id, l]))
+    linhas.forEach((l) => m.set(l.entity + ':' + l.record_id, l))
+    localStorage.setItem('bls-nuvem-teste', JSON.stringify([...m.values()]))
+  },
 }
