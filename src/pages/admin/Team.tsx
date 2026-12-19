@@ -165,7 +165,7 @@ function Members({ org, myOrg, onChanged }: { org: string; myOrg: MyOrg | null; 
   )
 }
 
-function Areas({ org }: { org: string }) {
+export function Areas({ org }: { org: string }) {
   const [rows, setRows] = useState<Area[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [f, setF] = useState({ city: '', region: '' })
