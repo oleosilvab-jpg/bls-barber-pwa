@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import './gestao.css'
 import * as calc from './calc.ts'
 import * as st from './store.ts'
-import type { Dados, Pagamento, Papel, Perfil, PermissoesBarbeiro } from './types.ts'
+import type { Dados, Pagamento, Papel, Perfil, PermissoesBarbeiro, Ponte } from './types.ts'
 import { CATEGORIAS_POR_PERFIL, PAGAMENTOS_ESPECIAIS, PERFIS } from './types.ts'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
 
@@ -33,16 +33,23 @@ function tentar(ctx: Ctx, f: () => unknown, ok: string) {
   try { f(); ctx.say(ok); return true } catch (e) { ctx.say(st.ErroMsg(e), true); return false }
 }
 
-export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta, orgId, remoto }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null; orgId?: string; remoto?: st.Remoto }) {
+export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta, orgId, remoto, ponte }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null; orgId?: string; remoto?: st.Remoto; ponte?: Ponte }) {
   if (orgId) st.abrirBarbearia(orgId) // gestão real: dados da própria barbearia, sem fictícios
   const { dados: d, hoje, modo, producao, nuvem } = st.useGestao()
+  // Supabase da Gestão primeiro; depois o app principal (agenda, clientes, serviços, profissionais, horários) por cima
   useEffect(() => {
-    if (!remoto) return
-    void st.conectarNuvem(remoto)
-    const ver = () => { if (document.visibilityState === 'visible') st.atualizarDaNuvem() }
+    if (!remoto && !ponte) return
+    let vivo = true
+    const carregar = async (inicio: boolean) => {
+      if (remoto) { if (inicio) await st.conectarNuvem(remoto); else st.atualizarDaNuvem() }
+      if (ponte && vivo) { if (inicio) await st.conectarApp(ponte); else st.atualizarDoApp() }
+    }
+    void carregar(true)
+    const ver = () => { if (document.visibilityState === 'visible') void carregar(false) }
     document.addEventListener('visibilitychange', ver)
-    return () => { document.removeEventListener('visibilitychange', ver); st.desconectarNuvem() }
-  }, [remoto])
+    const t = ponte ? setInterval(() => st.atualizarDoApp(), 60000) : undefined
+    return () => { vivo = false; document.removeEventListener('visibilitychange', ver); clearInterval(t); st.desconectarApp(); st.desconectarNuvem() }
+  }, [remoto, ponte])
   // O tipo de conta escolhido no cadastro manda no perfil da gestão.
   useEffect(() => { if (perfilConta && perfilConta !== st.getEstado().dados.config.perfil) st.salvarPerfil(perfilConta, false) }, [perfilConta])
   // Sem equipe, o dono é o único barbeiro: criado sozinho, sem a tela de adicionar barbeiros.
@@ -158,6 +165,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
           </label>}
           {papel !== 'barber' && <button onClick={() => { setRo(!ro); ctx.say(!ro ? 'Consulta: somente leitura.' : '') }} aria-pressed={ro}>{ro ? 'Voltar à gestão' : 'Ver consulta do dono'}</button>}
         </div>
+        {st.getEstado().appErro && <p className="g-status err">{st.getEstado().appErro}</p>}
         <p className={`g-status${msg.erro ? ' err' : ''}`} role="status" aria-live="polite">{msg.s}</p>
         {telaAtual === 'Agenda' && !ro && papel !== 'barber' && semWhats > 0 && <button className="g-alert" onClick={() => ctx.go('Clientes')}>{semWhats} clientes sem WhatsApp</button>}
         <section aria-label="Área de trabalho">{conteudo[telaAtual]()}</section>
@@ -615,7 +623,10 @@ function Config({ ctx }: { ctx: Ctx }) {
       <h3>Horário de atendimento</h3>
       <div className="g-box">
         <Field label="Intervalo da agenda"><select disabled={ro} value={c.agendaIntervalo} onChange={(e) => st.salvarConfig({ agendaIntervalo: Number(e.target.value) })}>{options(['15', '30', '60'].map((v) => ({ v, l: v + ' min' })))}</select></Field>
-        {c.horarios.map((h) => (
+        {c.horariosDoApp && <small style={{ display: 'block' }}>Os horários vêm do app (menu Horários). Para mudar, ajuste lá.</small>}
+        {c.horarios.map((h) => c.horariosDoApp ? (
+          <div className="g-horario" key={h.dia}><span>{WD[h.dia]}</span><span>{h.aberto ? `${h.inicio} às ${h.fim}` : 'Fechado'}</span></div>
+        ) : (
           <div className="g-horario" key={h.dia}>
             <label className="g-label"><input type="checkbox" disabled={ro} checked={h.aberto} onChange={(e) => tentar(ctx, () => st.salvarHorario({ ...h, aberto: e.target.checked }), 'Horário salvo.')} />{WD[h.dia]}</label>
             {h.aberto ? (
@@ -633,7 +644,7 @@ function Config({ ctx }: { ctx: Ctx }) {
         {d.barbeiros.map((b) => (
           <div className="g-record" key={b.id}><span>{b.nome}<small>{pct(b.comissaoGeral)}{b.ativo ? '' : ' · inativo'} · <SyncBadge s={b.sync} /></small></span>{!ro && <button onClick={() => setEditBar(b.id)}>Editar</button>}</div>
         ))}
-        {!ro && <button onClick={() => setEditBar('novo')}>+ barbeiro</button>}
+        {c.horariosDoApp ? <small style={{ display: 'block' }}>Os barbeiros entram pela Equipe do app (convite). Aqui você ajusta a comissão.</small> : !ro && <button onClick={() => setEditBar('novo')}>+ barbeiro</button>}
       </div></>}
       <h3>Formas de pagamento</h3>
       <div className="g-box">
