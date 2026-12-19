@@ -7,7 +7,7 @@ let current: OrgChoice | null = (() => { try { return JSON.parse(localStorage.ge
 
 // Endereço da barbearia: blsbarber.com.br/<slug> (ou o link antigo #/b/<slug>).
 // Guardado já ao abrir, para sobreviver ao login.
-const RESERVED = new Set(['index.html', 'barbearia', 'assets'])
+const RESERVED = new Set(['index.html', 'barbearia', 'adm', 'exclusive', 'assets'])
 const fromPath = window.location.pathname.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/)
 const pathSlug = fromPath && !RESERVED.has(fromPath[1]) ? fromPath[1] : null
 const direct = window.location.hash.match(/^#\/b\/([a-z0-9-]+)/i)?.[1] ?? (pathSlug && !window.location.hash ? pathSlug : null)

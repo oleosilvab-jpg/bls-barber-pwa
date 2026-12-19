@@ -8,7 +8,10 @@ type BIPEvent = Event & { prompt: () => Promise<void> }
 
 export default function Home() {
   const org = useOrg()
-  const { catalog, error } = useCatalog(org?.slug)
+  const { catalog, error, notFound } = useCatalog(org?.slug)
+  // Barbearia guardada que não existe mais (ou link errado): volta para a busca.
+  useEffect(() => { if (notFound) setOrg(null) }, [notFound])
+  const home = catalog?.organization.organization_type === 'solo'
   const [installEvt, setInstallEvt] = useState<BIPEvent | null>(null)
   const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
@@ -22,10 +25,10 @@ export default function Home() {
   return (
     <div className="stack">
       <section className="hero">
-        <p className="eyebrow">Barbeiro a domicílio</p>
+        <p className="eyebrow">A barbearia mais próxima de você</p>
         <h1>{displayName(catalog) ?? org?.name}</h1>
         <button className="link left" onClick={() => setOrg(null)}>Trocar barbearia</button>
-        <p className="muted">Escolha o serviço, o dia e o horário. O barbeiro vai até você.</p>
+        <p className="muted">Escolha o serviço, o dia e o horário.{catalog ? (home ? ' O barbeiro vai até você.' : ' É só chegar na barbearia no horário marcado.') : ''}</p>
         <Link to="/agendar" className="btn primary big">Agendar agora</Link>
       </section>
 

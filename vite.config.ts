@@ -34,7 +34,7 @@ export default defineConfig({
       manifest: {
         name: 'BLS Barber',
         short_name: 'BLS Barber',
-        description: 'Encontre barbearias e agende seu corte',
+        description: 'A barbearia mais próxima de você: encontre barbearias e barbeiros a domicílio e agende seu corte',
         lang: 'pt-BR',
         theme_color: '#111111',
         background_color: '#111111',

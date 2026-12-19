@@ -57,7 +57,7 @@ export default function Login({ gate = false }: { gate?: boolean }) {
     <div className="stack narrow">
       {gate && (
         <div className="hero">
-          <p className="eyebrow">Barbeiro a domicílio</p>
+          <p className="eyebrow">A barbearia mais próxima de você</p>
           <h1>Bem-vindo ao BLS Barber</h1>
           <p className="muted">Entre ou crie sua conta para ver os serviços e agendar seu horário.</p>
         </div>

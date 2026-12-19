@@ -34,10 +34,11 @@ export function useCatalog(slug: string | undefined) {
     try { return JSON.parse(localStorage.getItem(KEY) || 'null') } catch { return null }
   })
   const [error, setError] = useState<string | null>(null)
+  const [notFound, setNotFound] = useState(false)
   useEffect(() => {
     if (!slug) return
     try { setCatalog(JSON.parse(localStorage.getItem(KEY) || 'null')) } catch { setCatalog(null) }
-    setError(null)
+    setError(null); setNotFound(false)
     supabase.rpc('get_public_booking_catalog', { p_organization_slug: slug }).then(({ data, error }) => {
       if (error) { setError(errorMessage(error)); return }
       if (!data) {
@@ -45,6 +46,7 @@ export function useCatalog(slug: string | undefined) {
         localStorage.removeItem(KEY); setCatalog(null)
         supabase.rpc('get_public_org_status_v1', { p_organization_slug: slug }).then(({ data: st }) => {
           const s = st as { name: string; available: boolean } | null
+          if (!s) setNotFound(true)
           setError(s && !s.available
             ? `${s.name} está indisponível no momento para agendamentos. Escolha outra barbearia ou tente mais tarde.`
             : 'Barbearia não encontrada.')
@@ -55,5 +57,5 @@ export function useCatalog(slug: string | undefined) {
       localStorage.setItem(KEY, JSON.stringify(data))
     })
   }, [slug]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { catalog, error }
+  return { catalog, error, notFound }
 }
