@@ -8,8 +8,8 @@ import type { Dados, Pagamento, Papel, Perfil, PermissoesBarbeiro, Ponte } from 
 import { CATEGORIAS_POR_PERFIL, PAGAMENTOS_ESPECIAIS, PERFIS } from './types.ts'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
 
-const PRINCIPAIS = ['Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config'] as const
-const FINANCEIRO = ['Dashboard', 'Despesas', 'Entradas', 'A receber', 'Pacotes', 'Estoque', 'Comissões', 'Metas', 'Dias do mês', 'Sincronização'] as const
+const PRINCIPAIS = ['Dashboard', 'Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config'] as const
+const FINANCEIRO = ['Despesas', 'Entradas', 'A receber', 'Pacotes', 'Estoque', 'Comissões', 'Metas', 'Dias do mês', 'Sincronização'] as const
 type Tela = (typeof PRINCIPAIS)[number] | (typeof FINANCEIRO)[number]
 const TELAS_BARBEIRO: Tela[] = ['Agenda', 'Comanda', 'Clientes', 'Comissões']
 const ICONES: Record<Tela, string> = {
@@ -54,7 +54,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   useEffect(() => { if (perfilConta && perfilConta !== st.getEstado().dados.config.perfil) st.salvarPerfil(perfilConta, false) }, [perfilConta])
   // Sem equipe, o dono é o único barbeiro: criado sozinho, sem a tela de adicionar barbeiros.
   useEffect(() => { if (d.config.perfil !== 'equipe' && !d.barbeiros.some((b) => b.ativo) && st.getEstado().nuvem !== 'carregando') st.garantirBarbeiroSolo(orgName === 'Sua barbearia' || orgName === 'Barbearia piloto' ? 'Eu' : orgName) }, [d.config.perfil, d.barbeiros, orgName])
-  const [tela, setTelaBruta] = useState<Tela>('Agenda')
+  const [tela, setTelaBruta] = useState<Tela>(papelInicial === 'barber' ? 'Agenda' : 'Dashboard') // a Gestão abre no Dashboard
   const [historico, setHistorico] = useState<Tela[]>([])
   const [menuAberto, setMenuAberto] = useState(false)
   const [minimizado, setMinimizado] = useState(() => { try { return localStorage.getItem('bls-gestao-menu') === 'min' } catch { return false } })
