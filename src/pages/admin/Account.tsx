@@ -19,7 +19,7 @@ export default function Account({ org, myOrg, base }: { org: string; myOrg: MyOr
   return (
     <Routes>
       <Route index element={<AccountHome org={org} myOrg={myOrg} base={base} />} />
-      <Route path="dados" element={<div className="stack">{back}<Business org={org} /></div>} />
+      <Route path="dados" element={<div className="stack">{back}<Business org={org} exclusive={myOrg?.account_kind === 'exclusive'} /></div>} />
       <Route path="horarios" element={<div className="stack">{back}<Hours org={org} /><hr className="sep" /><Blocks org={org} /></div>} />
       <Route path="ajustes" element={<div className="stack">{back}<Settings org={org} /></div>} />
       <Route path="importar" element={<div className="stack">{back}<Import org={org} /></div>} />
@@ -29,8 +29,9 @@ export default function Account({ org, myOrg, base }: { org: string; myOrg: MyOr
 }
 
 function AccountHome({ org, myOrg, base }: { org: string; myOrg: MyOrg | null; base: string }) {
+  const exclusive = myOrg?.account_kind === 'exclusive'
   const items: [string, string, string][] = [
-    ['dados', 'Dados do estabelecimento', 'Nome, endereço, telefone e região'],
+    exclusive ? ['dados', 'Meus dados e região de atendimento', 'Logo, nome, telefone e onde você atende'] : ['dados', 'Dados do estabelecimento', 'Logo, nome, endereço, telefone e região'],
     ['horarios', 'Horário de funcionamento e folgas', 'Dias e horários de atendimento; bloqueios na agenda'],
     ['ajustes', 'Ajustes', 'Deslocamento, permissões da equipe e link de agendamento'],
     ['plano', 'Meu plano', 'Plano contratado, valor, vencimento e marca'],
@@ -51,7 +52,7 @@ function AccountHome({ org, myOrg, base }: { org: string; myOrg: MyOrg | null; b
           </Link>
         ))}
       </div>
-      <Start org={org} base={base} />
+      <Start org={org} base={base} exclusive={exclusive} />
     </div>
   )
 }

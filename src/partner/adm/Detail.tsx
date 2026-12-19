@@ -18,9 +18,13 @@ type Info = {
   services: { name: string; price: number; duration_minutes: number }[]
   areas: { city: string; region: string | null }[]
   team: { barbers: number; professionals: number }
-  subscription: { plan_code: string; status: string; current_period_end: string | null; access_active: boolean; price_cents: number | null } | null
+  subscription: { plan_code: string; status: string; current_period_end: string | null; access_active: boolean; price_cents: Price | number | null } | null
   stats: { clients: number; appointments: number; upcoming: number; completed: number; last_appointment: string | null }
 }
+
+type Price = { tier_code: string | null; tier_name: string | null; price_cents: number | null; team_size: number | null }
+type Tier = { code: string; name: string; max_barbers: number | null; price_cents: number; sort_order: number }
+const priceOf = (p: Price | number | null | undefined) => (p == null ? null : typeof p === 'number' ? { tier_code: null, tier_name: null, price_cents: p, team_size: null } : p)
 
 const WEEK = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 const brl = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
@@ -124,16 +128,69 @@ export default function Detail({ base }: { base: string }) {
             <strong>Plano e mensalidade</strong>
             <div className="muted small">
               {info.subscription ? <>
-                Plano {info.subscription.plan_code === 'white_label' ? 'White Label' : 'padrão'}{info.subscription.status === 'trial' ? ' (teste grátis)' : ''}
-                {' · '}{info.subscription.price_cents != null ? brl(info.subscription.price_cents / 100) + '/mês' : 'sem preço'}<br />
+                Plano {info.subscription.plan_code === 'white_label' ? 'White Label' : priceOf(info.subscription.price_cents)?.tier_name ?? 'padrão'}{info.subscription.status === 'trial' ? ' (teste grátis)' : ''}
+                {' · '}{priceOf(info.subscription.price_cents)?.price_cents != null ? brl(priceOf(info.subscription.price_cents)!.price_cents! / 100) + '/mês' : 'sem preço'}<br />
                 {info.subscription.current_period_end ? `${info.subscription.access_active ? 'Vence' : 'Venceu'} em ${dateBR(info.subscription.current_period_end)}` : 'Sem vencimento'}
               </> : 'Sem plano'}
               <br />Cadastrada em {dateBR(info.created_at)}{info.approved_at ? ` · aprovada em ${dateBR(info.approved_at)}` : ''}
               <br />Equipe: {info.team.barbers} barbeiro(s) convidado(s) · último agendamento {dateBR(info.stats.last_appointment)}
             </div>
           </section>
+
+          <Category info={info} onDone={() => { reload(); load() }} />
         </div>
       } />
     </Routes>
+  )
+}
+
+const KINDS: AccountKind[] = ['owner_barber', 'owner_team', 'exclusive']
+
+/** Troca de categoria: só a central BLS faz. A mensalidade acompanha a categoria. */
+function Category({ info, onDone }: { info: Info; onDone: () => void }) {
+  const current = info.account_kind ?? (info.organization_type === 'solo' ? 'exclusive' : 'owner_barber')
+  const [kind, setKind] = useState<AccountKind>(current)
+  const [tiers, setTiers] = useState<Tier[]>([])
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  useEffect(() => { setKind(current) }, [current])
+  useEffect(() => { supabase.from('price_tiers').select('*').order('sort_order').then(({ data }) => setTiers((data ?? []) as Tier[])) }, [])
+
+  const white = info.subscription?.plan_code === 'white_label'
+  const team = priceOf(info.subscription?.price_cents)?.team_size ?? info.team.barbers
+  const tierFor = (k: AccountKind) => k !== 'owner_team'
+    ? tiers.find((t) => t.code === 'individual')
+    : tiers.find((t) => t.code !== 'individual' && (t.max_barbers == null || team <= t.max_barbers))
+  const now = priceOf(info.subscription?.price_cents)?.price_cents
+  const next = white ? now : tierFor(kind)?.price_cents
+
+  async function save() {
+    if (kind === current) return
+    if (!confirm(`Trocar ${info.name} de "${KIND_LABEL[current]}" para "${KIND_LABEL[kind]}"?`)) return
+    setBusy(true); setMsg(null)
+    const { error } = await supabase.rpc('set_account_kind_v1', { p_organization_id: info.id, p_account_kind: kind, p_owner_attends: kind === 'owner_team' ? (info.owner_attends ?? true) : null })
+    setBusy(false)
+    if (error) setMsg({ ok: false, text: errorMessage(error) })
+    else { setMsg({ ok: true, text: 'Categoria trocada. A próxima mensalidade já sai com o novo valor.' }); onDone() }
+  }
+
+  return (
+    <section className="card stack tight">
+      <strong>Categoria da conta</strong>
+      <p className="muted small">Só a central BLS troca a categoria. O barbeiro pede a troca para vocês.</p>
+      <label>Categoria
+        <select value={kind} onChange={(e) => { setKind(e.target.value as AccountKind); setMsg(null) }}>
+          {KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}{k === current ? ' (atual)' : ''}</option>)}
+        </select>
+      </label>
+      <div className="muted small">
+        Mensalidade atual: {now != null ? brl(now / 100) : '—'}
+        {kind !== current && <><br />Nova mensalidade: <b>{next != null ? brl(next / 100) : '—'}</b>{white ? ' (White Label mantém o preço)' : kind === 'owner_team' ? ` · ${tierFor(kind)?.name ?? ''}` : ''}</>}
+        {kind === 'exclusive' && current !== 'exclusive' && <><br />Ao entrar, o dono passa a abrir o BLS Barber Exclusive.</>}
+        {current === 'exclusive' && kind !== 'exclusive' && <><br />Ao entrar, o dono passa a abrir o BLS Barber Pro.</>}
+      </div>
+      {msg && <p className={msg.ok ? 'note' : 'alert'}>{msg.text}</p>}
+      <button className="btn primary" disabled={busy || kind === current} onClick={save}>{busy ? 'Salvando…' : 'Trocar categoria'}</button>
+    </section>
   )
 }

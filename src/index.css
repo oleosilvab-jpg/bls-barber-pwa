@@ -145,7 +145,9 @@ section[id] { scroll-margin-top: 72px; }
 .slots-day { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .slot-row { display: flex; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--line); padding: 6px 0; }
 .slot-row.out { opacity: .55; }
-.slot-row.past .slot-free { display: none; }
+.slot-row.bookable { cursor: pointer; border-radius: 8px; }
+.slot-row.bookable:hover, .slot-row.bookable:focus-visible { background: var(--surface); outline: none; }
+.slot-row.past .slot-time { opacity: .6; }
 .slot-time { width: 48px; flex: none; color: var(--muted); font-weight: 600; font-size: .9rem; padding-top: 4px; }
 .slot-body { flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .slot-free { flex: 1; text-align: left; padding: 8px 12px; border-radius: 10px; border: 1px dashed var(--line); background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
@@ -160,3 +162,12 @@ section[id] { scroll-margin-top: 72px; }
 table.small { border-collapse: collapse; width: 100%; }
 table.small th, table.small td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 table.small th { color: var(--muted); font-weight: 600; }
+
+/* Logo do estabelecimento no cabeçalho */
+.brand.with-logo { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-logo { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; flex: none; background: var(--card, #1b1b1b); }
+.logo-row { align-items: center; gap: 14px; }
+.logo-box { width: 72px; height: 72px; flex: none; border-radius: 12px; border: 1px dashed var(--line, #333); display: grid; place-items: center; overflow: hidden; }
+.logo-box img { width: 100%; height: 100%; object-fit: cover; }
+.brand .brand-name { color: var(--gold); font-weight: 700; font-size: 1.15rem; }
+.brand .brand-name span { color: var(--text); font-weight: 400; font-size: .95rem; }

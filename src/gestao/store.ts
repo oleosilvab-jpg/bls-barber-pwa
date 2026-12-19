@@ -5,18 +5,23 @@ import { useSyncExternalStore } from 'react'
 import type { Auditoria, Base, Comanda, ComandaItem, Dados, ItemTipo, Pagamento } from './types.ts'
 import { PAGAMENTOS_SEM_VALOR } from './types.ts'
 import { dadosDemo, dadosVazios, HOJE_DEMO } from './demoData.ts'
-import { CATEGORIAS_POR_PERFIL, type HorarioDia, type Perfil } from './types.ts'
+import { CATEGORIAS_POR_PERFIL, type AgendaStatus, type AppLeitura, type HorarioDia, type Perfil, type Ponte } from './types.ts'
 import { pagoEfetivo, round2, saldoPacote, taxaParaGravar, totalComanda } from './calc.ts'
 
-const KEY = 'bls-gestao-demo-v1'
+const KEY_DEMO = 'bls-gestao-demo-v1'
+let KEY = KEY_DEMO
 
 export type Entidade = Exclude<keyof Dados, 'config' | 'auditoria'>
 export type FilaItem = { id: string; entidade: Entidade; registroId: string; acao: Auditoria['acao']; tentativas: number; proximaEm: number; status: 'pendente' | 'erro' | 'sincronizado'; erro?: string; em: string }
 
-type Estado = { dados: Dados; fila: FilaItem[]; simularFalha: boolean; modo: 'demo' | 'proprio'; hoje: string }
+/** Situação do salvamento no Supabase (só na gestão real). */
+export type Nuvem = 'off' | 'carregando' | 'salvando' | 'salvo' | 'offline' | 'erro'
+type Estado = { appLido?: boolean; appErro?: string; dados: Dados; fila: FilaItem[]; simularFalha: boolean; modo: 'demo' | 'proprio'; hoje: string; producao?: boolean; nuvem?: Nuvem; nuvemErro?: string }
 
 const hojeReal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
 const demo = (): Estado => ({ dados: dadosDemo(), fila: [], simularFalha: false, modo: 'demo', hoje: HOJE_DEMO })
+
+const vazio = (): Estado => { const hoje = hojeReal(); return { dados: dadosVazios(hoje), fila: [], simularFalha: false, modo: 'proprio', hoje, producao: true } }
 
 function carregar(): Estado {
   try {
@@ -30,7 +35,7 @@ function carregar(): Estado {
       return e
     }
   } catch { /* ignora */ }
-  return demo()
+  return KEY === KEY_DEMO ? demo() : vazio()
 }
 
 let estado: Estado = typeof localStorage === 'undefined' ? demo() : carregar()
@@ -38,12 +43,114 @@ const ouvintes = new Set<() => void>()
 function emitir() {
   estado = { ...estado }
   try { localStorage.setItem(KEY, JSON.stringify(estado)) } catch { /* ignora */ }
+  if (remoto) marcarPendentes()
+  if (ponte && !ponteOcupada) agendarApp()
   ouvintes.forEach((f) => f())
 }
+function avisar() { estado = { ...estado }; ouvintes.forEach((f) => f()) }
+
+// ---------- Supabase: cada registro é uma linha (barbearia, entidade, id), gravada por upsert pelo ID ----------
+export type LinhaNuvem = { entity: string; record_id: string; data: unknown }
+export type Remoto = { carregar: () => Promise<LinhaNuvem[]>; salvar: (linhas: LinhaNuvem[]) => Promise<void> }
+let remoto: Remoto | null = null
+let salvos = new Map<string, string>() // entidade:id -> JSON que está no Supabase
+let pendentes = new Map<string, LinhaNuvem>()
+let timer: ReturnType<typeof setTimeout> | undefined
+let espera = 2000
+const chave = (e: string, id: string) => e + ':' + id
+const PEND = () => KEY + '-pendentes'
+
+/** Todas as linhas que representam os dados (listas por ID + a config como um registro só). */
+export function paraLinhas(d: Dados): LinhaNuvem[] {
+  const out: LinhaNuvem[] = [{ entity: 'config', record_id: 'config', data: d.config }]
+  for (const [k, v] of Object.entries(d)) if (Array.isArray(v)) for (const r of v as { id: string }[]) out.push({ entity: k, record_id: r.id, data: r })
+  return out
+}
+/** Monta os dados a partir das linhas do Supabase. */
+export function deLinhas(linhas: LinhaNuvem[], base: Dados): Dados {
+  const d = { ...base, config: { ...base.config } } as Record<string, unknown>
+  for (const k of Object.keys(d)) if (Array.isArray(d[k])) d[k] = []
+  for (const l of linhas) {
+    if (l.entity === 'config') d.config = { ...(base.config as object), ...(l.data as object) }
+    else if (Array.isArray(d[l.entity])) (d[l.entity] as unknown[]).push(l.data)
+  }
+  return d as unknown as Dados
+}
+function marcarPendentes() {
+  for (const l of paraLinhas(estado.dados)) {
+    const k = chave(l.entity, l.record_id)
+    if (salvos.get(k) !== JSON.stringify(l.data)) pendentes.set(k, l)
+  }
+  guardarPendentes()
+  if (pendentes.size && estado.nuvem === 'salvo') estado.nuvem = 'salvando'
+  agendarEnvio(400)
+}
+function guardarPendentes() { try { localStorage.setItem(PEND(), JSON.stringify([...pendentes.values()])) } catch { /* ignora */ } }
+function agendarEnvio(ms: number) { clearTimeout(timer); timer = setTimeout(() => { void enviar() }, ms) }
+async function enviar() {
+  if (!remoto) return
+  if (!pendentes.size) { if (estado.nuvem !== 'salvo') { estado.nuvem = 'salvo'; avisar() } return }
+  const lote = [...pendentes.values()].slice(0, 500)
+  const json = lote.map((l) => JSON.stringify(l.data))
+  estado.nuvem = 'salvando'; avisar()
+  try {
+    await remoto.salvar(lote)
+    lote.forEach((l, i) => {
+      const k = chave(l.entity, l.record_id)
+      salvos.set(k, json[i])
+      if (JSON.stringify(pendentes.get(k)?.data) === json[i]) pendentes.delete(k) // mudou de novo enquanto enviava: fica pendente
+    })
+    guardarPendentes(); espera = 2000; estado.nuvemErro = undefined
+    if (pendentes.size) agendarEnvio(0); else { estado.nuvem = 'salvo'; avisar() }
+  } catch (e) {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    estado.nuvem = offline ? 'offline' : 'erro'; estado.nuvemErro = e instanceof Error ? e.message : String(e); avisar()
+    agendarEnvio(espera); espera = Math.min(espera * 2, 60000) // novas tentativas automáticas, nada se perde
+  }
+}
+/** Liga a gestão real ao Supabase: carrega os dados da barbearia e passa a salvar cada mudança. */
+export async function conectarNuvem(r: Remoto) {
+  remoto = r
+  try { pendentes = new Map((JSON.parse(localStorage.getItem(PEND()) ?? '[]') as LinhaNuvem[]).map((l) => [chave(l.entity, l.record_id), l])) } catch { pendentes = new Map() }
+  estado.nuvem = 'carregando'; avisar()
+  try {
+    const linhas = await r.carregar()
+    if (remoto !== r) return
+    salvos = new Map(linhas.map((l) => [chave(l.entity, l.record_id), JSON.stringify(l.data)]))
+    if (linhas.length) {
+      // o que está no Supabase vale; mudanças feitas sem internet neste aparelho entram por cima
+      const pend = [...pendentes.values()]
+      const mapa = new Map(linhas.map((l) => [chave(l.entity, l.record_id), l]))
+      pend.forEach((l) => mapa.set(chave(l.entity, l.record_id), l))
+      estado.dados = deLinhas([...mapa.values()], dadosVazios(hojeReal()))
+      try { localStorage.setItem(KEY, JSON.stringify(estado)) } catch { /* ignora */ }
+    }
+    marcarPendentes() // primeira vez: sobe o que já estava neste aparelho
+    avisar()
+  } catch (e) {
+    estado.nuvem = 'erro'; estado.nuvemErro = e instanceof Error ? e.message : String(e); avisar()
+    setTimeout(() => { if (remoto === r) void conectarNuvem(r) }, 5000)
+  }
+}
+export function desconectarNuvem() { remoto = null; clearTimeout(timer); salvos = new Map(); pendentes = new Map() }
+/** Busca de novo (outro aparelho pode ter mudado algo), se não houver nada esperando envio. */
+export function atualizarDaNuvem() { if (remoto && !pendentes.size && estado.nuvem !== 'carregando') void conectarNuvem(remoto) }
+if (typeof window !== 'undefined') window.addEventListener('online', () => { if (remoto) agendarEnvio(0) })
 export function useGestao() {
   return useSyncExternalStore((f) => { ouvintes.add(f); return () => ouvintes.delete(f) }, () => estado)
 }
 export const getEstado = () => estado
+
+/** Abre a gestão real de uma barbearia: dados próprios por barbearia, sem dados fictícios e com a data de hoje. */
+export function abrirBarbearia(orgId: string) {
+  const k = 'bls-gestao-' + orgId
+  if (KEY === k) return
+  desconectarNuvem()
+  desconectarApp()
+  KEY = k
+  estado = { ...carregar(), producao: true, modo: 'proprio' }
+  estado.hoje = hojeReal()
+}
 
 export class ErroGestao extends Error {}
 const falha = (msg: string): never => { throw new ErroGestao(msg) }
@@ -93,6 +200,11 @@ export function salvarAgendamento(p: { id?: string; data: string; hora: string; 
   gravar('agenda', { ...(atual ?? { criadoEm: agora(), status: 'Agendado', origem: 'gestão' }), ...p, id } as Dados['agenda'][number], atual ? 'editar' : 'criar')
   emitir()
   return id
+}
+export function confirmarAgendamento(id: string) {
+  const a = estado.dados.agenda.find((x) => x.id === id) ?? falha('Agendamento não encontrado.')
+  gravar('agenda', { ...a, status: 'Agendado' }, 'editar')
+  emitir()
 }
 export function cancelarAgendamento(id: string) {
   const a = estado.dados.agenda.find((x) => x.id === id) ?? falha('Agendamento não encontrado.')
@@ -277,6 +389,187 @@ export function salvarBarbeiro(p: { id?: string; nome: string; comissaoGeral: nu
   gravar('barbeiros', { ...(atual ?? { criadoEm: agora() }), ...p, id: p.id ?? novoId('bar') } as Dados['barbeiros'][number], atual ? 'editar' : 'criar')
   emitir()
 }
+/** Dono e barbeiro / domicílio: o próprio dono é o único barbeiro, criado automaticamente (sem tela de cadastro). */
+export function garantirBarbeiroSolo(nome: string) {
+  if (estado.dados.config.perfil === 'equipe' || estado.dados.barbeiros.some((b) => b.ativo)) return
+  if (ponte && !estado.appLido) return // com o app ligado, o barbeiro vem dos profissionais do app
+  const inativo = estado.dados.barbeiros[0]
+  gravar('barbeiros', { ...(inativo ?? { id: novoId('bar'), criadoEm: agora(), comissaoGeral: 1 }), nome: inativo?.nome ?? nome, ativo: true } as Dados['barbeiros'][number], inativo ? 'editar' : 'criar')
+  emitir()
+}
+// ---------- Ponte com o app principal (agenda, clientes, serviços, profissionais, horários) ----------
+let ponte: Ponte | null = null
+let ponteTimer: ReturnType<typeof setTimeout> | undefined
+let ponteOcupada = false
+/** O que o app tem hoje para cada agendamento ligado: status/data/hora, para saber o que mudou na Gestão. */
+let appSnap = new Map<string, { status: string; data: string; hora: string }>()
+const STATUS_APP: Record<string, AgendaStatus> = { pending: 'Solicitado', approved: 'Agendado', completed: 'Feito', cancelled: 'Cancelado', rejected: 'Cancelado' }
+const STATUS_GESTAO: Record<AgendaStatus, string> = { Solicitado: 'pending', Agendado: 'approved', Feito: 'completed', Cancelado: 'cancelled' }
+const digitos = (t: string) => t.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '')
+
+/** Junta os dados do app na Gestão: o app manda na agenda, nos horários e nos cadastros; a Gestão guarda comissões e financeiro. */
+export function mesclarApp(app: AppLeitura) {
+  const d = estado.dados
+  const ts = agora()
+  const base = { criadoEm: ts, atualizadoEm: ts, sync: 'pendente' as const }
+  const solo = d.config.perfil !== 'equipe'
+  // profissionais
+  let barbeiros = [...d.barbeiros]
+  for (const p of app.profissionais) {
+    const i = barbeiros.findIndex((b) => b.appId === p.id || b.id === p.id)
+    if (i >= 0) barbeiros[i] = { ...barbeiros[i], appId: p.id, nome: p.nome, ativo: p.ativo }
+    else barbeiros.push({ ...base, id: p.id, appId: p.id, nome: p.nome, ativo: p.ativo, comissaoGeral: solo ? 1 : 0.5 })
+  }
+  const principal = app.profissionais.find((p) => p.ativo)?.id
+  const trocarBarbeiro = new Set<string>()
+  if (solo && principal) barbeiros = barbeiros.map((b) => { if (b.appId) return b; trocarBarbeiro.add(b.id); return { ...b, ativo: false } })
+  // serviços
+  const catalogo = [...d.catalogo]
+  for (const s of app.servicos) {
+    let i = catalogo.findIndex((c) => c.appId === s.id || c.id === s.id)
+    if (i < 0) i = catalogo.findIndex((c) => !c.appId && c.tipo === 'Serviço' && c.nome.trim().toLowerCase() === s.nome.trim().toLowerCase())
+    const novo = { nome: s.nome, preco: s.preco, duracaoMin: s.duracao, ativo: s.ativo, appId: s.id }
+    if (i >= 0) catalogo[i] = { ...catalogo[i], ...novo }
+    else catalogo.push({ ...base, id: s.id, tipo: 'Serviço', comissaoItem: null, ...novo })
+  }
+  // clientes (o app guarda nome, telefone, e-mail e endereço; a Gestão acrescenta observações e saldo)
+  const clientes = [...d.clientes]
+  for (const c of app.clientes) {
+    let i = clientes.findIndex((x) => x.appId === c.id || x.id === c.id)
+    if (i < 0 && digitos(c.telefone)) i = clientes.findIndex((x) => !x.appId && digitos(x.telefone) === digitos(c.telefone))
+    const novo = { appId: c.id, nome: c.nome, telefone: c.telefone, email: c.email, endereco: c.endereco }
+    if (i >= 0) clientes[i] = { ...clientes[i], ...novo, observacoes: clientes[i].observacoes || c.observacoes }
+    else clientes.push({ ...base, id: c.id, ativo: true, observacoes: c.observacoes, ...novo })
+  }
+  const idCli = (appId: string | null) => (appId ? clientes.find((x) => x.appId === appId)?.id ?? appId : '')
+  const idBar = (appId: string | null) => (appId ? barbeiros.find((x) => x.appId === appId)?.id ?? appId : '')
+  const idSrv = (appId: string | null) => (appId ? catalogo.find((x) => x.appId === appId)?.id ?? appId : '')
+  // agenda: o que está no app aparece na Gestão; mudanças da Gestão ainda não enviadas não são sobrescritas
+  // sem equipe, agendamentos ainda não enviados do barbeiro antigo da Gestão passam para o profissional do app
+  const agenda = d.agenda.map((x) => (principal && !x.appIds?.length && trocarBarbeiro.has(x.barbeiroId) ? { ...x, barbeiroId: barbeiros.find((b) => b.appId === principal)!.id } : x))
+  const pend = pendenciasAgenda(d)
+  appSnap = new Map()
+  for (const a of app.agenda) {
+    appSnap.set(a.id, { status: a.status, data: a.data, hora: a.hora })
+    const i = agenda.findIndex((x) => x.id === a.id || x.appIds?.includes(a.id))
+    const doApp = { data: a.data, hora: a.hora, status: STATUS_APP[a.status] ?? 'Agendado' }
+    if (i >= 0) {
+      if (pend.has(agenda[i].id)) continue
+      const x = agenda[i]
+      // agendamento da Gestão com vários serviços vira vários no app: a hora é a do primeiro
+      agenda[i] = x.appIds && x.appIds.length > 1 && x.appIds[0] !== a.id ? { ...x, status: doApp.status } : { ...x, ...doApp }
+    } else agenda.push({ ...base, id: a.id, appIds: [a.id], ...doApp, duracaoMin: a.duracao, clienteId: idCli(a.clienteId), barbeiroId: idBar(a.profissionalId), servicos: a.servicoId ? [idSrv(a.servicoId)] : [], origem: 'app do cliente', endereco: a.endereco || undefined })
+  }
+  // horários de atendimento: os do app (menor início e maior fim de cada dia, somando os profissionais)
+  let config = d.config
+  if (app.disponibilidade.length) {
+    const horarios: HorarioDia[] = [0, 1, 2, 3, 4, 5, 6].map((dia) => {
+      const r = app.disponibilidade.filter((x) => x.dia === dia)
+      return r.length ? { dia, aberto: true, inicio: r.map((x) => x.inicio).sort()[0], fim: r.map((x) => x.fim).sort().at(-1)! } : { dia, aberto: false, inicio: '08:00', fim: '18:00' }
+    })
+    config = { ...config, horarios, horariosDoApp: true }
+  }
+  estado.dados = { ...d, barbeiros, catalogo, clientes, agenda, config }
+  estado.appLido = true
+  estado.appErro = undefined
+  emitir()
+}
+
+/** Agendamentos ligados ao app cujo status/data/hora na Gestão é diferente do que o app tem. */
+function pendenciasAgenda(d: Dados) {
+  const out = new Set<string>()
+  for (const a of d.agenda) for (const [k, id] of (a.appIds ?? []).entries()) {
+    const s = appSnap.get(id)
+    if (s && (s.status !== STATUS_GESTAO[a.status] || (k === 0 && (s.data !== a.data || s.hora !== a.hora)))) out.add(a.id)
+  }
+  return out
+}
+
+function atualizarRegistro<E extends 'clientes' | 'catalogo' | 'agenda'>(ent: E, id: string, p: Partial<Dados[E][number]>) {
+  estado.dados = { ...estado.dados, [ent]: (estado.dados[ent] as Base[]).map((x) => (x.id === id ? { ...x, ...p } : x)) }
+}
+
+/** Envia ao app o que nasceu ou mudou na Gestão. Erros de rede tentam de novo; recusas do app ficam anotadas no registro. */
+async function enviarApp() {
+  if (!ponte || ponteOcupada || !estado.appLido) return
+  ponteOcupada = true
+  let mudou = false
+  let erroRede = false
+  const p = ponte
+  const tentar = async (f: () => Promise<void>, marcar: (msg: string) => void) => {
+    try { await f() } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (/fetch|network|rede|conex|timeout/i.test(msg)) erroRede = true
+      else { marcar(msg); mudou = true }
+    }
+  }
+  try {
+    for (const c of estado.dados.clientes.filter((x) => !x.appId && !x.appErro && x.ativo && digitos(x.telefone))) {
+      await tentar(async () => { const id = await p.criarCliente({ nome: c.nome, telefone: c.telefone, email: c.email ?? '', endereco: c.endereco ?? '', observacoes: c.observacoes ?? '' }); atualizarRegistro('clientes', c.id, { appId: id }); mudou = true },
+        (m) => atualizarRegistro('clientes', c.id, { appErro: m }))
+    }
+    for (const s of estado.dados.catalogo.filter((x) => x.tipo === 'Serviço' && !x.appErro)) {
+      if (s.appId && !servicoMudou(s)) continue
+      await tentar(async () => { const id = await p.salvarServico({ appId: s.appId, nome: s.nome, preco: s.preco, duracao: s.duracaoMin || 30, ativo: s.ativo }); atualizarRegistro('catalogo', s.id, { appId: id }); servSnap.set(id, JSON.stringify([s.nome, s.preco, s.duracaoMin || 30, s.ativo])); mudou = true },
+        (m) => atualizarRegistro('catalogo', s.id, { appErro: m }))
+    }
+    const d = estado.dados
+    for (const a of d.agenda.filter((x) => !x.appIds?.length && !x.appErro && x.status !== 'Cancelado')) {
+      const cli = d.clientes.find((x) => x.id === a.clienteId)?.appId
+      const bar = d.barbeiros.find((x) => x.id === a.barbeiroId)?.appId
+      const srv = a.servicos.map((sid) => d.catalogo.find((x) => x.id === sid)?.appId)
+      if (!cli || !bar || !srv.length || srv.some((x) => !x)) continue // espera cliente/serviço chegarem ao app
+      await tentar(async () => {
+        const ids = await p.agendar({ profissionalId: bar, clienteId: cli, data: a.data, hora: a.hora, servicoIds: srv as string[] })
+        ids.forEach((id, k) => appSnap.set(id, { status: 'approved', data: k ? '' : a.data, hora: k ? '' : a.hora }))
+        atualizarRegistro('agenda', a.id, { appIds: ids }); mudou = true
+      }, (m) => atualizarRegistro('agenda', a.id, { appErro: m }))
+    }
+    for (const id of pendenciasAgenda(estado.dados)) {
+      const a = estado.dados.agenda.find((x) => x.id === id)!
+      for (const [k, aid] of (a.appIds ?? []).entries()) {
+        const s = appSnap.get(aid)
+        if (!s) continue
+        const status = STATUS_GESTAO[a.status]
+        const mov = k === 0 && (s.data !== a.data || s.hora !== a.hora) ? { data: a.data, hora: a.hora } : {}
+        if (s.status === status && !('data' in mov)) continue
+        await tentar(async () => { await p.atualizarAgendamento(aid, { ...(s.status !== status ? { status } : {}), ...mov }); appSnap.set(aid, { status, data: k ? s.data : a.data, hora: k ? s.hora : a.hora }) },
+          (m) => atualizarRegistro('agenda', a.id, { appErro: m }))
+      }
+    }
+  } finally {
+    ponteOcupada = false
+    estado.appErro = erroRede ? 'Sem conexão com o app. Tentando de novo.' : undefined
+    if (mudou) emitir(); else avisar()
+    if (erroRede) { clearTimeout(ponteTimer); ponteTimer = setTimeout(() => { void enviarApp() }, 10000) }
+  }
+}
+const servSnap = new Map<string, string>()
+function servicoMudou(s: Dados['catalogo'][number]) {
+  const atual = JSON.stringify([s.nome, s.preco, s.duracaoMin || 30, s.ativo])
+  const antes = servSnap.get(s.appId!)
+  return antes !== undefined && antes !== atual
+}
+function agendarApp() { if (ponte) { clearTimeout(ponteTimer); ponteTimer = setTimeout(() => { void enviarApp() }, 300) } }
+
+/** Liga a Gestão ao app principal: lê agenda, clientes, serviços, profissionais e horários, e passa a enviar o que mudar. */
+export async function conectarApp(p: Ponte) {
+  ponte = p
+  try {
+    const app = await p.ler()
+    if (ponte !== p) return
+    servSnap.clear()
+    for (const s of app.servicos) servSnap.set(s.id, JSON.stringify([s.nome, s.preco, s.duracao, s.ativo]))
+    mesclarApp(app)
+    await enviarApp()
+  } catch (e) {
+    estado.appErro = 'Não consegui ler o app: ' + (e instanceof Error ? e.message : String(e)); avisar()
+    setTimeout(() => { if (ponte === p) void conectarApp(p) }, 10000)
+  }
+}
+export function desconectarApp() { ponte = null; clearTimeout(ponteTimer); appSnap = new Map(); servSnap.clear() }
+export function atualizarDoApp() { if (ponte && !ponteOcupada) void conectarApp(ponte) }
+
 export function salvarConfig(p: Partial<Dados['config']>) {
   estado.dados = { ...estado.dados, config: { ...estado.dados.config, ...p } }
   emitir()
@@ -336,6 +629,7 @@ function marcarRegistro(entidade: Entidade, id: string, sync: Base['sync'], erro
 
 /** Processa a fila como a função de servidor fará: em ordem, com novas tentativas e espera crescente (2, 4, 8 s… até 5 min). */
 export function processarFila() {
+  if (estado.producao) return // Google Sheets ainda não conectado: a fila só é processada pela função do servidor
   const t = Date.now()
   let mudou = false
   for (const f of estado.fila) {

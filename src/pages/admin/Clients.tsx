@@ -22,7 +22,7 @@ export default function Clients({ org }: { org: string }) {
 
   useEffect(() => {
     supabase.from('clients')
-      .select('id, name, phone, email, neighborhood, city, created_at, appointments(starts_at, status)')
+      .select('id, name, phone, email, neighborhood, city, created_at, appointments!appointments_client_id_fkey(starts_at, status)')
       .eq('organization_id', org).order('created_at', { ascending: false }).limit(1000)
       .then(({ data, error }) => { if (error) setError(errorMessage(error)); setRows((data ?? []) as Client[]) })
   }, [org, tick])

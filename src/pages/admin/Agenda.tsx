@@ -33,7 +33,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
     setError(null)
     const nowIso = new Date().toISOString()
     let q = supabase.from('appointments')
-      .select('id, starts_at, duration_minutes, status, address, notes, created_at, clients(name, phone, email, number, neighborhood, city), services(name, price)')
+      .select('id, starts_at, duration_minutes, status, address, notes, created_at, clients!appointments_client_id_fkey(name, phone, email, number, neighborhood, city), services!appointments_service_id_fkey(name, price)')
       .eq('organization_id', org)
     if (view === 'pending') q = q.eq('status', 'pending').gte('starts_at', nowIso).order('starts_at')
     if (view === 'upcoming') q = q.in('status', ['pending', 'approved']).gte('starts_at', nowIso).order('starts_at').limit(100)

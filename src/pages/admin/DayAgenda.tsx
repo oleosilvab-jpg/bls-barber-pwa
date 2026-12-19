@@ -44,7 +44,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
     const from = spToIso(date, '00:00'), to = spToIso(addDays(date, 1), '00:00')
     const [av, ap, bl] = await Promise.all([
       supabase.from('availability').select('start_time, end_time').eq('organization_id', org).eq('professional_id', pro).eq('weekday', weekdayOf(date)).eq('active', true),
-      supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, professional_id, clients(name, phone), services(name, price)')
+      supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, professional_id, clients!appointments_client_id_fkey(name, phone), services!appointments_service_id_fkey(name, price)')
         .eq('organization_id', org).eq('professional_id', pro).gte('starts_at', from).lt('starts_at', to).in('status', ['pending', 'approved', 'completed']).order('starts_at'),
       supabase.from('blocked_dates').select('starts_at, ends_at, professional_id').eq('organization_id', org).lt('starts_at', to).gt('ends_at', from),
     ])
@@ -109,20 +109,22 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
 
       <div className="slots-day">
         {rows.map((r) => {
-          const free = !r.here.length && !r.busy && !r.blocked && r.inHours && !r.past && canBook
+          // Toda linha abre o agendamento (inclusive horário passado, para controle da agenda).
+          const book = canBook ? () => setBooking(toHM(r.m)) : undefined
           return (
-            <div key={r.m} className={'slot-row' + (r.inHours ? '' : ' out') + (r.past ? ' past' : '')}>
+            <div key={r.m} className={'slot-row' + (r.inHours ? '' : ' out') + (r.past ? ' past' : '') + (canBook ? ' bookable' : '')}
+              onClick={book} role={canBook ? 'button' : undefined} tabIndex={canBook ? 0 : undefined}
+              onKeyDown={(e) => { if (book && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); book() } }}>
               <span className="slot-time">{toHM(r.m)}</span>
               <div className="slot-body">
                 {r.here.map((a) => (
-                  <button key={a.id} className={'slot-appt ' + a.status} onClick={() => setOpen(a)}>
+                  <button key={a.id} className={'slot-appt ' + a.status} onClick={(e) => { e.stopPropagation(); setOpen(a) }}>
                     <strong>{fmtTime(a.starts_at)} · {a.clients?.name ?? 'Cliente'}</strong>
                     <span className="small">{a.services?.name} · {a.duration_minutes} min · {STATUS_LABEL[a.status]}</span>
                   </button>
                 ))}
                 {!r.here.length && r.busy && <span className="slot-busy">em atendimento</span>}
                 {!r.here.length && !r.busy && r.blocked && <span className="slot-busy">Folga / bloqueado</span>}
-                {free && <button className="slot-free" onClick={() => setBooking(toHM(r.m))}>+ Agendar</button>}
               </div>
             </div>
           )

@@ -4,12 +4,12 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import './gestao.css'
 import * as calc from './calc.ts'
 import * as st from './store.ts'
-import type { Dados, Pagamento, Papel, Perfil, PermissoesBarbeiro } from './types.ts'
+import type { Dados, Pagamento, Papel, Perfil, PermissoesBarbeiro, Ponte } from './types.ts'
 import { CATEGORIAS_POR_PERFIL, PAGAMENTOS_ESPECIAIS, PERFIS } from './types.ts'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
 
-const PRINCIPAIS = ['Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config'] as const
-const FINANCEIRO = ['Dashboard', 'Despesas', 'Entradas', 'A receber', 'Pacotes', 'Estoque', 'Comissões', 'Metas', 'Dias do mês', 'Sincronização'] as const
+const PRINCIPAIS = ['Dashboard', 'Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config'] as const
+const FINANCEIRO = ['Despesas', 'Entradas', 'A receber', 'Pacotes', 'Estoque', 'Comissões', 'Metas', 'Dias do mês', 'Sincronização'] as const
 type Tela = (typeof PRINCIPAIS)[number] | (typeof FINANCEIRO)[number]
 const TELAS_BARBEIRO: Tela[] = ['Agenda', 'Comanda', 'Clientes', 'Comissões']
 const ICONES: Record<Tela, string> = {
@@ -21,6 +21,7 @@ type Ctx = {
   d: Dados; day: string; setDay: (s: string) => void; hoje: string; ro: boolean; papel: Papel; eu: string
   say: (s: string, erro?: boolean) => void; go: (t: Tela) => void; abrirComanda: (p: { agendamentoId?: string; comandaId?: string }) => void
 }
+const NUVEM: Record<st.Nuvem, string> = { off: '', carregando: '☁ Carregando…', salvando: '☁ Salvando…', salvo: '☁ Salvo', offline: '☁ Sem internet · envia quando voltar', erro: '☁ Não salvou ainda · tentando de novo' }
 const nome = (xs: { id: string; nome: string }[], id: string) => xs.find((x) => x.id === id)?.nome ?? '–'
 /** Formas de pagamento ativas cadastradas pela barbearia ('caixa' = só as que viram dinheiro no caixa). Mantém a atual na lista. */
 function formas(d: Dados, tipo: 'todas' | 'caixa', atual?: string) {
@@ -32,11 +33,28 @@ function tentar(ctx: Ctx, f: () => unknown, ok: string) {
   try { f(); ctx.say(ok); return true } catch (e) { ctx.say(st.ErroMsg(e), true); return false }
 }
 
-export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null }) {
-  const { dados: d, hoje, modo } = st.useGestao()
+export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta, orgId, remoto, ponte }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null; orgId?: string; remoto?: st.Remoto; ponte?: Ponte }) {
+  if (orgId) st.abrirBarbearia(orgId) // gestão real: dados da própria barbearia, sem fictícios
+  const { dados: d, hoje, modo, producao, nuvem } = st.useGestao()
+  // Supabase da Gestão primeiro; depois o app principal (agenda, clientes, serviços, profissionais, horários) por cima
+  useEffect(() => {
+    if (!remoto && !ponte) return
+    let vivo = true
+    const carregar = async (inicio: boolean) => {
+      if (remoto) { if (inicio) await st.conectarNuvem(remoto); else st.atualizarDaNuvem() }
+      if (ponte && vivo) { if (inicio) await st.conectarApp(ponte); else st.atualizarDoApp() }
+    }
+    void carregar(true)
+    const ver = () => { if (document.visibilityState === 'visible') void carregar(false) }
+    document.addEventListener('visibilitychange', ver)
+    const t = ponte ? setInterval(() => st.atualizarDoApp(), 60000) : undefined
+    return () => { vivo = false; document.removeEventListener('visibilitychange', ver); clearInterval(t); st.desconectarApp(); st.desconectarNuvem() }
+  }, [remoto, ponte])
   // O tipo de conta escolhido no cadastro manda no perfil da gestão.
   useEffect(() => { if (perfilConta && perfilConta !== st.getEstado().dados.config.perfil) st.salvarPerfil(perfilConta, false) }, [perfilConta])
-  const [tela, setTelaBruta] = useState<Tela>('Agenda')
+  // Sem equipe, o dono é o único barbeiro: criado sozinho, sem a tela de adicionar barbeiros.
+  useEffect(() => { if (d.config.perfil !== 'equipe' && !d.barbeiros.some((b) => b.ativo) && st.getEstado().nuvem !== 'carregando') st.garantirBarbeiroSolo(orgName === 'Sua barbearia' || orgName === 'Barbearia piloto' ? 'Eu' : orgName) }, [d.config.perfil, d.barbeiros, orgName])
+  const [tela, setTelaBruta] = useState<Tela>(papelInicial === 'barber' ? 'Agenda' : 'Dashboard') // a Gestão abre no Dashboard
   const [historico, setHistorico] = useState<Tela[]>([])
   const [menuAberto, setMenuAberto] = useState(false)
   const [minimizado, setMinimizado] = useState(() => { try { return localStorage.getItem('bls-gestao-menu') === 'min' } catch { return false } })
@@ -56,7 +74,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   // Comissões e visão de barbeiro só fazem sentido para dono com equipe (pedido da Talita).
   // Permissões que o gestor dá ao barbeiro (sem informação = padrão da demonstração: tudo liberado).
   const telasBarbeiro = TELAS_BARBEIRO.filter((t) => !permissoes || (t === 'Comissões' ? permissoes.view_own_commissions !== false : t === 'Clientes' ? permissoes.view_clients !== false : t === 'Comanda' ? permissoes.view_own_sales !== false : true))
-  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões'))
+  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização'))
 
   const ctx: Ctx = {
     d, day, setDay, hoje, ro, papel, eu,
@@ -101,6 +119,9 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
     'Dias do mês': () => <DiasDoMes ctx={ctx} />,
     Sincronização: () => <Sincronizacao ctx={ctx} />,
   }
+  // Nome do app pela categoria: Exclusive para atendimento a domicílio, Pro para dono e barbeiro e dono com equipe.
+  const appNome = d.config.perfil === 'domicilio' ? 'BLS Barber Exclusive' : 'BLS Barber Pro'
+  const nomeLimpo = orgName.replace(/^\s*BLS Barber( Pro| Exclusive)?\s*[-–—·:]\s*/i, '').trim() || orgName
   const semWhats = d.clientes.filter((c) => c.ativo && !c.telefone).length
 
   return (
@@ -113,6 +134,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
           <button className="g-icon g-only-mobile" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">×</button>
         </div>
         <nav className="g-menu" aria-label="Telas de gestão">
+          {voltar && <a className="g-home" href={voltar} title="Voltar ao app" aria-label="Voltar ao app"><span className="g-ico" aria-hidden="true">⌂</span><span className="g-txt">Voltar ao app</span></a>}
           {PRINCIPAIS.filter((t) => permitidas.includes(t)).map((t) => (
             <button key={t} className={telaAtual === t ? 'active' : ''} aria-current={telaAtual === t ? 'page' : undefined} aria-label={t} title={t} onClick={() => ctx.go(t)}><span className="g-ico" aria-hidden="true">{ICONES[t]}</span><span className="g-txt">{t}</span></button>
           ))}
@@ -122,7 +144,6 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
             return <button key={t} className={telaAtual === t ? 'active' : ''} aria-current={telaAtual === t ? 'page' : undefined} aria-label={rot} title={rot} onClick={() => ctx.go(t)}><span className="g-ico" aria-hidden="true">{ICONES[t]}</span><span className="g-txt">{rot}</span></button>
           })}
         </nav>
-        {voltar && <a className="g-side-foot" href={voltar} title="Voltar ao painel"><span className="g-ico" aria-hidden="true">⌂</span><span className="g-txt">Voltar ao painel</span></a>}
       </aside>
       <div className="g-scrim" onClick={() => setMenuAberto(false)} aria-hidden="true" />
       <main>
@@ -130,23 +151,25 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
           <button className="g-only-mobile" onClick={() => setMenuAberto(true)} aria-label="Abrir menu" aria-expanded={menuAberto}>☰ Menu</button>
           <button onClick={() => { const h = [...historico]; const t = h.pop(); if (t) { setHistorico(h); setTelaBruta(t); setMsg({ s: '', erro: false }) } else if (voltar) location.href = voltar }} disabled={!historico.length && !voltar} aria-label="Voltar">← Voltar</button>
           <span className="g-crumb">{telaAtual}</span>
+          {nuvem && nuvem !== 'off' && <span className={`g-nuvem g-nuvem-${nuvem}`} role="status" title={st.getEstado().nuvemErro}>{NUVEM[nuvem]}</span>}
         </div>
-        <div className="g-banner">{modo === 'demo'
+        {!producao && <div className="g-banner">{modo === 'demo'
           ? <>Versão piloto com dados fictícios. Para cadastrar a sua barbearia, use <b>Começar do zero</b> em Config.</>
-          : <>Versão piloto. Os dados ficam só neste aparelho e a sincronização com o Google Sheets é simulada.</>}</div>
-        <header className="g-brand"><span className="g-mark" aria-hidden="true">BLS</span><div><h1>{orgName}</h1><small>BLS Barber Pro · Gestão</small></div></header>
+          : <>Versão piloto. Os dados ficam só neste aparelho e a sincronização com o Google Sheets é simulada.</>}</div>}
+        <header className="g-brand"><span className="g-mark" aria-hidden="true">BLS</span><div><h1>{appNome} – {nomeLimpo}</h1><small>{appNome} · Gestão</small></div></header>
         <div className="g-actions g-mode">
-          <label className="g-label" style={{ minWidth: 190 }}>Ver como
+          {!producao && <label className="g-label" style={{ minWidth: 190 }}>Ver como
             <select value={papel} onChange={(e) => { setPapel(e.target.value as Papel); setRo(false); setTela('Agenda') }}>
               <option value="owner">Proprietário</option><option value="admin">Administrador</option>{equipe && <option value="barber">Barbeiro ({nome(d.barbeiros, eu)})</option>}
             </select>
-          </label>
+          </label>}
           {papel !== 'barber' && <button onClick={() => { setRo(!ro); ctx.say(!ro ? 'Consulta: somente leitura.' : '') }} aria-pressed={ro}>{ro ? 'Voltar à gestão' : 'Ver consulta do dono'}</button>}
         </div>
+        {st.getEstado().appErro && <p className="g-status err">{st.getEstado().appErro}</p>}
         <p className={`g-status${msg.erro ? ' err' : ''}`} role="status" aria-live="polite">{msg.s}</p>
         {telaAtual === 'Agenda' && !ro && papel !== 'barber' && semWhats > 0 && <button className="g-alert" onClick={() => ctx.go('Clientes')}>{semWhats} clientes sem WhatsApp</button>}
         <section aria-label="Área de trabalho">{conteudo[telaAtual]()}</section>
-        <footer className="g-foot">BLS Barber Pro · Gestão</footer>
+        <footer className="g-foot">{appNome} · Gestão</footer>
       </main>
     </div>
   )
@@ -181,7 +204,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       {!ro && hd.aberto && ativos.length > 0 && <button className="g-primary" onClick={() => setBook({ hora: hh(ini) })}>Encaixe</button>}
-      <p className="g-sub">Horários por dia · toque no nome para ver os detalhes. Pedidos feitos pelo app do cliente aparecem aqui sem mudar o fluxo de agendamento.</p>
+      <p className="g-sub">Horários por dia · toque no agendamento para editar, abrir a comanda ou cancelar. Pedidos feitos pelo app do cliente aparecem aqui sem mudar o fluxo de agendamento.</p>
       {lista.map((n) => {
         const hit = doDia.find((x) => minutos(x.hora) === n)
         if (hit) {
@@ -190,9 +213,9 @@ function Agenda({ ctx }: { ctx: Ctx }) {
           const servs = hit.servicos.map((s) => nome(d.catalogo, s)).join(' + ') || 'Serviço não informado'
           return (
             <div key={n}>
-              <div className="g-slot booked">
+              <div className="g-slot booked" onClick={() => setSel(sel === hit.id ? null : hit.id)}>
                 <time>{hh(n)}</time>
-                <button onClick={() => setSel(sel === hit.id ? null : hit.id)} aria-expanded={sel === hit.id}>
+                <button aria-expanded={sel === hit.id}>
                   {nome(d.clientes, hit.clienteId)}
                   <small>{servs}{c ? ` · ${money(calc.totalComanda(c))} · ${c.pagamento}` : ` · ${hit.duracaoMin} min`}<br />até {hh(n + hit.duracaoMin)}{hit.origem === 'app do cliente' ? ' · pelo app' : ''}{hit.endereco ? ` · ${hit.endereco}` : ''}</small>
                 </button>
@@ -204,8 +227,9 @@ function Agenda({ ctx }: { ctx: Ctx }) {
                   <div className="g-sub">{servs} · {hit.duracaoMin} min · {hit.hora} até {hh(n + hit.duracaoMin)} <SyncBadge s={hit.sync} /></div>
                   {!ro && (
                     <div className="g-actions">
-                      <button onClick={() => ctx.abrirComanda({ agendamentoId: hit.id })}>{c ? 'Reabrir comanda' : 'Comanda'}</button>
-                      {!c && <button onClick={() => setBook({ hora: hit.hora, id: hit.id })}>Mudar dia ou horário</button>}
+                      {hit.status === 'Solicitado' && <button className="g-primary" onClick={() => tentar(ctx, () => st.confirmarAgendamento(hit.id), 'Agendamento confirmado.')}>Confirmar</button>}
+                      <button onClick={() => ctx.abrirComanda({ agendamentoId: hit.id })}>{c ? 'Reabrir comanda' : 'Abrir comanda'}</button>
+                      {!c && <button onClick={() => setBook({ hora: hit.hora, id: hit.id })}>Editar agendamento</button>}
                       {!c && <button className="g-danger" onClick={() => setCancelar(hit.id)}>Cancelar</button>}
                     </div>
                   )}
@@ -244,14 +268,16 @@ function BookForm({ ctx, hora, id, barbeiroId, onDone }: { ctx: Ctx; hora: strin
   const [novo, setNovo] = useState({ nome: '', tel: '' })
   const [erro, setErro] = useState('')
   const domicilio = d.config.perfil === 'domicilio'
+  const doApp = !!x?.appIds?.length // agendamento que já está no app: muda data, hora e status
   return (
     <>
+      {doApp && <p className="g-sub">Este agendamento está no app: aqui você muda o dia e o horário. Para trocar o cliente ou o serviço, cancele e agende de novo.</p>}
       <div className="g-grid2"><DateField label="Data" value={data} onChange={setData} /><Field label="Hora"><input type="time" value={h} onChange={(e) => setH(e.target.value)} /></Field></div>
-      <Field label="Cliente"><select value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome }))], 'Selecionar')}</select></Field>
+      <Field label="Cliente"><select disabled={doApp} value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome }))], 'Selecionar')}</select></Field>
       {cli === '__novo' && <div className="g-grid2"><Field label="Nome do cliente"><input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} /></Field><Field label="WhatsApp"><input inputMode="tel" value={novo.tel} onChange={(e) => setNovo({ ...novo, tel: e.target.value })} /></Field></div>}
       {d.config.perfil === 'equipe' && d.barbeiros.filter((b) => b.ativo).length > 1 && ctx.papel !== 'barber' && <Field label="Barbeiro"><select value={barb} onChange={(e) => setBarb(e.target.value)}>{options(d.barbeiros.filter((b) => b.ativo).map((b) => ({ v: b.id, l: b.nome })))}</select></Field>}
       {domicilio && <Field label="Endereço do atendimento"><input value={end} onChange={(e) => setEnd(e.target.value)} placeholder="Rua, número, bairro" /></Field>}
-      <Field label="Serviço"><select value={serv} onChange={(e) => { setServ(e.target.value); const s = d.catalogo.find((c) => c.id === e.target.value); if (s?.duracaoMin) setDur(s.duracaoMin) }}>
+      <Field label="Serviço"><select disabled={doApp} value={serv} onChange={(e) => { setServ(e.target.value); const s = d.catalogo.find((c) => c.id === e.target.value); if (s?.duracaoMin) setDur(s.duracaoMin) }}>
         {options(d.catalogo.filter((c) => c.tipo === 'Serviço' && c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
       <Field label="Duração (min)"><input type="number" min={15} step={15} value={dur} onChange={(e) => setDur(Number(e.target.value))} /></Field>
       <p className="g-sub" role="alert">{erro}</p>
@@ -564,7 +590,7 @@ function Config({ ctx }: { ctx: Ctx }) {
   const WD = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
   const solo = c.perfil !== 'equipe'
   const passos = [
-    { ok: d.barbeiros.some((b) => b.ativo), t: solo ? 'Cadastre seu nome como barbeiro' : 'Cadastre os barbeiros da equipe' },
+    ...(solo ? [] : [{ ok: d.barbeiros.some((b) => b.ativo), t: 'Cadastre os barbeiros da equipe' }]),
     { ok: d.catalogo.some((x) => x.tipo === 'Serviço' && x.ativo), t: 'Cadastre seus serviços e preços' },
     { ok: c.horarios.some((h) => h.aberto), t: 'Defina o horário de atendimento' },
     { ok: c.formasPagamento.some((f) => f.ativa), t: 'Escolha as formas de pagamento que você aceita' },
@@ -584,17 +610,26 @@ function Config({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       <h3>Tipo de atendimento</h3>
-      <div className="g-perfis" role="radiogroup" aria-label="Tipo de atendimento">
+      {st.getEstado().producao ? (
+        <div className="g-box" aria-label="Tipo de atendimento">
+          <strong>{PERFIS.find((p) => p.v === c.perfil)?.titulo}</strong>
+          <small className="g-sub" style={{ display: 'block' }}>{PERFIS.find((p) => p.v === c.perfil)?.desc}</small>
+          <small style={{ display: 'block', marginTop: 6 }}>Para mudar de categoria, fale com a central BLS. A troca muda também o valor do plano.</small>
+        </div>
+      ) : <div className="g-perfis" role="radiogroup" aria-label="Tipo de atendimento">
         {PERFIS.map((p) => (
           <button key={p.v} role="radio" aria-checked={c.perfil === p.v} disabled={ro} className={'g-perfil' + (c.perfil === p.v ? ' on' : '')} onClick={() => escolherPerfil(p.v)}>
             <strong>{p.titulo}</strong><small>{p.desc}</small>
           </button>
         ))}
-      </div>
+      </div>}
       <h3>Horário de atendimento</h3>
       <div className="g-box">
         <Field label="Intervalo da agenda"><select disabled={ro} value={c.agendaIntervalo} onChange={(e) => st.salvarConfig({ agendaIntervalo: Number(e.target.value) })}>{options(['15', '30', '60'].map((v) => ({ v, l: v + ' min' })))}</select></Field>
-        {c.horarios.map((h) => (
+        {c.horariosDoApp && <small style={{ display: 'block' }}>Os horários vêm do app (menu Horários). Para mudar, ajuste lá.</small>}
+        {c.horarios.map((h) => c.horariosDoApp ? (
+          <div className="g-horario" key={h.dia}><span>{WD[h.dia]}</span><span>{h.aberto ? `${h.inicio} às ${h.fim}` : 'Fechado'}</span></div>
+        ) : (
           <div className="g-horario" key={h.dia}>
             <label className="g-label"><input type="checkbox" disabled={ro} checked={h.aberto} onChange={(e) => tentar(ctx, () => st.salvarHorario({ ...h, aberto: e.target.checked }), 'Horário salvo.')} />{WD[h.dia]}</label>
             {h.aberto ? (
@@ -606,14 +641,14 @@ function Config({ ctx }: { ctx: Ctx }) {
           </div>
         ))}
       </div>
-      <h3>{solo ? 'Barbeiro' : 'Barbeiros'}</h3>
+      {!solo && <><h3>Barbeiros</h3>
       <div className="g-box">
-        <small>{solo ? 'Você é o barbeiro. O % geral vale para serviços sem regra própria (use 100% se a renda é toda sua).' : '% geral de comissão: vale para serviços sem regra própria.'}</small>
+        <small>% geral de comissão: vale para serviços sem regra própria.</small>
         {d.barbeiros.map((b) => (
           <div className="g-record" key={b.id}><span>{b.nome}<small>{pct(b.comissaoGeral)}{b.ativo ? '' : ' · inativo'} · <SyncBadge s={b.sync} /></small></span>{!ro && <button onClick={() => setEditBar(b.id)}>Editar</button>}</div>
         ))}
-        {!ro && (!solo || !d.barbeiros.some((b) => b.ativo)) && <button onClick={() => setEditBar('novo')}>+ barbeiro</button>}
-      </div>
+        {c.horariosDoApp ? <small style={{ display: 'block' }}>Os barbeiros entram pela Equipe do app (convite). Aqui você ajusta a comissão.</small> : !ro && <button onClick={() => setEditBar('novo')}>+ barbeiro</button>}
+      </div></>}
       <h3>Formas de pagamento</h3>
       <div className="g-box">
         <small>Marque as que você aceita. Fiado, Pacote, Parceria e Presente sempre ficam disponíveis na comanda.</small>
@@ -662,7 +697,7 @@ function Config({ ctx }: { ctx: Ctx }) {
         <Field label="Ano de referência"><input type="number" disabled={ro} value={c.ano} onChange={(e) => st.salvarConfig({ ano: Number(e.target.value) })} /></Field>
         <Field label="Crescimento mensal esperado (%)"><input type="number" step=".1" disabled={ro} value={calc.round2(c.crescimentoMensal * 100)} onChange={(e) => st.salvarConfig({ crescimentoMensal: Number(e.target.value) / 100 })} /></Field>
       </div>
-      {!ro && (
+      {!ro && !st.getEstado().producao && (
         <>
           <h3>Dados</h3>
           <div className="g-box g-inline">

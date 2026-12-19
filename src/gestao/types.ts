@@ -29,7 +29,9 @@ export type Operacao = 'Atendimento' | 'Item adicional' | 'Entrada de saldo' | '
 
 export type Papel = 'owner' | 'admin' | 'barber'
 
-export type Base = { id: string; criadoEm: string; atualizadoEm: string; sync: SyncStatus; syncErro?: string }
+export type Base = { id: string; criadoEm: string; atualizadoEm: string; sync: SyncStatus; syncErro?: string
+  /** Registro equivalente no app principal (clients/services/professionals/appointments). */
+  appId?: string; appIds?: string[]; appErro?: string }
 
 export type Barbeiro = Base & { nome: string; comissaoGeral: number /* 0..1, Config E */; ativo: boolean }
 
@@ -140,6 +142,8 @@ export type Config = {
   horarios: HorarioDia[]
   formasPagamento: FormaPagamento[]
   categoriasDespesa: string[]
+  /** true quando os horários vêm do app principal (tabela availability). */
+  horariosDoApp?: boolean
 }
 
 export type Auditoria = { id: string; em: string; por: string; entidade: string; registroId: string; acao: 'criar' | 'editar' | 'cancelar' | 'reabrir'; antes?: unknown; depois?: unknown }
@@ -199,3 +203,19 @@ export type AccountKind = 'owner_barber' | 'owner_team' | 'exclusive'
 export const perfilDaConta = (k?: AccountKind | null): Perfil | null => (k === 'owner_barber' ? 'dono_barbeiro' : k === 'owner_team' ? 'equipe' : k === 'exclusive' ? 'domicilio' : null)
 /** organization_members.permissions resolvido por get_my_organizations_v1 (gestor = tudo true). */
 export type PermissoesBarbeiro = Partial<Record<'manage_own_appointments' | 'block_own_hours' | 'edit_own_hours' | 'view_own_commissions' | 'view_own_sales' | 'view_clients', boolean>>
+
+/** Dados do app principal lidos pela Gestão (o app é a fonte da agenda, clientes, serviços, profissionais e horários). */
+export type AppLeitura = {
+  profissionais: { id: string; nome: string; ativo: boolean }[]
+  servicos: { id: string; nome: string; preco: number; duracao: number; ativo: boolean }[]
+  clientes: { id: string; nome: string; telefone: string; email: string; endereco: string; observacoes: string }[]
+  disponibilidade: { dia: number; inicio: string; fim: string }[]
+  agenda: { id: string; data: string; hora: string; duracao: number; servicoId: string | null; clienteId: string | null; profissionalId: string | null; status: string; endereco: string }[]
+}
+export type Ponte = {
+  ler: () => Promise<AppLeitura>
+  criarCliente: (c: { nome: string; telefone: string; email: string; endereco: string; observacoes: string }) => Promise<string>
+  salvarServico: (s: { appId?: string; nome: string; preco: number; duracao: number; ativo: boolean }) => Promise<string>
+  agendar: (p: { profissionalId: string; clienteId: string; data: string; hora: string; servicoIds: string[] }) => Promise<string[]>
+  atualizarAgendamento: (id: string, p: { status?: string; data?: string; hora?: string }) => Promise<void>
+}

@@ -1,3 +1,4 @@
+import { SetupBanner } from '../../partner/Start'
 import { useState } from 'react'
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { useAuth } from '../../auth'
@@ -48,7 +49,7 @@ export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true }: { 
         {accountTab && <NavLink to={base + '/conta'}>Minha Conta</NavLink>}
       </nav>
       <Routes>
-        <Route index element={<AgendaHome org={org} orgName={myOrg?.name} agendaView={agendaView} />} />
+        <Route index element={<><SetupBanner org={org} exclusive={myOrg?.account_kind === 'exclusive'} to={base + '/conta'} /><AgendaHome org={org} orgName={myOrg?.name} agendaView={agendaView} /></>} />
         <Route path="clientes" element={<Clients org={org} />} />
         <Route path="servicos" element={<Services org={org} />} />
         <Route path="equipe" element={<Team org={org} myOrg={myOrg} />} />
