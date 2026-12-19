@@ -13,15 +13,15 @@
 .g-mark.g-mark-sm{width:36px;height:36px;font-size:11px;border-width:1.5px}
 .gestao .g-icon{min-height:36px;min-width:36px;padding:0 8px}
 .g-menu{display:flex;flex-direction:column;gap:3px;margin-top:6px}
-.gestao .g-menu button{display:flex;align-items:center;gap:10px;border-color:transparent;text-align:left;min-height:42px;padding:6px 10px;font-weight:600}
-.gestao .g-menu button:hover{border-color:var(--g-line);background:#16130e}
+.gestao .g-menu button,.gestao .g-menu .g-home{display:flex;align-items:center;gap:10px;border-color:transparent;text-align:left;min-height:42px;padding:6px 10px;font-weight:600}
+.gestao .g-menu button:hover,.gestao .g-menu .g-home:hover{border-color:var(--g-line);background:#16130e}
 .gestao .g-menu button.active{background:var(--g-gold);color:#151007;border-color:var(--g-gold)}
 .g-ico{width:22px;text-align:center;flex:none;font-size:17px;line-height:1}
 .g-sep{margin:10px 10px 2px;color:var(--g-soft);font-size:11px;text-transform:uppercase;letter-spacing:.08em;border-top:1px solid var(--g-line);padding-top:10px}
 .g-side-foot{margin-top:auto;display:flex;align-items:center;gap:10px;color:var(--g-soft);text-decoration:none;padding:10px;border-top:1px solid var(--g-line);font-size:.9rem}
 .g-min .g-txt,.g-min .g-side-title{display:none}
 .g-min .g-side-head{flex-direction:column}
-.gestao.g-min .g-menu button{justify-content:center;padding:6px}
+.gestao.g-min .g-menu button,.gestao.g-min .g-menu .g-home{justify-content:center;padding:6px}
 .g-min .g-sep{margin:8px 4px 2px;padding-top:6px}
 .g-min .g-side-foot{justify-content:center}
 .g-topbar{display:flex;align-items:center;gap:8px;margin-bottom:10px;position:sticky;top:0;z-index:10;background:var(--g-panel);padding:6px 0}
@@ -36,7 +36,7 @@
   .g-only-mobile{display:inline-flex!important}
   .g-only-desktop{display:none!important}
   .g-min .g-txt,.g-min .g-side-title{display:inline}
-  .gestao.g-min .g-menu button{justify-content:flex-start;padding:6px 10px}
+  .gestao.g-min .g-menu button,.gestao.g-min .g-menu .g-home{justify-content:flex-start;padding:6px 10px}
   .gestao main{padding:8px 12px 40px}
 }
 .gestao button{cursor:pointer;min-height:44px;padding:7px 12px;border:1px solid var(--g-gold);border-radius:5px;background:transparent;color:var(--g-gold);font-weight:600}
@@ -125,3 +125,4 @@
 .g-inline input{flex:1;min-width:160px}
 .g-passos{border-color:var(--g-gold,#c9a54a)}
 .g-passos div{margin-top:4px}
+.gestao .g-menu .g-home{color:var(--g-gold);text-decoration:none;border:1px solid var(--g-line);border-radius:8px;margin-bottom:6px}

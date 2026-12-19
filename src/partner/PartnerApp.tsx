@@ -72,6 +72,8 @@ export default function PartnerApp() {
 
   // Demonstração da gestão com dados fictícios, aberta sem login para a validação do piloto.
   if (pathname === '/demo-gestao') return <GestaoApp orgName="Barbearia Dom Marza" />
+  // Mesma gestão do app, em branco e com a data de hoje (como fica para uma barbearia nova), sem login.
+  if (pathname === '/demo-gestao-vazia') return <GestaoApp orgId="demo-vazia" orgName="Sua barbearia" voltar="#/" />
 
   if (recovering) return <NewPassword />
   if (!ready) return <div className="app" />
@@ -238,5 +240,5 @@ export default function PartnerApp() {
 /** Gestão com o tipo de conta e as permissões do cadastro (get_my_organizations_v2). */
 function GestaoConta({ orgId, orgName, papel }: { orgId: string; orgName?: string; papel: 'owner' | 'admin' | 'barber' }) {
   const conta = useContaGestao(orgId)
-  return <GestaoApp orgName={orgName} papelInicial={papel} voltar="#/painel" perfilConta={perfilDaConta(conta?.account_kind)} permissoes={conta?.permissions ?? undefined} />
+  return <GestaoApp orgId={orgId} orgName={orgName} papelInicial={papel} voltar="#/painel" perfilConta={perfilDaConta(conta?.account_kind)} permissoes={conta?.permissions ?? undefined} />
 }

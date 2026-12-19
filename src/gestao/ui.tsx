@@ -1,3 +1,4 @@
+import { getEstado } from './store.ts'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { SyncStatus } from './types.ts'
 
@@ -54,6 +55,7 @@ export function Modal({ title, open, onClose, children }: { title: string; open:
 
 const SYNC_LABEL: Record<SyncStatus, string> = { pendente: 'Pendente', sincronizado: 'Sincronizado', erro: 'Erro' }
 export function SyncBadge({ s, erro }: { s: SyncStatus; erro?: string }) {
+  if (getEstado().producao) return null // status do Google Sheets aparece quando a planilha for conectada
   return <span className={`g-sync g-sync-${s}`} title={erro ?? `Google Sheets: ${SYNC_LABEL[s]}`}>{SYNC_LABEL[s]}</span>
 }
 

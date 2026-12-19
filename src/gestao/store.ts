@@ -8,15 +8,18 @@ import { dadosDemo, dadosVazios, HOJE_DEMO } from './demoData.ts'
 import { CATEGORIAS_POR_PERFIL, type HorarioDia, type Perfil } from './types.ts'
 import { pagoEfetivo, round2, saldoPacote, taxaParaGravar, totalComanda } from './calc.ts'
 
-const KEY = 'bls-gestao-demo-v1'
+const KEY_DEMO = 'bls-gestao-demo-v1'
+let KEY = KEY_DEMO
 
 export type Entidade = Exclude<keyof Dados, 'config' | 'auditoria'>
 export type FilaItem = { id: string; entidade: Entidade; registroId: string; acao: Auditoria['acao']; tentativas: number; proximaEm: number; status: 'pendente' | 'erro' | 'sincronizado'; erro?: string; em: string }
 
-type Estado = { dados: Dados; fila: FilaItem[]; simularFalha: boolean; modo: 'demo' | 'proprio'; hoje: string }
+type Estado = { dados: Dados; fila: FilaItem[]; simularFalha: boolean; modo: 'demo' | 'proprio'; hoje: string; producao?: boolean }
 
 const hojeReal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
 const demo = (): Estado => ({ dados: dadosDemo(), fila: [], simularFalha: false, modo: 'demo', hoje: HOJE_DEMO })
+
+const vazio = (): Estado => { const hoje = hojeReal(); return { dados: dadosVazios(hoje), fila: [], simularFalha: false, modo: 'proprio', hoje, producao: true } }
 
 function carregar(): Estado {
   try {
@@ -30,7 +33,7 @@ function carregar(): Estado {
       return e
     }
   } catch { /* ignora */ }
-  return demo()
+  return KEY === KEY_DEMO ? demo() : vazio()
 }
 
 let estado: Estado = typeof localStorage === 'undefined' ? demo() : carregar()
@@ -44,6 +47,15 @@ export function useGestao() {
   return useSyncExternalStore((f) => { ouvintes.add(f); return () => ouvintes.delete(f) }, () => estado)
 }
 export const getEstado = () => estado
+
+/** Abre a gestão real de uma barbearia: dados próprios por barbearia, sem dados fictícios e com a data de hoje. */
+export function abrirBarbearia(orgId: string) {
+  const k = 'bls-gestao-' + orgId
+  if (KEY === k) return
+  KEY = k
+  estado = { ...carregar(), producao: true, modo: 'proprio' }
+  estado.hoje = hojeReal()
+}
 
 export class ErroGestao extends Error {}
 const falha = (msg: string): never => { throw new ErroGestao(msg) }
@@ -336,6 +348,7 @@ function marcarRegistro(entidade: Entidade, id: string, sync: Base['sync'], erro
 
 /** Processa a fila como a função de servidor fará: em ordem, com novas tentativas e espera crescente (2, 4, 8 s… até 5 min). */
 export function processarFila() {
+  if (estado.producao) return // Google Sheets ainda não conectado: a fila só é processada pela função do servidor
   const t = Date.now()
   let mudou = false
   for (const f of estado.fila) {
