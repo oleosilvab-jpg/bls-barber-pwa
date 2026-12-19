@@ -45,6 +45,8 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   }, [remoto])
   // O tipo de conta escolhido no cadastro manda no perfil da gestão.
   useEffect(() => { if (perfilConta && perfilConta !== st.getEstado().dados.config.perfil) st.salvarPerfil(perfilConta, false) }, [perfilConta])
+  // Sem equipe, o dono é o único barbeiro: criado sozinho, sem a tela de adicionar barbeiros.
+  useEffect(() => { if (d.config.perfil !== 'equipe' && !d.barbeiros.some((b) => b.ativo) && st.getEstado().nuvem !== 'carregando') st.garantirBarbeiroSolo(orgName === 'Sua barbearia' || orgName === 'Barbearia piloto' ? 'Eu' : orgName) }, [d.config.perfil, d.barbeiros, orgName])
   const [tela, setTelaBruta] = useState<Tela>('Agenda')
   const [historico, setHistorico] = useState<Tela[]>([])
   const [menuAberto, setMenuAberto] = useState(false)
@@ -110,6 +112,9 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
     'Dias do mês': () => <DiasDoMes ctx={ctx} />,
     Sincronização: () => <Sincronizacao ctx={ctx} />,
   }
+  // Nome do app pela categoria: Exclusive para atendimento a domicílio, Pro para dono e barbeiro e dono com equipe.
+  const appNome = d.config.perfil === 'domicilio' ? 'BLS Barber Exclusive' : 'BLS Barber Pro'
+  const nomeLimpo = orgName.replace(/^\s*BLS Barber( Pro| Exclusive)?\s*[-–—·:]\s*/i, '').trim() || orgName
   const semWhats = d.clientes.filter((c) => c.ativo && !c.telefone).length
 
   return (
@@ -144,7 +149,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
         {!producao && <div className="g-banner">{modo === 'demo'
           ? <>Versão piloto com dados fictícios. Para cadastrar a sua barbearia, use <b>Começar do zero</b> em Config.</>
           : <>Versão piloto. Os dados ficam só neste aparelho e a sincronização com o Google Sheets é simulada.</>}</div>}
-        <header className="g-brand"><span className="g-mark" aria-hidden="true">BLS</span><div><h1>{orgName}</h1><small>BLS Barber Pro · Gestão</small></div></header>
+        <header className="g-brand"><span className="g-mark" aria-hidden="true">BLS</span><div><h1>{appNome} – {nomeLimpo}</h1><small>{appNome} · Gestão</small></div></header>
         <div className="g-actions g-mode">
           {!producao && <label className="g-label" style={{ minWidth: 190 }}>Ver como
             <select value={papel} onChange={(e) => { setPapel(e.target.value as Papel); setRo(false); setTela('Agenda') }}>
@@ -156,7 +161,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
         <p className={`g-status${msg.erro ? ' err' : ''}`} role="status" aria-live="polite">{msg.s}</p>
         {telaAtual === 'Agenda' && !ro && papel !== 'barber' && semWhats > 0 && <button className="g-alert" onClick={() => ctx.go('Clientes')}>{semWhats} clientes sem WhatsApp</button>}
         <section aria-label="Área de trabalho">{conteudo[telaAtual]()}</section>
-        <footer className="g-foot">BLS Barber Pro · Gestão</footer>
+        <footer className="g-foot">{appNome} · Gestão</footer>
       </main>
     </div>
   )
@@ -574,7 +579,7 @@ function Config({ ctx }: { ctx: Ctx }) {
   const WD = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
   const solo = c.perfil !== 'equipe'
   const passos = [
-    { ok: d.barbeiros.some((b) => b.ativo), t: solo ? 'Cadastre seu nome como barbeiro' : 'Cadastre os barbeiros da equipe' },
+    ...(solo ? [] : [{ ok: d.barbeiros.some((b) => b.ativo), t: 'Cadastre os barbeiros da equipe' }]),
     { ok: d.catalogo.some((x) => x.tipo === 'Serviço' && x.ativo), t: 'Cadastre seus serviços e preços' },
     { ok: c.horarios.some((h) => h.aberto), t: 'Defina o horário de atendimento' },
     { ok: c.formasPagamento.some((f) => f.ativa), t: 'Escolha as formas de pagamento que você aceita' },
@@ -594,13 +599,19 @@ function Config({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       <h3>Tipo de atendimento</h3>
-      <div className="g-perfis" role="radiogroup" aria-label="Tipo de atendimento">
+      {st.getEstado().producao ? (
+        <div className="g-box" aria-label="Tipo de atendimento">
+          <strong>{PERFIS.find((p) => p.v === c.perfil)?.titulo}</strong>
+          <small className="g-sub" style={{ display: 'block' }}>{PERFIS.find((p) => p.v === c.perfil)?.desc}</small>
+          <small style={{ display: 'block', marginTop: 6 }}>Para mudar de categoria, fale com a central BLS. A troca muda também o valor do plano.</small>
+        </div>
+      ) : <div className="g-perfis" role="radiogroup" aria-label="Tipo de atendimento">
         {PERFIS.map((p) => (
           <button key={p.v} role="radio" aria-checked={c.perfil === p.v} disabled={ro} className={'g-perfil' + (c.perfil === p.v ? ' on' : '')} onClick={() => escolherPerfil(p.v)}>
             <strong>{p.titulo}</strong><small>{p.desc}</small>
           </button>
         ))}
-      </div>
+      </div>}
       <h3>Horário de atendimento</h3>
       <div className="g-box">
         <Field label="Intervalo da agenda"><select disabled={ro} value={c.agendaIntervalo} onChange={(e) => st.salvarConfig({ agendaIntervalo: Number(e.target.value) })}>{options(['15', '30', '60'].map((v) => ({ v, l: v + ' min' })))}</select></Field>
@@ -616,14 +627,14 @@ function Config({ ctx }: { ctx: Ctx }) {
           </div>
         ))}
       </div>
-      <h3>{solo ? 'Barbeiro' : 'Barbeiros'}</h3>
+      {!solo && <><h3>Barbeiros</h3>
       <div className="g-box">
-        <small>{solo ? 'Você é o barbeiro. O % geral vale para serviços sem regra própria (use 100% se a renda é toda sua).' : '% geral de comissão: vale para serviços sem regra própria.'}</small>
+        <small>% geral de comissão: vale para serviços sem regra própria.</small>
         {d.barbeiros.map((b) => (
           <div className="g-record" key={b.id}><span>{b.nome}<small>{pct(b.comissaoGeral)}{b.ativo ? '' : ' · inativo'} · <SyncBadge s={b.sync} /></small></span>{!ro && <button onClick={() => setEditBar(b.id)}>Editar</button>}</div>
         ))}
-        {!ro && (!solo || !d.barbeiros.some((b) => b.ativo)) && <button onClick={() => setEditBar('novo')}>+ barbeiro</button>}
-      </div>
+        {!ro && <button onClick={() => setEditBar('novo')}>+ barbeiro</button>}
+      </div></>}
       <h3>Formas de pagamento</h3>
       <div className="g-box">
         <small>Marque as que você aceita. Fiado, Pacote, Parceria e Presente sempre ficam disponíveis na comanda.</small>
