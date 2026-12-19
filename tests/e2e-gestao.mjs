@@ -390,6 +390,53 @@ await passo('Gestão real salva na nuvem, recarrega de lá e tenta de novo após
   await page.getByText('☁ Salvo').waitFor()
 })
 
+await passo('Gestão ligada ao app: horários, clientes e agenda do app aparecem, e o que é criado na Gestão vai para o app', async () => {
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+  await page.goto(URL.replace('demo-gestao', 'demo-gestao-vazia?nuvem=teste&app=teste'))
+  await page.evaluate((hoje) => {
+    localStorage.clear()
+    localStorage.setItem('bls-app-teste', JSON.stringify({
+      profissionais: [{ id: 'p1', nome: 'Léo', ativo: true }],
+      servicos: [{ id: 's1', nome: 'Corte', preco: 50, duracao: 30, ativo: true }],
+      clientes: [{ id: 'c1', nome: 'Ana do App', telefone: '11911112222', email: '', endereco: '', observacoes: '' }],
+      disponibilidade: [1, 2, 3, 4, 5, 6, 0].map((dia) => ({ dia, inicio: '09:00', fim: '18:00' })),
+      agenda: [{ id: 'a1', data: hoje, hora: '10:00', duracao: 30, servicoId: 's1', clienteId: 'c1', profissionalId: 'p1', status: 'approved', endereco: '' }],
+    }))
+  }, hoje)
+  await page.reload()
+  await area.locator('.g-slot.booked', { hasText: 'Ana do App' }).waitFor()
+  assert.equal(await area.locator('.g-slot').first().locator('time').innerText(), '09:00', 'agenda começa no horário do app')
+  await nav('Config')
+  await area.getByText('Os horários vêm do app').waitFor()
+  await area.getByText('09:00 às 18:00').first().waitFor()
+  await nav('Clientes')
+  await area.getByText('Ana do App').waitFor()
+  await area.getByRole('button', { name: '+ cliente' }).click()
+  await dlg().getByLabel('Nome').fill('Bruno da Gestão')
+  await dlg().getByLabel(/Telefone/).fill('11933334444')
+  await dlg().getByRole('button', { name: 'Salvar' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).clientes.some((c) => c.nome === 'Bruno da Gestão'))
+  await nav('Agenda')
+  await area.locator('button.g-slot.free', { hasText: '14:00' }).click()
+  await dlg().getByLabel('Cliente').selectOption({ label: 'Bruno da Gestão' })
+  await dlg().getByLabel('Serviço').selectOption({ label: 'Corte' })
+  await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.some((a) => a.hora === '14:00' && a.status === 'approved'))
+  await area.locator('.g-slot.booked', { hasText: 'Ana do App' }).getByRole('button').first().click()
+  await area.locator('.g-detail').getByRole('button', { name: 'Cancelar' }).click()
+  await dlg().getByRole('button', { name: 'Confirmar cancelamento' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.find((a) => a.id === 'a1').status === 'cancelled')
+  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.length)), 2, 'sem duplicar agendamentos')
+  // reabrir: o app é relido e nada se duplica na Gestão
+  await page.waitForTimeout(800)
+  await page.reload()
+  await area.locator('.g-slot.booked', { hasText: 'Bruno da Gestão' }).waitFor()
+  assert.equal(await area.locator('.g-slot.booked', { hasText: 'Bruno da Gestão' }).count(), 1)
+  assert.equal(await area.locator('.g-slot.booked', { hasText: 'Ana do App' }).count(), 0, 'cancelado não aparece')
+  await nav('Clientes')
+  assert.equal(await area.getByText('Bruno da Gestão').count(), 1)
+})
+
 assert.deepEqual(erros, [], 'erros no console: ' + erros.join(' | '))
 await browser.close()
 console.log(process.exitCode ? 'Houve falhas.' : 'Todos os passos passaram.')
