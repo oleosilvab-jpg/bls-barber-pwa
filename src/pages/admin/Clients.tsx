@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import { fmtPhone, whatsappLink } from '../../lib/format'
 import SheetButtons from '../../partner/adm/SheetButtons'
+import ClientForm from './ClientForm'
 
 type Client = {
   id: string; name: string; phone: string | null; email: string | null; neighborhood: string | null; city: string | null; created_at: string
@@ -15,14 +16,16 @@ export default function Clients({ org }: { org: string }) {
   const [rows, setRows] = useState<Client[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
-    setRows(null)
     supabase.from('clients')
       .select('id, name, phone, email, neighborhood, city, created_at, appointments(starts_at, status)')
       .eq('organization_id', org).order('created_at', { ascending: false }).limit(1000)
       .then(({ data, error }) => { if (error) setError(errorMessage(error)); setRows((data ?? []) as Client[]) })
-  }, [org])
+  }, [org, tick])
 
   const info = (c: Client) => {
     const ap = c.appointments ?? []
@@ -35,8 +38,13 @@ export default function Clients({ org }: { org: string }) {
 
   return (
     <div className="stack">
-      <div className="row"><h2>Clientes</h2><span className="muted small">{rows ? `${rows.length} cliente(s)` : ''}</span></div>
-      <p className="muted small">O cliente entra nesta lista quando faz o primeiro agendamento aqui. Os dados são só desta barbearia.</p>
+      <div className="row"><h2>Clientes {rows ? <span className="muted small">({rows.length})</span> : null}</h2><button className="btn small primary" onClick={() => { setMsg(null); setAdding(true) }}>+ Novo cliente</button></div>
+      <p className="muted small">Entram aqui os clientes que você cadastrar e os que agendarem pelo app. Os dados são só desta barbearia.</p>
+      {msg && <p className="note">{msg}</p>}
+      {adding && <ClientForm org={org} onClose={() => setAdding(false)} onSaved={(c, existing) => {
+        setAdding(false); setTick((t) => t + 1)
+        setMsg(existing ? `Já existia um cliente com esse telefone: ${c.name}.` : `${c.name} cadastrado.`)
+      }} />}
       {error && <p className="alert">{error}</p>}
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome, telefone, e-mail ou bairro" />
       <SheetButtons disabled={!shown.length} sheet={() => ({
@@ -45,7 +53,7 @@ export default function Clients({ org }: { org: string }) {
         rows: shown.map((c) => { const i = info(c); return [c.name, c.phone, c.email, c.neighborhood, c.city, dateBR(c.created_at), i.total, i.done, dateBR(i.last)] }),
       })} />
       {rows === null && <div className="card skeleton" />}
-      {rows && shown.length === 0 && <p className="muted small">{rows.length ? 'Nenhum cliente encontrado.' : 'Nenhum cliente ainda. Eles aparecem aqui depois do primeiro agendamento.'}</p>}
+      {rows && shown.length === 0 && <p className="muted small">{rows.length ? 'Nenhum cliente encontrado.' : 'Nenhum cliente ainda. Cadastre em “Novo cliente” ou espere o primeiro agendamento pelo app.'}</p>}
       <div className="list">
         {shown.map((c) => {
           const i = info(c)

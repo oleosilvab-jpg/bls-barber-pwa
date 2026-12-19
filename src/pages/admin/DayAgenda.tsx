@@ -1,0 +1,246 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { addDays, brl, fmtPhone, fmtTime, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
+import { errorMessage, supabase } from '../../lib/supabase'
+import ClientForm from './ClientForm'
+import Modal from './Modal'
+
+type Pro = { id: string; display_name: string }
+type Appt = {
+  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; professional_id: string
+  clients: { name: string; phone: string } | null; services: { name: string; price: number } | null
+}
+type Block = { starts_at: string; ends_at: string; professional_id: string | null; reason?: string | null }
+type Svc = { id: string; name: string; price: number; duration_minutes: number }
+type Client = { id: string; name: string; phone: string }
+
+const STEP = 30
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+const toHM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const minOf = (ts: string) => toMin(fmtTime(ts))
+
+type Props = { org: string; orgName?: string; professionalId?: string | null; canBook?: boolean; canChangeStatus?: boolean }
+
+/** Agenda do dia em linhas de horário, conforme os horários de atendimento. Toque numa linha livre para agendar. */
+export default function DayAgenda({ org, orgName, professionalId, canBook = true, canChangeStatus = true }: Props) {
+  const [date, setDate] = useState(todayISO())
+  const [pros, setPros] = useState<Pro[]>([])
+  const [pro, setPro] = useState<string | null>(professionalId ?? null)
+  const [hours, setHours] = useState<{ start: number; end: number }[] | null>(null)
+  const [appts, setAppts] = useState<Appt[]>([])
+  const [blocks, setBlocks] = useState<Block[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [booking, setBooking] = useState<string | null>(null)
+  const [open, setOpen] = useState<Appt | null>(null)
+
+  useEffect(() => {
+    let q = supabase.from('professionals').select('id, display_name').eq('organization_id', org).eq('active', true)
+    if (professionalId) q = q.eq('id', professionalId)
+    q.order('display_name').then(({ data }) => { const l = (data ?? []) as Pro[]; setPros(l); setPro((p) => p ?? l[0]?.id ?? null) })
+  }, [org, professionalId])
+
+  const load = useCallback(async () => {
+    if (!pro) return
+    setError(null)
+    const from = spToIso(date, '00:00'), to = spToIso(addDays(date, 1), '00:00')
+    const [av, ap, bl] = await Promise.all([
+      supabase.from('availability').select('start_time, end_time').eq('organization_id', org).eq('professional_id', pro).eq('weekday', weekdayOf(date)).eq('active', true),
+      supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, professional_id, clients(name, phone), services(name, price)')
+        .eq('organization_id', org).eq('professional_id', pro).gte('starts_at', from).lt('starts_at', to).in('status', ['pending', 'approved', 'completed']).order('starts_at'),
+      supabase.from('blocked_dates').select('starts_at, ends_at, professional_id').eq('organization_id', org).lt('starts_at', to).gt('ends_at', from),
+    ])
+    const err = av.error || ap.error || bl.error
+    if (err) setError(errorMessage(err))
+    setHours(((av.data ?? []) as { start_time: string; end_time: string }[]).map((h) => ({ start: toMin(h.start_time), end: toMin(h.end_time) })))
+    setAppts((ap.data ?? []) as unknown as Appt[])
+    setBlocks(((bl.data ?? []) as Block[]).filter((b) => !b.professional_id || b.professional_id === pro))
+  }, [org, pro, date])
+  useEffect(() => { load() }, [load])
+
+  const rows = useMemo(() => {
+    if (!hours) return []
+    const starts = appts.map((a) => minOf(a.starts_at))
+    const lo = Math.min(...hours.map((h) => h.start), ...starts.map((m) => m - (m % STEP)))
+    const hi = Math.max(...hours.map((h) => h.end), ...appts.map((a) => minOf(a.starts_at) + a.duration_minutes))
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return []
+    const dayStart = new Date(spToIso(date, '00:00')).getTime()
+    const out = []
+    for (let m = lo; m < hi; m += STEP) {
+      const here = appts.filter((a) => { const s = minOf(a.starts_at); return s >= m && s < m + STEP })
+      const busy = appts.some((a) => { const s = minOf(a.starts_at); return s < m && s + a.duration_minutes > m })
+      const t0 = dayStart + m * 60000, t1 = t0 + STEP * 60000
+      const blocked = blocks.some((b) => new Date(b.starts_at).getTime() < t1 && new Date(b.ends_at).getTime() > t0)
+      const inHours = hours.some((h) => m >= h.start && m < h.end)
+      const past = t1 <= Date.now()
+      out.push({ m, here, busy, blocked, inHours, past })
+    }
+    return out
+  }, [hours, appts, blocks, date])
+
+  async function setStatus(a: Appt, status: string) {
+    const verbs: Record<string, string> = { rejected: 'recusar', cancelled: 'cancelar' }
+    if (verbs[status] && !confirm(`Deseja ${verbs[status]} o horário de ${a.clients?.name ?? 'cliente'}?`)) return
+    const { error } = await supabase.from('appointments').update({ status }).eq('id', a.id)
+    if (error) return setError(errorMessage(error))
+    setOpen(null); load()
+  }
+
+  const isToday = date === todayISO()
+  const total = appts.filter((a) => a.status !== 'pending').reduce((s, a) => s + Number(a.services?.price ?? 0), 0)
+
+  return (
+    <div className="stack">
+      <div className="day-head">
+        <button className="chip" onClick={() => setDate(addDays(date, -1))} aria-label="Dia anterior">‹</button>
+        <label className="day-pick">
+          <span className="eyebrow">{isToday ? 'Hoje' : date === addDays(todayISO(), 1) ? 'Amanhã' : 'Agenda do dia'}</span>
+          <strong className="cap">{longDate(date)}</strong>
+          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Escolher o dia" />
+        </label>
+        <button className="chip" onClick={() => setDate(addDays(date, 1))} aria-label="Próximo dia">›</button>
+      </div>
+      {!isToday && <button className="link left" onClick={() => setDate(todayISO())}>Voltar para hoje</button>}
+      {pros.length > 1 && (
+        <div className="chips">{pros.map((p) => <button key={p.id} className={'chip' + (p.id === pro ? ' on' : '')} onClick={() => setPro(p.id)}>{p.display_name}</button>)}</div>
+      )}
+      {error && <p className="alert">{error}</p>}
+      {hours === null && <div className="card skeleton" />}
+      {hours && rows.length === 0 && <p className="muted">Sem horário de atendimento neste dia. Configure em Minha Conta › Horários.</p>}
+      {appts.length > 0 && <p className="muted small">{appts.length} atendimento(s){total > 0 ? ` · ${brl(total)}` : ''}</p>}
+
+      <div className="slots-day">
+        {rows.map((r) => {
+          const free = !r.here.length && !r.busy && !r.blocked && r.inHours && !r.past && canBook
+          return (
+            <div key={r.m} className={'slot-row' + (r.inHours ? '' : ' out') + (r.past ? ' past' : '')}>
+              <span className="slot-time">{toHM(r.m)}</span>
+              <div className="slot-body">
+                {r.here.map((a) => (
+                  <button key={a.id} className={'slot-appt ' + a.status} onClick={() => setOpen(a)}>
+                    <strong>{fmtTime(a.starts_at)} · {a.clients?.name ?? 'Cliente'}</strong>
+                    <span className="small">{a.services?.name} · {a.duration_minutes} min · {STATUS_LABEL[a.status]}</span>
+                  </button>
+                ))}
+                {!r.here.length && r.busy && <span className="slot-busy">em atendimento</span>}
+                {!r.here.length && !r.busy && r.blocked && <span className="slot-busy">Folga / bloqueado</span>}
+                {free && <button className="slot-free" onClick={() => setBooking(toHM(r.m))}>+ Agendar</button>}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      {open && (
+        <Modal title={`${fmtTime(open.starts_at)} · ${open.clients?.name ?? 'Cliente'}`} onClose={() => setOpen(null)}>
+          <div className="muted small">
+            {open.services?.name} · {open.duration_minutes} min · {brl(Number(open.services?.price ?? 0))}<br />
+            {STATUS_LABEL[open.status]}<br />📍 {open.address}
+            {open.notes && <><br />“{open.notes}”</>}
+          </div>
+          <div className="actions">
+            {open.clients?.phone && <a className="btn small" target="_blank" rel="noreferrer" href={whatsappLink(open.clients.phone, `Olá ${open.clients.name.split(' ')[0]}! Aqui é da ${orgName || 'barbearia'}, sobre o seu horário das ${fmtTime(open.starts_at)}.`)}>WhatsApp {fmtPhone(open.clients.phone)}</a>}
+            {canChangeStatus && open.status === 'pending' && <>
+              <button className="btn small primary" onClick={() => setStatus(open, 'approved')}>Aprovar</button>
+              <button className="btn small danger" onClick={() => setStatus(open, 'rejected')}>Recusar</button>
+            </>}
+            {canChangeStatus && open.status === 'approved' && <>
+              <button className="btn small primary" onClick={() => setStatus(open, 'completed')}>Concluir</button>
+              <button className="btn small danger" onClick={() => setStatus(open, 'cancelled')}>Cancelar</button>
+            </>}
+          </div>
+        </Modal>
+      )}
+
+      {booking && pro && (
+        <BookingModal org={org} pro={pro} proName={pros.find((p) => p.id === pro)?.display_name} date={date} time={booking}
+          onClose={() => setBooking(null)} onSaved={() => { setBooking(null); load() }} />
+      )}
+    </div>
+  )
+}
+
+function BookingModal({ org, pro, proName, date, time, onClose, onSaved }: { org: string; pro: string; proName?: string; date: string; time: string; onClose: () => void; onSaved: () => void }) {
+  const [clients, setClients] = useState<Client[]>([])
+  const [services, setServices] = useState<Svc[]>([])
+  const [q, setQ] = useState('')
+  const [client, setClient] = useState<Client | null>(null)
+  const [picked, setPicked] = useState<string[]>([''])
+  const [at, setAt] = useState(time)
+  const [notes, setNotes] = useState('')
+  const [newClient, setNewClient] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    supabase.from('clients').select('id, name, phone').eq('organization_id', org).order('name').limit(1000).then(({ data }) => setClients((data ?? []) as Client[]))
+    supabase.from('services').select('id, name, price, duration_minutes').eq('organization_id', org).eq('active', true).order('name')
+      .then(({ data }) => { const l = (data ?? []) as Svc[]; setServices(l); if (l.length === 1) setPicked([l[0].id]) })
+  }, [org])
+
+  const term = q.trim().toLowerCase()
+  const found = term ? clients.filter((c) => c.name.toLowerCase().includes(term) || c.phone.replace(/\D/g, '').includes(term.replace(/\D/g, '') || '§')).slice(0, 6) : []
+  const chosen = picked.map((id) => services.find((s) => s.id === id)).filter(Boolean) as Svc[]
+  const minutes = chosen.reduce((s, x) => s + x.duration_minutes, 0)
+  const price = chosen.reduce((s, x) => s + Number(x.price), 0)
+  const end = toHM(toMin(at) + minutes)
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    if (!client) return setError('Escolha o cliente.')
+    if (!chosen.length) return setError('Escolha pelo menos um serviço.')
+    setBusy(true); setError(null)
+    const { error } = await supabase.rpc('create_manual_appointment_v1', {
+      p_organization_id: org, p_professional_id: pro, p_client_id: client.id, p_starts_at: spToIso(date, at),
+      p_service_ids: chosen.map((s) => s.id), p_notes: notes || null,
+    })
+    setBusy(false)
+    if (error) return setError(errorMessage(error))
+    onSaved()
+  }
+
+  return (
+    <Modal title="Novo agendamento" onClose={onClose}>
+      <form className="stack" onSubmit={save}>
+        <div className="grid2">
+          <label>Dia<input value={longDate(date)} readOnly className="cap" /></label>
+          <label>Horário<input type="time" step="300" required value={at} onChange={(e) => setAt(e.target.value)} /></label>
+        </div>
+        {proName && <p className="muted small">Profissional: {proName}</p>}
+
+        <div className="stack tight">
+          <strong>Cliente</strong>
+          {client ? (
+            <div className="card row"><div><strong>{client.name}</strong><div className="muted small">{fmtPhone(client.phone)}</div></div><button type="button" className="chip" onClick={() => setClient(null)}>Trocar</button></div>
+          ) : <>
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente por nome ou telefone" autoFocus />
+            {found.map((c) => <button type="button" key={c.id} className="card row selectable" onClick={() => { setClient(c); setQ('') }}><span>{c.name}</span><span className="muted small">{fmtPhone(c.phone)}</span></button>)}
+            {term && found.length === 0 && <p className="muted small">Nenhum cliente com esse nome.</p>}
+            <button type="button" className="btn small ghost" onClick={() => setNewClient(true)}>+ Novo cliente</button>
+          </>}
+        </div>
+
+        <div className="stack tight">
+          <strong>Serviços</strong>
+          {services.length === 0 && <p className="muted small">Cadastre os serviços na aba Serviços.</p>}
+          {picked.map((id, i) => (
+            <div key={i} className="row">
+              <select value={id} onChange={(e) => setPicked(picked.map((x, j) => (j === i ? e.target.value : x)))} style={{ flex: 1 }}>
+                <option value="">Escolha o serviço…</option>
+                {services.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.duration_minutes} min · {brl(Number(s.price))}</option>)}
+              </select>
+              {picked.length > 1 && <button type="button" className="chip" onClick={() => setPicked(picked.filter((_, j) => j !== i))} aria-label="Tirar serviço">✕</button>}
+            </div>
+          ))}
+          <button type="button" className="btn small ghost" onClick={() => setPicked([...picked, ''])} disabled={picked.length >= 10}>+ Mais serviço</button>
+        </div>
+
+        <label>Observação<input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opcional" /></label>
+        {chosen.length > 0 && <p className="note">{at} às {end} · {minutes} min · {brl(price)}</p>}
+        {error && <p className="alert">{error}</p>}
+        <button className="btn primary" disabled={busy}>{busy ? 'Agendando…' : 'Confirmar agendamento'}</button>
+      </form>
+      {newClient && <ClientForm org={org} onClose={() => setNewClient(false)} onSaved={(c) => {
+        setNewClient(false); setClients((l) => l.some((x) => x.id === c.id) ? l : [...l, c]); setClient(c)
+      }} />}
+    </Modal>
+  )
+}

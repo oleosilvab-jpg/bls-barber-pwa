@@ -12,6 +12,8 @@ import Shops from './pages/Shops'
 import { resolveHostOrg, useOrg } from './lib/org'
 import { supabase } from './lib/supabase'
 import { displayName, logoUrl, useCatalog } from './lib/catalog'
+import { appOfUser, goToApp } from './lib/homeApp'
+import { useState } from 'react'
 
 export default function App() {
   const { session, isManager, recovering, ready } = useAuth()
@@ -28,12 +30,21 @@ export default function App() {
     if (brand?.primary_color) root.setProperty('--gold', brand.primary_color); else root.removeProperty('--gold')
     if (brand?.secondary_color || brand?.primary_color) root.setProperty('--gold-2', (brand.secondary_color || brand.primary_color)!); else root.removeProperty('--gold-2')
   }, [brand?.primary_color, brand?.secondary_color])
+  // Conta de profissional ou da equipe BLS abre o app dela (Pro, Exclusive ou ADM), não o app do cliente.
+  const [checked, setChecked] = useState(false)
+  useEffect(() => {
+    if (!session) { setChecked(false); return }
+    let alive = true
+    appOfUser().then((k) => { if (!alive) return; if (k) goToApp(k); else setChecked(true) })
+    return () => { alive = false }
+  }, [session])
   useEffect(() => {
     const back = sessionStorage.getItem(RETURN_KEY)
     if (session && back) { sessionStorage.removeItem(RETURN_KEY); nav(back, { replace: true }) }
   }, [session, nav])
   if (recovering) return <NewPassword />
   if (!ready) return <div className="app" />
+  if (session && !checked) return <div className="app"><header className="topbar"><span className="brand">BLS <span>Barber</span></span></header><main className="content"><div className="card skeleton" /></main></div>
   if (!session) {
     return (
       <div className="app">
