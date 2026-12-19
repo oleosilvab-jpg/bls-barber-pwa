@@ -127,3 +127,9 @@
 .g-passos div{margin-top:4px}
 .gestao .g-menu .g-home{color:var(--g-gold);text-decoration:none;border:1px solid var(--g-line);border-radius:8px;margin-bottom:6px}
 .g-nuvem{margin-left:auto;font-size:.8rem;color:var(--g-soft);white-space:nowrap}.g-nuvem-salvo{color:var(--g-green)}.g-nuvem-erro,.g-nuvem-offline{color:var(--g-red)}
+/* iPhone/iPad com o app instalado: respeita a barra de status e o entalhe */
+.gestao main{padding-top:calc(12px + env(safe-area-inset-top));padding-left:max(18px, env(safe-area-inset-left));padding-right:max(18px, env(safe-area-inset-right))}
+.g-topbar{top:0;margin-top:calc(-1 * env(safe-area-inset-top));padding-top:calc(6px + env(safe-area-inset-top))}
+.g-side{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+@media(max-width:760px){.gestao main{padding-top:calc(8px + env(safe-area-inset-top));padding-left:max(12px, env(safe-area-inset-left));padding-right:max(12px, env(safe-area-inset-right))}}
+.g-slot.booked{cursor:pointer}
