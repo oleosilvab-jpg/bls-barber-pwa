@@ -5,7 +5,8 @@ import { publicOrgUrl } from '../lib/org'
 
 type Org = { name: string; slug: string; city: string | null; region: string | null; listed?: boolean; approval_status?: string }
 
-export default function Start({ org }: { org: string }) {
+/** base: endereço da Minha Conta (os atalhos abrem as telas dela). */
+export default function Start({ org, base = '/painel/conta' }: { org: string; base?: string }) {
   const [info, setInfo] = useState<Org | null>(null)
   const [services, setServices] = useState<number | null>(null)
   const [hours, setHours] = useState<number | null>(null)
@@ -28,9 +29,9 @@ export default function Start({ org }: { org: string }) {
   const clientApp = info?.slug ? publicOrgUrl(info.slug) : window.location.origin
   const pending = info?.approval_status ? info.approval_status !== 'approved' : info?.listed === false
   const steps = [
-    { done: true, title: 'Barbearia cadastrada', sub: info ? [info.region, info.city].filter(Boolean).join(' · ') : '', to: '/painel/ajustes', cta: 'Editar' },
-    { done: (services ?? 0) > 0, title: 'Serviços e preços', sub: services ? `${services} serviço${services > 1 ? 's' : ''} ativo${services > 1 ? 's' : ''}` : 'Cadastre pelo menos um serviço', to: '/painel/servicos', cta: services ? 'Editar' : 'Adicionar' },
-    { done: (hours ?? 0) > 0, title: 'Dias e horários de atendimento', sub: hours ? `${hours} dia${hours > 1 ? 's' : ''} por semana` : 'Marque os dias em que você atende', to: '/painel/horarios', cta: hours ? 'Editar' : 'Definir' },
+    { done: true, title: 'Barbearia cadastrada', sub: info ? [info.region, info.city].filter(Boolean).join(' · ') : '', to: base + '/dados', cta: 'Editar' },
+    { done: (services ?? 0) > 0, title: 'Serviços e preços', sub: services ? `${services} serviço${services > 1 ? 's' : ''} ativo${services > 1 ? 's' : ''}` : 'Cadastre pelo menos um serviço', to: base.replace(/\/conta$/, '') + '/servicos', cta: services ? 'Editar' : 'Adicionar' },
+    { done: (hours ?? 0) > 0, title: 'Dias e horários de atendimento', sub: hours ? `${hours} dia${hours > 1 ? 's' : ''} por semana` : 'Marque os dias em que você atende', to: base + '/horarios', cta: hours ? 'Editar' : 'Definir' },
   ]
   const ready = steps.every((s) => s.done)
 
@@ -42,10 +43,6 @@ export default function Start({ org }: { org: string }) {
 
   return (
     <div className="stack">
-      <div>
-        <p className="eyebrow">Sua barbearia</p>
-        <h1>{info?.name ?? '…'}</h1>
-      </div>
 
       {pending
         ? <p className="note">Cadastro recebido. A equipe BLS vai revisar e liberar sua barbearia na busca dos clientes. Enquanto isso, monte seus serviços e horários.</p>
@@ -71,7 +68,6 @@ export default function Start({ org }: { org: string }) {
         <button className="btn" onClick={share}>{copied ? 'Copiado!' : 'Compartilhar'}</button>
       </section>
 
-      <Link to="/painel" className="btn primary big">Abrir agenda</Link>
     </div>
   )
 }

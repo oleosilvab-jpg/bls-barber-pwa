@@ -6,7 +6,6 @@ import NewPassword from '../pages/NewPassword'
 import Admin from '../pages/admin/Admin'
 import { supabase } from '../lib/supabase'
 import Register from './Register'
-import Start from './Start'
 import BlsAdmin, { AdmTabs } from './BlsAdmin'
 import Agenda from '../pages/admin/Agenda'
 import { permsOf, useMyOrg } from '../lib/myOrgs'
@@ -20,6 +19,7 @@ import Plans from './Plans'
 import { APP_NAME, MODE } from './mode'
 import Blocks from '../pages/admin/Blocks'
 import Hours from '../pages/admin/Hours'
+import { appOfUser, goToApp, type AppKind } from '../lib/homeApp'
 
 function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.ReactNode }) {
   const { session, signOut } = useAuth()
@@ -51,6 +51,18 @@ export default function PartnerApp() {
     if (session && pending && !loc.pathname.startsWith('/convite/')) nav('/convite/' + pending, { replace: true })
   }, [session]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Cada conta abre só o app em que está cadastrada (Exclusive, Pro ou ADM).
+  const [home, setHome] = useState<AppKind | null | undefined>(undefined)
+  useEffect(() => {
+    if (!session) { setHome(undefined); return }
+    let alive = true
+    appOfUser().then((k) => {
+      if (!alive) return
+      if (k && k !== MODE) goToApp(k); else setHome(k)
+    })
+    return () => { alive = false }
+  }, [session, membership?.organization_id])
+
   useEffect(() => {
     if (!session) return
     let alive = true
@@ -65,6 +77,8 @@ export default function PartnerApp() {
   if (!ready) return <div className="app" />
 
   const inviteRoute = <Route path="/convite/:token" element={<Invite />} />
+  // Enquanto descobre o app da conta (ou trocando de app), não mostra a tela de outro app.
+  const routing = !!session && home === undefined && !loc.pathname.startsWith('/convite/')
 
   // BLS Barber ADM: só a administração da plataforma.
   if (MODE === 'adm') {
@@ -80,7 +94,7 @@ export default function PartnerApp() {
         </div>
       </Shell>
     )
-    if (!blsAdminReady) return <Shell><div className="card skeleton" /></Shell>
+    if (!blsAdminReady || routing) return <Shell><div className="card skeleton" /></Shell>
     if (!blsAdmin) return <Shell><p className="alert">Esta conta não tem acesso ao BLS Barber ADM.</p></Shell>
     return (
       <Shell tabs={<AdmTabs />}>
@@ -127,7 +141,7 @@ export default function PartnerApp() {
     )
   }
 
-  if (!membershipReady) return <Shell><div className="card skeleton" /></Shell>
+  if (!membershipReady || routing) return <Shell><div className="card skeleton" /></Shell>
 
   const adminTab = blsAdmin && MODE === 'pro' && <NavLink to="/bls">Admin BLS</NavLink>
 
@@ -167,16 +181,21 @@ export default function PartnerApp() {
     const pro = myOrg?.professional_id ?? null
     const tabs = (perms.block_own_hours || perms.edit_own_hours) ? <>
       <NavLink to="/" end>Agenda</NavLink>
-      {perms.block_own_hours && <NavLink to="/folgas">Folgas</NavLink>}
-      {perms.edit_own_hours && <NavLink to="/horarios">Horários</NavLink>}
+      <NavLink to="/horarios">Horários</NavLink>
     </> : undefined
     return (
       <Shell tabs={tabs}>
         {expiring}
         <Routes>
           {inviteRoute}
-          {perms.block_own_hours && pro && <Route path="/folgas" element={<Blocks org={membership.organization_id} professionalId={pro} />} />}
-          {perms.edit_own_hours && pro && <Route path="/horarios" element={<Hours org={membership.organization_id} professionalId={pro} />} />}
+          {(perms.block_own_hours || perms.edit_own_hours) && pro && <Route path="/horarios" element={
+            <div className="stack">
+              {perms.edit_own_hours && <Hours org={membership.organization_id} professionalId={pro} />}
+              {perms.edit_own_hours && perms.block_own_hours && <hr className="sep" />}
+              {perms.block_own_hours && <Blocks org={membership.organization_id} professionalId={pro} />}
+            </div>
+          } />}
+          <Route path="/folgas" element={<Navigate to="/horarios" replace />} />
           <Route path="*" element={
             <div className="stack">
               <h1>Minha agenda{myOrg ? ` · ${myOrg.name}` : ''}</h1>
@@ -199,14 +218,14 @@ export default function PartnerApp() {
 
   return (
     <Shell tabs={<>
-      <NavLink to="/painel">Agenda</NavLink>
+      <NavLink to="/painel" end>Agenda</NavLink>
       <NavLink to="/gestao">Gestão</NavLink>
-      <NavLink to="/configurar">Minha barbearia</NavLink>
+      <NavLink to="/painel/conta">Minha Conta</NavLink>
       {adminTab}
     </>}>
       {expiring}
       <Routes>
-        <Route path="/configurar" element={<Start org={membership.organization_id} />} />
+        <Route path="/configurar" element={<Navigate to="/painel/conta" replace />} />
         <Route path="/painel/*" element={<Admin agendaView="today" />} />
         {blsAdmin && <Route path="/bls/*" element={<BlsAdmin topTabs />} />}
         {inviteRoute}

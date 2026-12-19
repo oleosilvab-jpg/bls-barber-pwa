@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { brl } from '../../lib/format'
 import { errorMessage, supabase } from '../../lib/supabase'
+import Modal from './Modal'
 
 type Svc = { id: string; name: string; price: number; duration_minutes: number; active: boolean }
 
@@ -26,18 +27,22 @@ export default function Services({ org }: { org: string }) {
 
   return (
     <div className="stack">
-      <div className="row"><h2>Serviços</h2><button className="btn small" onClick={() => setEdit({ name: '', price: 0, duration_minutes: 60, active: true })}>+ Novo</button></div>
-      {error && <p className="alert">{error}</p>}
+      <div className="row"><h2>Serviços</h2><button className="btn small primary" onClick={() => { setError(null); setEdit({ name: '', price: 0, duration_minutes: 30, active: true }) }}>+ Novo serviço</button></div>
+      {error && !edit && <p className="alert">{error}</p>}
+      {rows?.length === 0 && <p className="muted">Nenhum serviço ainda. Toque em “Novo serviço” para cadastrar o primeiro.</p>}
       {edit && (
-        <form className="card stack" onSubmit={save}>
+        <Modal title={edit.id ? 'Editar serviço' : 'Novo serviço'} onClose={() => setEdit(null)}>
+        <form className="stack" onSubmit={save}>
           <label>Nome<input required value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
           <div className="grid2">
             <label>Preço (R$)<input required type="number" min="0" step="0.01" inputMode="decimal" value={edit.price ?? ''} onChange={(e) => setEdit({ ...edit, price: e.target.value as unknown as number })} /></label>
             <label>Duração (min)<input required type="number" min="5" step="5" inputMode="numeric" value={edit.duration_minutes ?? ''} onChange={(e) => setEdit({ ...edit, duration_minutes: e.target.value as unknown as number })} /></label>
           </div>
           <label className="check"><input type="checkbox" checked={edit.active ?? true} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Aparece para os clientes</label>
+          {error && <p className="alert">{error}</p>}
           <div className="actions"><button className="btn primary">Salvar</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancelar</button></div>
         </form>
+        </Modal>
       )}
       <div className="list">
         {rows?.map((s) => (

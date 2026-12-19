@@ -1,16 +1,14 @@
+import { useState } from 'react'
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { useAuth } from '../../auth'
 import Agenda, { type View } from './Agenda'
+import DayAgenda from './DayAgenda'
 import Services from './Services'
-import Hours from './Hours'
-import Blocks from './Blocks'
-import Settings from './Settings'
-import BrandPage from './Brand'
 import Team from './Team'
 import Clients from './Clients'
+import Account from './Account'
 import { useMyOrg, type MyOrg } from '../../lib/myOrgs'
 
-/** agendaView: aba da agenda que abre primeiro (o app das barbearias abre no dia de hoje). */
 export default function Admin({ agendaView }: { agendaView?: View } = {}) {
   const { ready, session, membership, isManager } = useAuth()
   const myOrg = useMyOrg(membership?.organization_id)
@@ -18,32 +16,48 @@ export default function Admin({ agendaView }: { agendaView?: View } = {}) {
   if (!session) return <Navigate to="/entrar?voltar=/painel" replace />
   if (membership === null) return <p className="muted">Carregando…</p>
   if (!isManager) return <p className="alert">Esta conta não tem acesso ao painel da barbearia.</p>
-  return <OrgPanel org={membership.organization_id} myOrg={myOrg} base="/painel" agendaView={agendaView} />
+  // No app Pro/Exclusive, a Minha Conta fica no rodapé.
+  return <OrgPanel org={membership.organization_id} myOrg={myOrg} base="/painel" agendaView={agendaView} accountTab={false} />
+}
+
+/** Agenda: o dia em linhas de horário; os pedidos dos clientes e a lista ficam na segunda aba. */
+export function AgendaHome({ org, orgName, agendaView }: { org: string; orgName?: string; agendaView?: View }) {
+  const [tab, setTab] = useState<'day' | 'list'>('day')
+  return (
+    <div className="stack">
+      <div className="chips">
+        <button className={'chip' + (tab === 'day' ? ' on' : '')} onClick={() => setTab('day')}>Agenda do dia</button>
+        <button className={'chip' + (tab === 'list' ? ' on' : '')} onClick={() => setTab('list')}>Pedidos e lista</button>
+      </div>
+      {tab === 'day'
+        ? <DayAgenda org={org} orgName={orgName} />
+        : <Agenda org={org} initialView={agendaView === 'today' ? 'pending' : agendaView} orgName={orgName} />}
+    </div>
+  )
 }
 
 /** Painel do gestor. O BLS Barber ADM usa o mesmo painel (espelho) para qualquer barbearia. */
-export function OrgPanel({ org, myOrg, base, agendaView }: { org: string; myOrg: MyOrg | null; base: string; agendaView?: View }) {
+export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true }: { org: string; myOrg: MyOrg | null; base: string; agendaView?: View; accountTab?: boolean }) {
   return (
     <div className="stack">
       <nav className="subtabs">
         <NavLink to={base} end>Agenda</NavLink>
         <NavLink to={base + '/clientes'}>Clientes</NavLink>
         <NavLink to={base + '/servicos'}>Serviços</NavLink>
-        <NavLink to={base + '/horarios'}>Horários</NavLink>
-        <NavLink to={base + '/bloqueios'}>Folgas</NavLink>
         <NavLink to={base + '/equipe'}>{myOrg?.account_kind === 'exclusive' ? 'Regiões' : 'Equipe'}</NavLink>
-        <NavLink to={base + '/ajustes'}>Ajustes</NavLink>
-        <NavLink to={base + '/marca'}>Plano</NavLink>
+        {accountTab && <NavLink to={base + '/conta'}>Minha Conta</NavLink>}
       </nav>
       <Routes>
-        <Route index element={<Agenda org={org} initialView={agendaView} orgName={myOrg?.name} />} />
+        <Route index element={<AgendaHome org={org} orgName={myOrg?.name} agendaView={agendaView} />} />
         <Route path="clientes" element={<Clients org={org} />} />
         <Route path="servicos" element={<Services org={org} />} />
-        <Route path="horarios" element={<Hours org={org} />} />
-        <Route path="bloqueios" element={<Blocks org={org} />} />
-        <Route path="ajustes" element={<Settings org={org} />} />
-        <Route path="marca" element={<BrandPage org={org} />} />
         <Route path="equipe" element={<Team org={org} myOrg={myOrg} />} />
+        <Route path="conta/*" element={<Account org={org} myOrg={myOrg} base={base + '/conta'} />} />
+        {/* Endereços antigos */}
+        <Route path="horarios" element={<Navigate to={base + '/conta/horarios'} replace />} />
+        <Route path="bloqueios" element={<Navigate to={base + '/conta/horarios'} replace />} />
+        <Route path="ajustes" element={<Navigate to={base + '/conta/ajustes'} replace />} />
+        <Route path="marca" element={<Navigate to={base + '/conta/plano'} replace />} />
       </Routes>
     </div>
   )

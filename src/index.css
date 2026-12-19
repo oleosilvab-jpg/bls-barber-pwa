@@ -130,3 +130,28 @@ section[id] { scroll-margin-top: 72px; }
 .stat b { font-size: 1.5rem; color: var(--gold); }
 .pay-form { border-color: var(--gold); }
 .void { text-decoration: line-through; opacity: .6; }
+
+/* Janelas (cadastros e agendamento) */
+.modal-back { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+.modal { width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; background: var(--surface); }
+.modal-title { font-size: 1.1rem; }
+@media (min-width: 640px) { .modal-back { align-items: center; } }
+
+/* Agenda do dia */
+.day-head { display: flex; align-items: center; gap: 8px; }
+.day-pick { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); cursor: pointer; }
+.day-pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.day-pick .eyebrow { margin: 0; }
+.slots-day { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.slot-row { display: flex; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--line); padding: 6px 0; }
+.slot-row.out { opacity: .55; }
+.slot-row.past .slot-free { display: none; }
+.slot-time { width: 48px; flex: none; color: var(--muted); font-weight: 600; font-size: .9rem; padding-top: 4px; }
+.slot-body { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.slot-free { flex: 1; text-align: left; padding: 8px 12px; border-radius: 10px; border: 1px dashed var(--line); background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
+.slot-free:hover { border-color: var(--gold); color: var(--gold); }
+.slot-appt { display: flex; flex-direction: column; text-align: left; gap: 2px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); border-left: 4px solid var(--ok); background: var(--surface2); color: inherit; cursor: pointer; }
+.slot-appt.pending { border-left-color: var(--warn); }
+.slot-appt.completed { opacity: .7; }
+.slot-busy { color: var(--muted); font-size: .85rem; padding: 8px 12px; border-left: 4px solid var(--line); }
+.sep { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
