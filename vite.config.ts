@@ -48,7 +48,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        navigateFallbackDenylist: [/^\/auth/, /^\/(barbearia|adm|exclusive)(\/|$)/],
+        navigateFallbackDenylist: [/^\/auth/, /^\/modelos\//, /^\/(barbearia|adm|exclusive)(\/|$)/],
         runtimeCaching: [],
       },
     }),

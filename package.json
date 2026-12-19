@@ -8,11 +8,12 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test tests/gestao-calc.test.ts tests/planilha.test.ts",
+    "test": "node --test tests/gestao-calc.test.ts tests/planilha.test.ts tests/importer.test.ts",
     "test:e2e": "node tests/e2e-gestao.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",
+    "fflate": "^0.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8"

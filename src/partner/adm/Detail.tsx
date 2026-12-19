@@ -70,6 +70,7 @@ export default function Detail({ base }: { base: string }) {
             {row && <span className={'badge ' + orgLabel(row)[0]}>{orgLabel(row)[1]}</span>}
           </div>
           <Link to={self + '/painel'} className="btn primary big">Abrir painel da barbearia</Link>
+          <Link to={self + '/painel/conta/importar'} className="btn">Importar planilha do dono</Link>
           {actions.error && <p className="alert">{actions.error}</p>}
           {row && <OrgActions r={row} a={actions} />}
 

@@ -155,3 +155,8 @@ section[id] { scroll-margin-top: 72px; }
 .slot-appt.completed { opacity: .7; }
 .slot-busy { color: var(--muted); font-size: .85rem; padding: 8px 12px; border-left: 4px solid var(--line); }
 .sep { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
+
+/* Importar dados: prévia das linhas */
+table.small { border-collapse: collapse; width: 100%; }
+table.small th, table.small td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+table.small th { color: var(--muted); font-weight: 600; }
