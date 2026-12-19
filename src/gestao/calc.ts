@@ -1,0 +1,263 @@
+// Motor de cálculo. Cada função reproduz uma fórmula do "Modelo de gestão BLS" (aba e célula indicadas).
+// Regra geral do modelo: Bruto usa a data do atendimento (Diário A); Recebido usa a data de pagamento (Diário L).
+import type { Dados, LinhaDiario, Comanda, ItemTipo, Pagamento } from './types.ts'
+import { PAGAMENTOS_CAIXA, PAGAMENTOS_ESPECIAIS } from './types.ts'
+
+export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+const inMonth = (iso: string | null, ano: number, mes: number) => !!iso && iso.startsWith(`${ano}-${String(mes).padStart(2, '0')}`)
+const between = (iso: string | null, ini: string, fimExclusivo: string) => !!iso && iso >= ini && iso < fimExclusivo
+const sum = <T,>(xs: T[], f: (x: T) => number) => round2(xs.reduce((a, x) => a + f(x), 0))
+
+/**
+ * Diário J (% Comissão):
+ * taxa histórica informada > entrada de saldo = 0 > comissão do item na Config > produto sem regra = 0 > % geral do barbeiro.
+ */
+export function taxaComissao(d: Dados, p: { itemId: string; tipo: ItemTipo | ''; barbeiroId: string; operacao: string; taxaHistorica: number | null }): number {
+  if (p.taxaHistorica != null) return p.taxaHistorica
+  if (p.operacao === 'Entrada de saldo') return 0
+  const item = d.catalogo.find((c) => c.id === p.itemId)
+  if (item && item.comissaoItem != null) return item.comissaoItem
+  if (p.tipo === 'Produto') return 0
+  return d.barbeiros.find((b) => b.id === p.barbeiroId)?.comissaoGeral ?? 0
+}
+
+/** Taxa que fica gravada no item quando a comanda é finalizada (Diário P), para não recalcular o histórico. */
+export function taxaParaGravar(d: Dados, itemId: string, tipo: ItemTipo, barbeiroId: string): number {
+  return taxaComissao(d, { itemId, tipo, barbeiroId, operacao: 'Atendimento', taxaHistorica: null })
+}
+
+export const totalComanda = (c: Pick<Comanda, 'itens'>) => sum(c.itens, (i) => Number(i.valor) || 0)
+
+/** Comanda C16: valor pago efetivo = 0 no fiado; em branco = total; senão o informado. */
+export function pagoEfetivo(pagamento: Pagamento | '', informado: number | '' | null, total: number): number {
+  if (pagamento === 'Fiado') return 0
+  if (informado === '' || informado == null) return total
+  return Number(informado)
+}
+
+/** Gera as linhas do Diário (A–P) a partir das comandas finalizadas e das entradas de saldo. */
+export function diario(d: Dados): LinhaDiario[] {
+  const nomeCli = (id: string) => d.clientes.find((c) => c.id === id)?.nome ?? ''
+  const nomeBar = (id: string) => d.barbeiros.find((b) => b.id === id)?.nome ?? ''
+  const rows: LinhaDiario[] = []
+  for (const c of d.comandas) {
+    if (c.status !== 'finalizada') continue
+    const primeiroServico = c.itens.find((i) => i.tipo === 'Serviço')?.id
+    for (const it of c.itens) {
+      const operacao = it.id === primeiroServico ? 'Atendimento' : 'Item adicional'
+      const valor = round2(Number(it.valor) || 0)
+      const taxa = taxaComissao(d, { itemId: it.itemId, tipo: it.tipo, barbeiroId: c.barbeiroId, operacao, taxaHistorica: it.taxaHistorica })
+      const comissao = valor ? round2(valor * taxa) : 0 // H
+      const pago = c.pagamento === 'Fiado' ? 0 : valor // K: a comanda só fecha com pago = total, então cada item é pago integralmente
+      rows.push({
+        id: it.id, data: c.data, cliente: nomeCli(c.clienteId), barbeiro: nomeBar(c.barbeiroId), item: it.nome, tipo: it.tipo,
+        valor, pagamento: c.pagamento, comissao, liquido: round2(valor - comissao), taxa: valor ? taxa : 0, pago,
+        recebidoEm: c.pagamento === 'Fiado' ? null : c.recebidoEm, comandaId: c.id, agendaId: c.agendamentoId ?? '',
+        operacao, taxaHistorica: it.taxaHistorica, barbeiroId: c.barbeiroId, clienteId: c.clienteId,
+      })
+    }
+  }
+  for (const p of d.pacotes) {
+    if (p.status === 'Cancelado') continue
+    // Modelo, Diário linha 9: a venda do pacote é uma linha própria ("Venda de pacote"), com comissão pela regra normal.
+    const taxa = taxaComissao(d, { itemId: '', tipo: 'Serviço', barbeiroId: p.barbeiroId, operacao: 'Venda de pacote', taxaHistorica: p.taxaHistorica ?? null })
+    const valor = round2(p.valor)
+    const comissao = round2(valor * taxa)
+    const naoPago = p.pagamento === 'Fiado'
+    rows.push({
+      id: p.id, data: p.vendidoEm, cliente: nomeCli(p.clienteId), barbeiro: nomeBar(p.barbeiroId), item: p.nome, tipo: 'Serviço', valor,
+      pagamento: p.pagamento, comissao, liquido: round2(valor - comissao), taxa: valor ? taxa : 0, pago: naoPago ? 0 : valor,
+      recebidoEm: naoPago ? null : p.vendidoEm, comandaId: p.id, agendaId: '', operacao: 'Venda de pacote', taxaHistorica: p.taxaHistorica ?? null,
+      barbeiroId: p.barbeiroId, clienteId: p.clienteId,
+    })
+  }
+  for (const m of d.saldos) {
+    if (m.status !== 'ativo' || m.tipo !== 'Entrada') continue
+    // Modelo, Diário linha 10: a entrada de saldo tem F = K = valor e comissão zero (J). Como no modelo, ela soma no Bruto.
+    const valor = round2(m.valor)
+    rows.push({
+      id: m.id, data: m.data, cliente: nomeCli(m.clienteId), barbeiro: '', item: 'Entrada de saldo', tipo: 'Produto', valor,
+      pagamento: m.pagamento ?? '', comissao: 0, liquido: valor, taxa: 0, pago: valor, recebidoEm: m.data,
+      comandaId: m.id, agendaId: '', operacao: 'Entrada de saldo', taxaHistorica: null, barbeiroId: '', clienteId: m.clienteId,
+    })
+  }
+  return rows.sort((a, b) => a.data.localeCompare(b.data))
+}
+
+const despesasAtivas = (d: Dados) => d.despesas.filter((x) => x.status === 'ativa')
+
+/** Resumo C–J para um mês do ano de referência. */
+export function resumoMes(d: Dados, mes: number, ano = d.config.ano, linhas = diario(d)) {
+  const doMes = linhas.filter((l) => inMonth(l.data, ano, mes))
+  const desp = despesasAtivas(d).filter((x) => inMonth(x.data, ano, mes))
+  const bruto = sum(doMes, (l) => l.valor) // C
+  const comissoes = sum(doMes, (l) => l.comissao) // D
+  const fixas = sum(desp.filter((x) => x.tipo === 'Fixa'), (x) => x.valor) // E
+  const variaveis = sum(desp.filter((x) => x.tipo === 'Variável'), (x) => x.valor) // F
+  const despesas = round2(fixas + variaveis) // G
+  const resultado = round2(bruto - comissoes - despesas) // H
+  const margem = bruto === 0 ? 0 : resultado / bruto // I
+  const recebido = sum(linhas.filter((l) => inMonth(l.recebidoEm, ano, mes)), (l) => l.pago) // J
+  const atendimentos = doMes.filter((l) => l.operacao === 'Atendimento').length
+  return { mes, bruto, comissoes, fixas, variaveis, despesas, resultado, margem, recebido, atendimentos, ticket: atendimentos ? round2(bruto / atendimentos) : 0 }
+}
+
+export function resumoAno(d: Dados, ano = d.config.ano) {
+  const linhas = diario(d)
+  const meses = Array.from({ length: 12 }, (_, i) => resumoMes(d, i + 1, ano, linhas))
+  const t = (k: 'bruto' | 'comissoes' | 'fixas' | 'variaveis' | 'despesas' | 'resultado' | 'recebido' | 'atendimentos') => sum(meses, (m) => m[k])
+  const total = { bruto: t('bruto'), comissoes: t('comissoes'), fixas: t('fixas'), variaveis: t('variaveis'), despesas: t('despesas'), resultado: t('resultado'), recebido: t('recebido'), atendimentos: t('atendimentos') }
+  return { meses, total: { ...total, margem: total.bruto ? total.resultado / total.bruto : 0, ticket: total.atendimentos ? round2(total.bruto / total.atendimentos) : 0 } }
+}
+
+/** Formas cadastradas que viram dinheiro no caixa (todas menos Fiado, Pacote, Parceria e Presente). */
+export function formasCaixa(d: Dados): string[] {
+  const f = (d.config.formasPagamento ?? []).map((x) => x.nome).filter((n) => !PAGAMENTOS_ESPECIAIS.includes(n))
+  const usadas = [...new Set([...d.comandas.map((c) => c.pagamento), ...d.saldos.map((s) => s.pagamento ?? '')])].filter((n) => n && !PAGAMENTOS_ESPECIAIS.includes(n) && !f.includes(n))
+  return f.length ? [...f, ...usadas] : PAGAMENTOS_CAIXA
+}
+
+/** Entradas B5:B10 — recebimentos efetivos de um dia, por forma. */
+export function entradasDia(d: Dados, data: string, linhas = diario(d)) {
+  const doDia = linhas.filter((l) => l.recebidoEm === data)
+  const porForma = formasCaixa(d).map((f) => ({ forma: f, valor: sum(doDia.filter((l) => l.pagamento === f), (l) => l.pago) }))
+  return { porForma, total: sum(porForma, (x) => x.valor), linhas: doDia }
+}
+
+/** Caixa C–H de um dia. */
+export function caixaDia(d: Dados, data: string, linhas = diario(d)) {
+  const doDia = linhas.filter((l) => l.data === data)
+  const atendimentos = doDia.filter((l) => l.operacao === 'Atendimento').length // C
+  const bruto = sum(doDia, (l) => l.valor) // D
+  const recebido = sum(linhas.filter((l) => l.recebidoEm === data), (l) => l.pago) // E
+  const saidas = sum(despesasAtivas(d).filter((x) => x.data === data), (x) => x.valor) // F
+  const fiado = sum(doDia.filter((l) => l.pagamento === 'Fiado'), (l) => l.valor) // H
+  const estado = d.caixas.find((c) => c.data === data)?.estado ?? 'Aberto' // B
+  return { data, estado, atendimentos, bruto, recebido, saidas, saldo: round2(recebido - saidas), fiado, ticket: atendimentos ? round2(bruto / atendimentos) : 0 }
+}
+
+/** Dias do mês: Caixa dia a dia. Ticket usa só atendimentos (não o número de linhas). */
+export function diasDoMes(d: Dados, ano: number, mes: number) {
+  const linhas = diario(d)
+  const n = new Date(Date.UTC(ano, mes, 0)).getUTCDate()
+  return Array.from({ length: n }, (_, i) => caixaDia(d, `${ano}-${String(mes).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`, linhas))
+}
+
+/** Clientes C: entradas de saldo − fiado (− saídas de saldo registradas pelo app). */
+export function saldoCliente(d: Dados, clienteId: string, linhas = diario(d)) {
+  const entradas = sum(linhas.filter((l) => l.clienteId === clienteId && l.operacao === 'Entrada de saldo'), (l) => l.pago)
+  const fiado = sum(linhas.filter((l) => l.clienteId === clienteId && l.pagamento === 'Fiado'), (l) => l.valor)
+  const saidas = sum(d.saldos.filter((m) => m.status === 'ativo' && m.tipo === 'Saída' && m.clienteId === clienteId), (m) => m.valor)
+  return round2(entradas - fiado - saidas)
+}
+
+/** A receber B–D por cliente: fiado − entradas, nunca negativo. */
+export function aReceber(d: Dados) {
+  const linhas = diario(d)
+  return d.clientes
+    .map((c) => {
+      const fiado = sum(linhas.filter((l) => l.clienteId === c.id && l.pagamento === 'Fiado'), (l) => l.valor)
+      const entradas = sum(linhas.filter((l) => l.clienteId === c.id && l.operacao === 'Entrada de saldo'), (l) => l.pago)
+      return { cliente: c, fiado, entradas, pendente: Math.max(0, round2(fiado - entradas)) }
+    })
+    .filter((x) => x.fiado > 0 || x.entradas > 0)
+}
+
+/** Comissões D: por barbeiro entre início e fim (exclusivo), pela data do atendimento. */
+export function comissoes(d: Dados, ini: string, fimExclusivo: string) {
+  const linhas = diario(d).filter((l) => between(l.data, ini, fimExclusivo))
+  return d.barbeiros.map((b) => {
+    const dele = linhas.filter((l) => l.barbeiroId === b.id)
+    const atendimentos = dele.filter((l) => l.operacao === 'Atendimento').length
+    const bruto = sum(dele, (l) => l.valor)
+    return { barbeiro: b, comissao: sum(dele, (l) => l.comissao), bruto, atendimentos, ticket: atendimentos ? round2(bruto / atendimentos) : 0 }
+  })
+}
+
+/** Comissões por barbeiro e mês (formato da planilha em uso pelos mentorados). */
+export function comissoesPorMes(d: Dados, ano = d.config.ano) {
+  const linhas = diario(d)
+  return d.barbeiros.map((b) => {
+    const meses = Array.from({ length: 12 }, (_, i) => sum(linhas.filter((l) => l.barbeiroId === b.id && inMonth(l.data, ano, i + 1)), (l) => l.comissao))
+    return { barbeiro: b, meses, total: sum(meses, (x) => x) }
+  })
+}
+
+/**
+ * Metas e Projeções. Meses já lançados usam o valor real; os seguintes crescem a partir do último mês lançado
+ * pela taxa de crescimento (Config). Falta = MAX(0, meta − realizado).
+ */
+export function metas(d: Dados, ano = d.config.ano) {
+  const r = resumoAno(d, ano)
+  const g = d.config.crescimentoMensal
+  const ultimo = r.meses.reduce((u, m) => (m.bruto !== 0 ? m.mes : u), 0)
+  let base = ultimo ? r.meses[ultimo - 1].bruto : 0
+  const meses = r.meses.map((m) => {
+    const meta = d.metas.find((x) => x.ano === ano && x.mes === m.mes)
+    let projecao = m.bruto
+    if (ultimo && m.mes > ultimo) { base = round2(base * (1 + g)); projecao = base }
+    const mf = meta?.metaFaturamento ?? null
+    const ml = meta?.metaLucro ?? null
+    return {
+      mes: m.mes, metaFaturamento: mf, realizado: m.bruto, pctMeta: mf ? m.bruto / mf : null, falta: mf != null ? Math.max(0, round2(mf - m.bruto)) : null,
+      metaLucro: ml, lucro: m.resultado, pctLucro: ml ? m.resultado / ml : null, atendimentos: m.atendimentos, ticket: m.ticket,
+      projecao: ultimo ? projecao : 0, proxima: round2(m.bruto * (1 + g)),
+    }
+  })
+  const metaAnual = meses.every((m) => m.metaFaturamento == null) ? null : sum(meses, (m) => m.metaFaturamento ?? 0)
+  const projecaoAno = sum(meses, (m) => m.projecao)
+  const lancados = r.meses.filter((m) => m.bruto !== 0).length
+  return {
+    meses, ultimoMes: ultimo, metaAnual, realizadoAno: r.total.bruto, projecaoAno,
+    faltaPelaProjecao: metaAnual != null ? Math.max(0, round2(metaAnual - projecaoAno)) : null,
+    ticketAno: r.total.ticket, mediaMensal: lancados ? round2(r.total.bruto / lancados) : 0,
+  }
+}
+
+/** Pacotes G–H: créditos restantes. Reserva na agenda não baixa crédito; só o uso registrado na comanda. */
+export function saldoPacote(d: Dados, pacoteId: string) {
+  const p = d.pacotes.find((x) => x.id === pacoteId)
+  const usos = d.usosPacote.filter((u) => u.pacoteId === pacoteId && u.status === 'ativo')
+  const usadosCabelo = usos.filter((u) => u.tipo === 'cabelo').length
+  const usadosBarba = usos.filter((u) => u.tipo === 'barba').length
+  return {
+    usadosCabelo, usadosBarba,
+    restamCabelo: Math.max(0, (p?.creditosCabelo ?? 0) - usadosCabelo),
+    restamBarba: Math.max(0, (p?.creditosBarba ?? 0) - usadosBarba),
+  }
+}
+
+/** Estoque E: inicial + entradas − saídas. */
+export function saldoEstoque(d: Dados, itemId: string) {
+  const p = d.produtos.find((x) => x.itemId === itemId)
+  const movs = d.estoque.filter((m) => m.itemId === itemId && m.status === 'ativo')
+  const entradas = sum(movs.filter((m) => m.tipo === 'Entrada'), (m) => m.quantidade)
+  const saidas = sum(movs.filter((m) => m.tipo === 'Saída'), (m) => m.quantidade)
+  return { inicial: p?.quantidadeInicial ?? 0, entradas, saidas, atual: (p?.quantidadeInicial ?? 0) + entradas - saidas }
+}
+
+/** Dashboard (aba Base + indicadores pedidos no adendo) para um período de datas. */
+export function dashboard(d: Dados, ini: string, fimExclusivo: string) {
+  const linhas = diario(d)
+  const doPeriodo = linhas.filter((l) => between(l.data, ini, fimExclusivo))
+  const faturamento = sum(doPeriodo, (l) => l.valor)
+  const recebido = sum(linhas.filter((l) => between(l.recebidoEm, ini, fimExclusivo)), (l) => l.pago)
+  const comissao = sum(doPeriodo, (l) => l.comissao)
+  const despesas = sum(despesasAtivas(d).filter((x) => between(x.data, ini, fimExclusivo)), (x) => x.valor)
+  const atendimentos = doPeriodo.filter((l) => l.operacao === 'Atendimento').length
+  const receber = sum(aReceber(d), (x) => x.pendente)
+  const porForma = [...new Set(linhas.map((l) => l.pagamento).filter(Boolean))].map((f) => ({
+    forma: f, valor: sum(linhas.filter((l) => between(l.recebidoEm, ini, fimExclusivo) && l.pagamento === f), (l) => l.pago),
+  })).filter((x) => x.valor)
+  return {
+    faturamento, recebido, aReceber: receber, despesas, comissoes: comissao,
+    lucro: round2(faturamento - comissao - despesas), atendimentos, ticket: atendimentos ? round2(faturamento / atendimentos) : 0,
+    porBarbeiro: comissoes(d, ini, fimExclusivo), porForma,
+  }
+}
+
+/** Primeiro dia do mês seguinte (fim exclusivo). */
+export function proximoMes(ano: number, mes: number) {
+  return mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, '0')}-01`
+}
+export const inicioMes = (ano: number, mes: number) => `${ano}-${String(mes).padStart(2, '0')}-01`

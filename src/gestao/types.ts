@@ -1,0 +1,201 @@
+// Modelo de dados da gestão. Os nomes seguem as abas e colunas do "Modelo de gestão BLS".
+// Datas são AAAA-MM-DD (data local da barbearia); valores em reais.
+
+export type SyncStatus = 'pendente' | 'sincronizado' | 'erro'
+
+export type ItemTipo = 'Serviço' | 'Produto' | 'Gorjeta'
+
+/** Formas de pagamento do modelo (Config / validação do Diário). */
+export const PAGAMENTOS = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Fiado', 'Pacote', 'Parceria', 'Presente']
+/** Cada barbearia cadastra as formas que recebe; estas têm regra própria: Fiado (não entra no caixa) e Pacote/Parceria/Presente. */
+export type Pagamento = string
+/** Formas que entram no caixa como dinheiro recebido (aba Entradas), quando a barbearia não cadastrou outras. */
+export const PAGAMENTOS_CAIXA: Pagamento[] = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito']
+export const PAGAMENTOS_ESPECIAIS = ['Fiado', 'Pacote', 'Parceria', 'Presente']
+export type FormaPagamento = { nome: string; ativa: boolean }
+/** Perfil da barbearia escolhido no cadastro. */
+export type Perfil = 'dono_barbeiro' | 'equipe' | 'domicilio'
+export const PERFIS: { v: Perfil; titulo: string; desc: string }[] = [
+  { v: 'dono_barbeiro', titulo: 'Dono e barbeiro', desc: 'Você atende sozinho na sua barbearia ou cadeira.' },
+  { v: 'equipe', titulo: 'Dono com equipe', desc: 'Barbearia com outros profissionais, cada um com sua comissão.' },
+  { v: 'domicilio', titulo: 'Atendimento a domicílio', desc: 'Você vai até o cliente; a agenda guarda o endereço.' },
+]
+export type HorarioDia = { dia: number; aberto: boolean; inicio: string; fim: string }
+/** Formas que permitem comanda com total zero (página de referência). */
+export const PAGAMENTOS_SEM_VALOR: Pagamento[] = ['Pacote', 'Parceria', 'Presente']
+
+/** Coluna O (Operação) do Diário. */
+export type Operacao = 'Atendimento' | 'Item adicional' | 'Entrada de saldo' | 'Venda de pacote'
+
+export type Papel = 'owner' | 'admin' | 'barber'
+
+export type Base = { id: string; criadoEm: string; atualizadoEm: string; sync: SyncStatus; syncErro?: string }
+
+export type Barbeiro = Base & { nome: string; comissaoGeral: number /* 0..1, Config E */; ativo: boolean }
+
+/** Config A–G: serviço/produto com preço, comissão do item (vazia = usa a do barbeiro), duração e tipo. */
+export type ItemCatalogo = Base & {
+  nome: string
+  tipo: ItemTipo
+  preco: number
+  comissaoItem: number | null
+  duracaoMin: number
+  ativo: boolean
+}
+
+export type Cliente = Base & { nome: string; telefone: string; email?: string; endereco?: string; observacoes?: string; ativo: boolean }
+
+export type AgendaStatus = 'Agendado' | 'Feito' | 'Cancelado' | 'Solicitado'
+export type Agendamento = Base & {
+  data: string
+  hora: string // HH:MM
+  clienteId: string
+  barbeiroId: string
+  servicos: string[] // ids do catálogo
+  duracaoMin: number
+  status: AgendaStatus
+  origem: 'app do cliente' | 'gestão' | 'demonstração'
+  endereco?: string
+}
+
+export type ComandaItem = {
+  id: string
+  itemId: string
+  nome: string
+  tipo: ItemTipo
+  valor: number
+  /** Taxa histórica (Diário P). Gravada ao finalizar, para que mudar a Config não recalcule comandas antigas. */
+  taxaHistorica: number | null
+}
+
+export type ComandaStatus = 'finalizada' | 'cancelada'
+export type Comanda = Base & {
+  agendamentoId: string | null
+  data: string // data do atendimento (Diário A)
+  hora: string
+  clienteId: string
+  barbeiroId: string
+  itens: ComandaItem[]
+  pagamento: Pagamento
+  /** Valor pago efetivo (Diário K somado). Fiado = 0. */
+  pago: number
+  /** Recebido em (Diário L). Vazio no fiado. */
+  recebidoEm: string | null
+  pacoteId: string | null
+  status: ComandaStatus
+  canceladaEm?: string
+  motivoCancelamento?: string
+}
+
+/** Movimento de saldo do cliente: "Entrada" (pagamento de fiado / crédito) ou "Saída" (uso de crédito com motivo). */
+export type MovimentoSaldo = Base & {
+  clienteId: string
+  data: string
+  tipo: 'Entrada' | 'Saída'
+  valor: number
+  pagamento: Pagamento | null
+  motivo: string
+  status: 'ativo' | 'cancelado'
+}
+
+export type DespesaTipo = 'Fixa' | 'Variável'
+export type Despesa = Base & {
+  data: string
+  categoria: string
+  tipo: DespesaTipo
+  descricao: string
+  valor: number
+  pagamento: Pagamento
+  status: 'ativa' | 'cancelada'
+}
+
+export type Pacote = Base & {
+  clienteId: string
+  barbeiroId: string
+  nome: string
+  creditosCabelo: number
+  creditosBarba: number
+  vendidoEm: string
+  valor: number
+  pagamento: Pagamento
+  /** Taxa de comissão gravada na venda (Diário P). Vazia = regra atual da Config, como no modelo. */
+  taxaHistorica?: number | null
+  status: 'Ativo' | 'Encerrado' | 'Cancelado'
+}
+export type UsoPacote = Base & { pacoteId: string; comandaId: string | null; data: string; tipo: 'cabelo' | 'barba'; status: 'ativo' | 'cancelado' }
+
+export type Produto = Base & { itemId: string; quantidadeInicial: number }
+export type MovEstoque = Base & { itemId: string; data: string; tipo: 'Entrada' | 'Saída'; quantidade: number; motivo: string; comandaId: string | null; status: 'ativo' | 'cancelado' }
+
+export type CaixaDia = Base & { data: string; estado: 'Aberto' | 'Fechado'; fechadoPor?: string }
+
+export type Meta = Base & { ano: number; mes: number; metaFaturamento: number | null; metaLucro: number | null }
+
+export type Config = {
+  perfil: Perfil
+  ano: number
+  crescimentoMensal: number // Metas e Projeções (ex.: 0,05)
+  agendaIntervalo: number
+  /** Horário de atendimento por dia da semana (0 = domingo). */
+  horarios: HorarioDia[]
+  formasPagamento: FormaPagamento[]
+  categoriasDespesa: string[]
+}
+
+export type Auditoria = { id: string; em: string; por: string; entidade: string; registroId: string; acao: 'criar' | 'editar' | 'cancelar' | 'reabrir'; antes?: unknown; depois?: unknown }
+
+export type Dados = {
+  config: Config
+  barbeiros: Barbeiro[]
+  catalogo: ItemCatalogo[]
+  clientes: Cliente[]
+  agenda: Agendamento[]
+  comandas: Comanda[]
+  saldos: MovimentoSaldo[]
+  despesas: Despesa[]
+  pacotes: Pacote[]
+  usosPacote: UsoPacote[]
+  produtos: Produto[]
+  estoque: MovEstoque[]
+  caixas: CaixaDia[]
+  metas: Meta[]
+  auditoria: Auditoria[]
+}
+
+/** Uma linha da aba Diário (A–P), com o ID do item para a sincronização. */
+export type LinhaDiario = {
+  id: string // ID único da linha (item da comanda ou movimento de saldo)
+  data: string // A
+  cliente: string // B
+  barbeiro: string // C
+  item: string // D
+  tipo: ItemTipo | '' // E
+  valor: number // F
+  pagamento: Pagamento | '' // G
+  comissao: number // H
+  liquido: number // I
+  taxa: number // J
+  pago: number // K
+  recebidoEm: string | null // L
+  comandaId: string // M
+  agendaId: string // N
+  operacao: Operacao // O
+  taxaHistorica: number | null // P
+  barbeiroId: string
+  clienteId: string
+}
+
+/** Categorias de despesa por perfil (Config da planilha usada pelos mentorados: Dono de barbearia, MEI). */
+export const CATEGORIAS_POR_PERFIL: Record<Perfil, string[]> = {
+  equipe: ['Aluguel', 'Energia', 'Água', 'Internet', 'Produtos / Insumos', 'Salários / Pró-labore', 'Marketing', 'Impostos', 'Manutenção', 'Equipamentos', 'Sistema / Agenda', 'Outros'],
+  dono_barbeiro: ['Aluguel da cadeira / espaço', 'Produtos / Insumos', 'Equipamentos e ferramentas', 'Marketing', 'Impostos (MEI)', 'Transporte', 'Cursos e capacitação', 'Outros'],
+  domicilio: ['Produtos / Insumos', 'Equipamentos e ferramentas', 'Transporte', 'Alimentação', 'Marketing', 'Impostos (MEI)', 'Cursos e capacitação', 'Outros'],
+}
+export const horariosPadrao = (): HorarioDia[] => [0, 1, 2, 3, 4, 5, 6].map((dia) => ({ dia, aberto: dia !== 0, inicio: '08:00', fim: dia === 6 ? '18:00' : '20:00' }))
+export const formasPadrao = (): FormaPagamento[] => PAGAMENTOS.map((nome) => ({ nome, ativa: true }))
+
+/** Contrato com o cadastro (organizations.account_kind, migração 20261218260000_perfis). */
+export type AccountKind = 'owner_barber' | 'owner_team' | 'exclusive'
+export const perfilDaConta = (k?: AccountKind | null): Perfil | null => (k === 'owner_barber' ? 'dono_barbeiro' : k === 'owner_team' ? 'equipe' : k === 'exclusive' ? 'domicilio' : null)
+/** organization_members.permissions resolvido por get_my_organizations_v1 (gestor = tudo true). */
+export type PermissoesBarbeiro = Partial<Record<'manage_own_appointments' | 'block_own_hours' | 'edit_own_hours' | 'view_own_commissions' | 'view_own_sales' | 'view_clients', boolean>>
