@@ -45,6 +45,8 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   }, [remoto])
   // O tipo de conta escolhido no cadastro manda no perfil da gestão.
   useEffect(() => { if (perfilConta && perfilConta !== st.getEstado().dados.config.perfil) st.salvarPerfil(perfilConta, false) }, [perfilConta])
+  // Sem equipe, o dono é o único barbeiro: criado sozinho, sem a tela de adicionar barbeiros.
+  useEffect(() => { if (d.config.perfil !== 'equipe' && !d.barbeiros.some((b) => b.ativo) && st.getEstado().nuvem !== 'carregando') st.garantirBarbeiroSolo(orgName === 'Sua barbearia' || orgName === 'Barbearia piloto' ? 'Eu' : orgName) }, [d.config.perfil, d.barbeiros, orgName])
   const [tela, setTelaBruta] = useState<Tela>('Agenda')
   const [historico, setHistorico] = useState<Tela[]>([])
   const [menuAberto, setMenuAberto] = useState(false)
@@ -574,7 +576,7 @@ function Config({ ctx }: { ctx: Ctx }) {
   const WD = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
   const solo = c.perfil !== 'equipe'
   const passos = [
-    { ok: d.barbeiros.some((b) => b.ativo), t: solo ? 'Cadastre seu nome como barbeiro' : 'Cadastre os barbeiros da equipe' },
+    ...(solo ? [] : [{ ok: d.barbeiros.some((b) => b.ativo), t: 'Cadastre os barbeiros da equipe' }]),
     { ok: d.catalogo.some((x) => x.tipo === 'Serviço' && x.ativo), t: 'Cadastre seus serviços e preços' },
     { ok: c.horarios.some((h) => h.aberto), t: 'Defina o horário de atendimento' },
     { ok: c.formasPagamento.some((f) => f.ativa), t: 'Escolha as formas de pagamento que você aceita' },
@@ -622,14 +624,14 @@ function Config({ ctx }: { ctx: Ctx }) {
           </div>
         ))}
       </div>
-      <h3>{solo ? 'Barbeiro' : 'Barbeiros'}</h3>
+      {!solo && <><h3>Barbeiros</h3>
       <div className="g-box">
-        <small>{solo ? 'Você é o barbeiro. O % geral vale para serviços sem regra própria (use 100% se a renda é toda sua).' : '% geral de comissão: vale para serviços sem regra própria.'}</small>
+        <small>% geral de comissão: vale para serviços sem regra própria.</small>
         {d.barbeiros.map((b) => (
           <div className="g-record" key={b.id}><span>{b.nome}<small>{pct(b.comissaoGeral)}{b.ativo ? '' : ' · inativo'} · <SyncBadge s={b.sync} /></small></span>{!ro && <button onClick={() => setEditBar(b.id)}>Editar</button>}</div>
         ))}
-        {!ro && (!solo || !d.barbeiros.some((b) => b.ativo)) && <button onClick={() => setEditBar('novo')}>+ barbeiro</button>}
-      </div>
+        {!ro && <button onClick={() => setEditBar('novo')}>+ barbeiro</button>}
+      </div></>}
       <h3>Formas de pagamento</h3>
       <div className="g-box">
         <small>Marque as que você aceita. Fiado, Pacote, Parceria e Presente sempre ficam disponíveis na comanda.</small>

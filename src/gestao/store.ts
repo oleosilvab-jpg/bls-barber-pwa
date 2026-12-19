@@ -382,6 +382,13 @@ export function salvarBarbeiro(p: { id?: string; nome: string; comissaoGeral: nu
   gravar('barbeiros', { ...(atual ?? { criadoEm: agora() }), ...p, id: p.id ?? novoId('bar') } as Dados['barbeiros'][number], atual ? 'editar' : 'criar')
   emitir()
 }
+/** Dono e barbeiro / domicílio: o próprio dono é o único barbeiro, criado automaticamente (sem tela de cadastro). */
+export function garantirBarbeiroSolo(nome: string) {
+  if (estado.dados.config.perfil === 'equipe' || estado.dados.barbeiros.some((b) => b.ativo)) return
+  const inativo = estado.dados.barbeiros[0]
+  gravar('barbeiros', { ...(inativo ?? { id: novoId('bar'), criadoEm: agora(), comissaoGeral: 1 }), nome: inativo?.nome ?? nome, ativo: true } as Dados['barbeiros'][number], inativo ? 'editar' : 'criar')
+  emitir()
+}
 export function salvarConfig(p: Partial<Dados['config']>) {
   estado.dados = { ...estado.dados, config: { ...estado.dados.config, ...p } }
   emitir()
