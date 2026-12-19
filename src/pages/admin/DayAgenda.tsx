@@ -29,7 +29,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
   const [appts, setAppts] = useState<Appt[]>([])
   const [blocks, setBlocks] = useState<Block[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [booking, setBooking] = useState<string | null>(null)
+  const [booking, setBooking] = useState<{ time: string; fit: boolean } | null>(null)
   const [open, setOpen] = useState<Appt | null>(null)
 
   useEffect(() => {
@@ -85,6 +85,11 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
   }
 
   const isToday = date === todayISO()
+  // Encaixe: hoje sugere o próximo horário redondo; outro dia, o início do expediente.
+  const fitDefault = () => {
+    if (isToday) { const d = new Date(); const m = Math.ceil((d.getHours() * 60 + d.getMinutes()) / 5) * 5; return toHM(Math.min(m, 23 * 60 + 55)) }
+    return toHM(rows[0]?.m ?? 9 * 60)
+  }
   const total = appts.filter((a) => a.status !== 'pending').reduce((s, a) => s + Number(a.services?.price ?? 0), 0)
 
   return (
@@ -98,7 +103,10 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
         </label>
         <button className="chip" onClick={() => setDate(addDays(date, 1))} aria-label="Próximo dia">›</button>
       </div>
-      {!isToday && <button className="link left" onClick={() => setDate(todayISO())}>Voltar para hoje</button>}
+      <div className="actions">
+        <button className="btn small" disabled={isToday} onClick={() => setDate(todayISO())}>Hoje</button>
+        {canBook && <button className="btn small primary" onClick={() => setBooking({ time: fitDefault(), fit: true })}>Encaixe</button>}
+      </div>
       {pros.length > 1 && (
         <div className="chips">{pros.map((p) => <button key={p.id} className={'chip' + (p.id === pro ? ' on' : '')} onClick={() => setPro(p.id)}>{p.display_name}</button>)}</div>
       )}
@@ -110,7 +118,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
       <div className="slots-day">
         {rows.map((r) => {
           // Toda linha abre o agendamento (inclusive horário passado, para controle da agenda).
-          const book = canBook ? () => setBooking(toHM(r.m)) : undefined
+          const book = canBook ? () => setBooking({ time: toHM(r.m), fit: false }) : undefined
           return (
             <div key={r.m} className={'slot-row' + (r.inHours ? '' : ' out') + (r.past ? ' past' : '') + (canBook ? ' bookable' : '')}
               onClick={book} role={canBook ? 'button' : undefined} tabIndex={canBook ? 0 : undefined}
@@ -153,14 +161,15 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
       )}
 
       {booking && pro && (
-        <BookingModal org={org} pro={pro} proName={pros.find((p) => p.id === pro)?.display_name} date={date} time={booking}
+        <BookingModal org={org} pro={pro} proName={pros.find((p) => p.id === pro)?.display_name} date={date} time={booking.time} fitIn={booking.fit}
           onClose={() => setBooking(null)} onSaved={() => { setBooking(null); load() }} />
       )}
     </div>
   )
 }
 
-function BookingModal({ org, pro, proName, date, time, onClose, onSaved }: { org: string; pro: string; proName?: string; date: string; time: string; onClose: () => void; onSaved: () => void }) {
+function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, onSaved }: { org: string; pro: string; proName?: string; date: string; time: string; fitIn?: boolean; onClose: () => void; onSaved: () => void }) {
+  const [fit, setFit] = useState(fitIn)
   const [clients, setClients] = useState<Client[]>([])
   const [services, setServices] = useState<Svc[]>([])
   const [q, setQ] = useState('')
@@ -190,9 +199,9 @@ function BookingModal({ org, pro, proName, date, time, onClose, onSaved }: { org
     if (!client) return setError('Escolha o cliente.')
     if (!chosen.length) return setError('Escolha pelo menos um serviço.')
     setBusy(true); setError(null)
-    const { error } = await supabase.rpc('create_manual_appointment_v1', {
+    const { error } = await supabase.rpc('create_manual_appointment_v2', {
       p_organization_id: org, p_professional_id: pro, p_client_id: client.id, p_starts_at: spToIso(date, at),
-      p_service_ids: chosen.map((s) => s.id), p_notes: notes || null,
+      p_service_ids: chosen.map((s) => s.id), p_notes: notes || null, p_fit_in: fit,
     })
     setBusy(false)
     if (error) return setError(errorMessage(error))
@@ -200,8 +209,9 @@ function BookingModal({ org, pro, proName, date, time, onClose, onSaved }: { org
   }
 
   return (
-    <Modal title="Novo agendamento" onClose={onClose}>
+    <Modal title={fit ? 'Encaixe' : 'Novo agendamento'} onClose={onClose}>
       <form className="stack" onSubmit={save}>
+        {fit && <p className="note">Encaixe: entra na agenda mesmo se o horário já estiver ocupado ou bloqueado.</p>}
         <div className="grid2">
           <label>Dia<input value={longDate(date)} readOnly className="cap" /></label>
           <label>Horário<input type="time" step="300" required value={at} onChange={(e) => setAt(e.target.value)} /></label>
@@ -238,7 +248,10 @@ function BookingModal({ org, pro, proName, date, time, onClose, onSaved }: { org
         <label>Observação<input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opcional" /></label>
         {chosen.length > 0 && <p className="note">{at} às {end} · {minutes} min · {brl(price)}</p>}
         {error && <p className="alert">{error}</p>}
-        <button className="btn primary" disabled={busy}>{busy ? 'Agendando…' : 'Confirmar agendamento'}</button>
+        {error && !fit && /ocupado|bloqueado/i.test(error) && (
+          <button type="button" className="btn ghost" onClick={() => { setFit(true); setError(null) }}>Fazer como encaixe</button>
+        )}
+        <button className="btn primary" disabled={busy}>{busy ? 'Agendando…' : fit ? 'Confirmar encaixe' : 'Confirmar agendamento'}</button>
       </form>
       {newClient && <ClientForm org={org} onClose={() => setNewClient(false)} onSaved={(c) => {
         setNewClient(false); setClients((l) => l.some((x) => x.id === c.id) ? l : [...l, c]); setClient(c)
