@@ -1,7 +1,7 @@
 {
   "name": "BLS Barber ADM",
   "short_name": "BLS ADM",
-  "description": "Administração da plataforma BLS: cadastros, profissionais e financeiro.",
+  "description": "BLS Barber ADM: barbearias cadastradas, gestão, mensalidades e financeiro.",
   "lang": "pt-BR",
   "id": "./",
   "start_url": "./",

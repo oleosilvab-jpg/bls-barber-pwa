@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../lib/supabase'
+import SheetButtons from './adm/SheetButtons'
 
 type Overview = {
   organization_id: string; organization_name: string; owner_email: string | null; organization_status: string
@@ -26,7 +27,8 @@ const dateBR = (d: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
 const planName = (c: string | null) => (c === 'white_label' ? 'White Label' : 'Padrão')
 
-export default function Finance() {
+/** part='prices': só a tabela de preços (Configurações do ADM). */
+export default function Finance({ part = 'main' }: { part?: 'main' | 'prices' } = {}) {
   const [orgs, setOrgs] = useState<Overview[] | null>(null)
   const [pays, setPays] = useState<Payment[]>([])
   const [plans, setPlans] = useState<Plan[]>([])
@@ -95,18 +97,13 @@ export default function Finance() {
     if (error) setError(errorMessage(error)); else { setOk('Preço salvo.'); load() }
   }
 
-  function exportCsv() {
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const head = ['Data do pagamento', 'Barbearia', 'E-mail do dono', 'Plano', 'Valor', 'Forma', 'Dias', 'Acesso até', 'Observação', 'Estornado']
-    const lines = shownPays.map((p) => [dateBR(p.paid_at), p.organization_name, p.owner_email, planName(p.plan_code), (p.amount_cents / 100).toFixed(2).replace('.', ','),
-      METHODS[p.method] ?? p.method, p.days, dateBR(p.period_end), p.note, p.voided_at ? 'sim' : ''].map(esc).join(';'))
-    const blob = new Blob(['\ufeff' + [head.map(esc).join(';'), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `financeiro-bls-${today()}.csv`
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
+  const paymentsSheet = () => ({
+    name: 'pagamentos-bls',
+    head: ['Data do pagamento', 'Barbearia', 'E-mail do dono', 'Plano', 'Valor (R$)', 'Forma', 'Dias', 'Acesso até', 'Observação', 'Estornado'],
+    rows: shownPays.map((p) => [dateBR(p.paid_at), p.organization_name, p.owner_email, planName(p.plan_code), (p.amount_cents / 100).toFixed(2).replace('.', ','),
+      METHODS[p.method] ?? p.method, p.days, dateBR(p.period_end), p.note, p.voided_at ? 'sim' : '']),
+  })
+
 
   const valid = pays.filter((p) => !p.voided_at)
   const month = today().slice(0, 7)
@@ -126,6 +123,24 @@ export default function Finance() {
     if (o.days_left <= 5) return ['pending', `Vence em ${o.days_left} dia(s)`]
     return ['approved', 'Em dia']
   }
+
+  const priceTable = (
+      <section className="stack tight">
+        <h2>Tabela de preços</h2>
+        <div className="card stack tight">
+          {plans.map((pl) => (
+            <div key={pl.code} className="row">
+              <label style={{ flex: 1 }}>{pl.name} (R$/mês)
+                <input inputMode="decimal" value={prices[pl.code] ?? ''} onChange={(e) => setPrices({ ...prices, [pl.code]: e.target.value })} placeholder="0,00" />
+              </label>
+              <button className="btn small" onClick={() => savePrice(pl)}>Salvar</button>
+            </div>
+          ))}
+          <p className="muted small">O preço de cada barbearia é calculado sozinho pelo tipo de conta e pelo tamanho da equipe, e já vem preenchido quando você registra um pagamento.</p>
+        </div>
+      </section>
+  )
+  if (part === 'prices') return <div className="stack">{error && <p className="alert">{error}</p>}{ok && <p className="card small">{ok}</p>}{priceTable}</div>
 
   return (
     <div className="stack">
@@ -204,8 +219,8 @@ export default function Finance() {
       <section className="stack tight">
         <div className="row">
           <h2>Histórico de pagamentos</h2>
-          <button className="btn small ghost" disabled={!shownPays.length} onClick={exportCsv}>Exportar planilha</button>
         </div>
+        <SheetButtons disabled={!shownPays.length} sheet={paymentsSheet} />
         <select value={filterOrg} onChange={(e) => setFilterOrg(e.target.value)}>
           <option value="">Todas as barbearias</option>
           {(orgs ?? []).filter((o) => o.payments_count > 0).map((o) => <option key={o.organization_id} value={o.organization_id}>{o.organization_name}</option>)}
@@ -229,20 +244,6 @@ export default function Finance() {
         </div>
       </section>
 
-      <section className="stack tight">
-        <h2>Tabela de preços</h2>
-        <div className="card stack tight">
-          {plans.map((pl) => (
-            <div key={pl.code} className="row">
-              <label style={{ flex: 1 }}>{pl.name} (R$/mês)
-                <input inputMode="decimal" value={prices[pl.code] ?? ''} onChange={(e) => setPrices({ ...prices, [pl.code]: e.target.value })} placeholder="0,00" />
-              </label>
-              <button className="btn small" onClick={() => savePrice(pl)}>Salvar</button>
-            </div>
-          ))}
-          <p className="muted small">O preço de cada barbearia é calculado sozinho pelo tipo de conta e pelo tamanho da equipe, e já vem preenchido quando você registra um pagamento.</p>
-        </div>
-      </section>
     </div>
   )
 }

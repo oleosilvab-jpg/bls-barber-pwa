@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../lib/supabase'
+import SheetButtons from './adm/SheetButtons'
 
 type Pro = {
   membership_id: string; user_id: string | null; full_name: string | null; email: string | null; phone: string | null
@@ -66,19 +67,13 @@ export default function Professionals() {
         .some((v) => v?.toLowerCase().includes(term))
     })
 
-  function exportCsv() {
-    const head = ['Nome', 'E-mail', 'Telefone', 'Função', 'Barbearia', 'Link', 'Cidade', 'Plano', 'Situação do plano', 'Vencimento', 'Dias restantes', 'Acesso ativo', 'Entrou em', 'Último acesso']
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const lines = shown.map((p) => [p.full_name, p.email, p.phone, ROLE[p.role] ?? p.role, p.organization_name, '/' + p.organization_slug, p.city,
+  const sheet = () => ({
+    name: 'profissionais-bls',
+    head: ['Nome', 'E-mail', 'Telefone', 'Função', 'Barbearia', 'Link', 'Cidade', 'Plano', 'Situação do plano', 'Vencimento', 'Dias restantes', 'Acesso ativo', 'Entrou em', 'Último acesso'],
+    rows: shown.map((p) => [p.full_name, p.email, p.phone, ROLE[p.role] ?? p.role, p.organization_name, '/' + p.organization_slug, p.city,
       p.plan_code === 'white_label' ? 'White Label' : 'Padrão', p.plan_status, fmt(p.current_period_end), p.days_left ?? '', p.access_active ? 'sim' : 'não',
-      fmt(p.joined_at), fmt(p.last_sign_in_at)].map(esc).join(';'))
-    const blob = new Blob(['\ufeff' + [head.map(esc).join(';'), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `profissionais-bls-${new Date().toISOString().slice(0, 10)}.csv`
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
+      fmt(p.joined_at), fmt(p.last_sign_in_at)]),
+  })
 
   const chip = (f: Filter, text: string) => (
     <button type="button" className={'chip' + (filter === f ? ' on' : '')} onClick={() => setFilter(f)}>{text} ({counts[f]})</button>
@@ -86,10 +81,8 @@ export default function Professionals() {
 
   return (
     <div className="stack">
-      <div className="row">
-        <h1>Profissionais</h1>
-        <button className="btn small ghost" disabled={!shown.length} onClick={exportCsv}>Exportar planilha</button>
-      </div>
+      <h1>Profissionais</h1>
+      <SheetButtons disabled={!shown.length} sheet={sheet} />
       {error && <p className="alert">{error}</p>}
       <div className="stats">
         <div className="card stat"><b>{counts.all}</b><span className="muted small">perfis</span></div>

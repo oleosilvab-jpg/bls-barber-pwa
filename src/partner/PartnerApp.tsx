@@ -7,7 +7,7 @@ import Admin from '../pages/admin/Admin'
 import { supabase } from '../lib/supabase'
 import Register from './Register'
 import Start from './Start'
-import BlsAdmin from './BlsAdmin'
+import BlsAdmin, { AdmTabs } from './BlsAdmin'
 import Agenda from '../pages/admin/Agenda'
 import { permsOf, useMyOrg } from '../lib/myOrgs'
 import { useMySubscription } from '../lib/subscription'
@@ -74,7 +74,7 @@ export default function PartnerApp() {
           <section className="hero">
             <p className="eyebrow">Equipe BLS</p>
             <h1>BLS Barber ADM</h1>
-            <p className="muted">Cadastros, profissionais, mensalidades e financeiro da plataforma.</p>
+            <p className="muted">Barbearias cadastradas, gestão, mensalidades e financeiro da plataforma.</p>
           </section>
           <Login />
         </div>
@@ -83,7 +83,7 @@ export default function PartnerApp() {
     if (!blsAdminReady) return <Shell><div className="card skeleton" /></Shell>
     if (!blsAdmin) return <Shell><p className="alert">Esta conta não tem acesso ao BLS Barber ADM.</p></Shell>
     return (
-      <Shell>
+      <Shell tabs={<AdmTabs />}>
         <Routes>
           <Route path="/bls/*" element={<BlsAdmin />} />
           <Route path="*" element={<Navigate to="/bls" replace />} />
@@ -109,9 +109,10 @@ export default function PartnerApp() {
             </section>
           ) : (
             <section className="hero">
-              <p className="eyebrow">Para barbearias e barbeiros</p>
-              <h1>Receba agendamentos pelo app</h1>
+              <p className="eyebrow">Gestão para barbearias</p>
+              <h1>O melhor app de gestão para barbearias</h1>
               <ul className="perks">
+                <li>Agenda, equipe, comissões e caixa num só lugar</li>
                 <li>Seus clientes encontram você pelo nome ou pela região</li>
                 <li>Você define serviços, preços e horários</li>
                 <li>Aprova, remarca e acompanha a agenda pelo celular</li>
@@ -134,7 +135,7 @@ export default function PartnerApp() {
     return (
       <Shell tabs={adminTab ? <><NavLink to="/" end>Cadastro</NavLink>{adminTab}</> : undefined}>
         <Routes>
-          {blsAdmin && <Route path="/bls/*" element={<BlsAdmin />} />}
+          {blsAdmin && <Route path="/bls/*" element={<BlsAdmin topTabs />} />}
           {inviteRoute}
           <Route path="*" element={<Register fixed={MODE === 'exclusive' ? 'exclusive' : undefined} />} />
         </Routes>
@@ -147,7 +148,7 @@ export default function PartnerApp() {
     return (
       <Shell tabs={adminTab ? <><NavLink to="/" end>Acesso</NavLink>{adminTab}</> : undefined}>
         <Routes>
-          {blsAdmin && <Route path="/bls/*" element={<BlsAdmin />} />}
+          {blsAdmin && <Route path="/bls/*" element={<BlsAdmin topTabs />} />}
           <Route path="*" element={<Renew org={membership.organization_id} sub={sub} isManager={isManager} onSent={reloadSub} />} />
         </Routes>
       </Shell>
@@ -207,7 +208,7 @@ export default function PartnerApp() {
       <Routes>
         <Route path="/configurar" element={<Start org={membership.organization_id} />} />
         <Route path="/painel/*" element={<Admin agendaView="today" />} />
-        {blsAdmin && <Route path="/bls/*" element={<BlsAdmin />} />}
+        {blsAdmin && <Route path="/bls/*" element={<BlsAdmin topTabs />} />}
         {inviteRoute}
         <Route path="*" element={<Navigate to="/painel" replace />} />
       </Routes>

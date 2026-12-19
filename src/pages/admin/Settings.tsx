@@ -8,22 +8,29 @@ export default function Settings({ org }: { org: string }) {
   const [id, setId] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [loc, setLoc] = useState({ city: '', region: '' })
+  const [loc, setLoc] = useState({ city: '', region: '', address: '', phone: '' })
   const [slug, setSlug] = useState('')
   const [locMsg, setLocMsg] = useState<string | null>(null)
 
   useEffect(() => {
     supabase.from('app_settings').select('id, travel_minutes, barbers_manage_own_appointments').eq('organization_id', org).maybeSingle()
       .then(({ data }) => { if (data) { setId(data.id); setTravel(data.travel_minutes ?? 30); setBarbersManage(data.barbers_manage_own_appointments ?? true) } })
-    supabase.from('organizations').select('slug, city, region').eq('id', org).maybeSingle()
-      .then(({ data }) => { if (data) { setSlug(data.slug); setLoc({ city: data.city ?? '', region: data.region ?? '' }) } })
+    supabase.from('organizations').select('slug, city, region, address, phone').eq('id', org).maybeSingle()
+      .then(async ({ data, error }) => {
+        // Banco sem endereço/telefone ainda: lê só a região.
+        if (error) ({ data } = await supabase.from('organizations').select('slug, city, region').eq('id', org).maybeSingle() as never)
+        const d = data as { slug: string; city: string | null; region: string | null; address?: string | null; phone?: string | null } | null
+        if (d) { setSlug(d.slug); setLoc({ city: d.city ?? '', region: d.region ?? '', address: d.address ?? '', phone: d.phone ?? '' }) }
+      })
   }, [org])
 
   async function saveLoc(e: React.FormEvent) {
     e.preventDefault()
     setLocMsg(null); setError(null)
-    const { error } = await supabase.from('organizations').update({ city: loc.city.trim() || null, region: loc.region.trim() || null }).eq('id', org)
-    if (error) setError(errorMessage(error)); else setLocMsg('Região salva. Os clientes já encontram você pela busca.')
+    const { error } = await supabase.from('organizations').update({
+      city: loc.city.trim() || null, region: loc.region.trim() || null, address: loc.address.trim() || null, phone: loc.phone.trim() || null,
+    }).eq('id', org)
+    if (error) setError(errorMessage(error)); else setLocMsg('Dados salvos. Os clientes já encontram você pela busca.')
   }
 
   async function save(e: React.FormEvent) {
@@ -40,12 +47,14 @@ export default function Settings({ org }: { org: string }) {
     <div className="stack">
       <h2>Ajustes</h2>
       <form className="card stack" onSubmit={saveLoc}>
-        <strong>Onde você atende</strong>
+        <strong>Endereço e contato</strong>
         <p className="muted small">Os clientes encontram sua barbearia buscando por esses nomes.</p>
         <label>Cidade<input value={loc.city} onChange={(e) => setLoc({ ...loc, city: e.target.value })} placeholder="Ex.: São Paulo" /></label>
         <label>Região ou bairros<input value={loc.region} onChange={(e) => setLoc({ ...loc, region: e.target.value })} placeholder="Ex.: Zona Sul, Moema, Vila Mariana" /></label>
+        <label>Endereço<input value={loc.address} onChange={(e) => setLoc({ ...loc, address: e.target.value })} placeholder="Rua, número e bairro (deixe em branco se atende só a domicílio)" /></label>
+        <label>Telefone da barbearia<input type="tel" inputMode="tel" value={loc.phone} onChange={(e) => setLoc({ ...loc, phone: e.target.value })} placeholder="(11) 99999-9999" /></label>
         {locMsg && <p className="note">{locMsg}</p>}
-        <button className="btn primary">Salvar região</button>
+        <button className="btn primary">Salvar endereço e contato</button>
       </form>
       <form className="card stack" onSubmit={save}>
         <label>Tempo de deslocamento entre clientes (min)

@@ -38,6 +38,7 @@ export default function Shops() {
   return (
     <div className="stack">
       <div>
+        <p className="eyebrow">A barbearia mais próxima de você</p>
         <h1>Escolha onde cortar</h1>
         <p className="muted">Barbearias com ponto fixo ou barbeiros que vão até você. Busque pelo nome ou pela sua região.</p>
       </div>

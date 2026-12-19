@@ -1,7 +1,7 @@
 {
   "name": "BLS Barber Pro",
   "short_name": "BLS Pro",
-  "description": "Para barbeiros e barbearias: serviços, horários, equipe e agenda.",
+  "description": "Gestão para barbearias: o melhor app de gestão para barbearias, com agenda, equipe e clientes.",
   "lang": "pt-BR",
   "id": "./",
   "start_url": "./",
