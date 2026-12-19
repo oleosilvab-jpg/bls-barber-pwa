@@ -5,10 +5,14 @@ const KEY = 'bls.org'
 const listeners = new Set<() => void>()
 let current: OrgChoice | null = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') } catch { return null } })()
 
-// Link direto da barbearia: #/b/<slug>. Guardado já ao abrir, para sobreviver ao login.
-const direct = window.location.hash.match(/^#\/b\/([a-z0-9-]+)/i)
+// Endereço da barbearia: blsbarber.com.br/<slug> (ou o link antigo #/b/<slug>).
+// Guardado já ao abrir, para sobreviver ao login.
+const RESERVED = new Set(['index.html', 'barbearia', 'assets'])
+const fromPath = window.location.pathname.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/)
+const pathSlug = fromPath && !RESERVED.has(fromPath[1]) ? fromPath[1] : null
+const direct = window.location.hash.match(/^#\/b\/([a-z0-9-]+)/i)?.[1] ?? (pathSlug && !window.location.hash ? pathSlug : null)
 if (direct) {
-  const slug = direct[1].toLowerCase()
+  const slug = direct.toLowerCase()
   if (!current || current.slug !== slug) {
     current = { slug, name: '' }
     localStorage.setItem(KEY, JSON.stringify(current))
@@ -27,4 +31,19 @@ export function setOrg(o: OrgChoice | null) {
 
 export function useOrg(): OrgChoice | null {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => current)
+}
+
+/** Endereço público da barbearia no app do cliente (blsbarber.com.br/<slug>). */
+export function publicOrgUrl(slug: string, base = window.location.origin): string {
+  return base.replace(/\/$/, '') + '/' + slug
+}
+
+// Subdomínio (slug.blsbarber.com.br) ou domínio próprio White Label: o banco diz qual barbearia é,
+// e só responde por domínios verificados pela equipe BLS.
+const PLATFORM_HOSTS = /(^localhost$)|(^127\.)|(\.vercel\.app$)|(^(www\.)?blsbarber\.com\.br$)/
+export async function resolveHostOrg(rpc: (host: string) => Promise<string | null>) {
+  const host = window.location.hostname.toLowerCase()
+  if (PLATFORM_HOSTS.test(host) || direct) return
+  const slug = await rpc(host)
+  if (slug && current?.slug !== slug) setOrg({ slug, name: '' })
 }

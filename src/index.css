@@ -83,8 +83,8 @@ button { font: inherit; color: inherit; }
 
 label { display: flex; flex-direction: column; gap: 6px; font-size: .9rem; font-weight: 600; }
 label.check { flex-direction: row; align-items: center; gap: 10px; }
-input, textarea { font: inherit; font-size: 16px; color: var(--text); background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; width: 100%; font-weight: 400; }
-input:focus, textarea:focus { outline: 2px solid var(--gold); outline-offset: -1px; }
+input, textarea, select { font: inherit; font-size: 16px; color: var(--text); background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; width: 100%; font-weight: 400; }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--gold); outline-offset: -1px; }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--gold); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .grid3 { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; }
@@ -117,3 +117,16 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--gold); }
 .link-box { display: block; background: var(--surface2); padding: 10px; border-radius: 8px; font-size: .8rem; word-break: break-all; }
 section[id] { scroll-margin-top: 72px; }
 .link.left { align-self: flex-start; padding: 0; font-size: .9rem; }
+
+.brand.custom { display: flex; align-items: center; gap: 8px; letter-spacing: 0; }
+.brand.custom img { height: 30px; width: auto; max-width: 120px; object-fit: contain; border-radius: 6px; }
+.brand .powered { font-family: system-ui, sans-serif; font-size: .7rem; color: var(--muted); }
+.swatch { display: flex; gap: 10px; align-items: center; }
+.swatch input[type=color] { width: 44px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; }
+.logo-preview { height: 56px; width: auto; max-width: 200px; object-fit: contain; background: var(--surface2); border-radius: 8px; padding: 6px; }
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+@media (min-width: 640px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+.stat { display: flex; flex-direction: column; gap: 2px; padding: 12px; }
+.stat b { font-size: 1.5rem; color: var(--gold); }
+.pay-form { border-color: var(--gold); }
+.void { text-decoration: line-through; opacity: .6; }
