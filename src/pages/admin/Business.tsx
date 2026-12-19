@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
+import { Areas } from './Team'
 
 type F = { name: string; city: string; region: string; address: string; phone: string }
 
 /** Dados do estabelecimento: nome, endereço, telefone e região de busca. */
-export default function Business({ org }: { org: string }) {
+export default function Business({ org, exclusive = false }: { org: string; exclusive?: boolean }) {
   const [f, setF] = useState<F>({ name: '', city: '', region: '', address: '', phone: '' })
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -22,7 +23,8 @@ export default function Business({ org }: { org: string }) {
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
-    if (f.name.trim().length < 2) return setError('Informe o nome do estabelecimento.')
+    if (f.name.trim().length < 2) return setError(exclusive ? 'Informe seu nome profissional.' : 'Informe o nome do estabelecimento.')
+    if (exclusive && f.phone.replace(/\D/g, '').length < 10) return setError('Informe um telefone com DDD.')
     setBusy(true); setError(null); setMsg(null)
     const { error } = await supabase.from('organizations').update({
       name: f.name.trim(), city: f.city.trim() || null, region: f.region.trim() || null, address: f.address.trim() || null, phone: f.phone.trim() || null,
@@ -30,6 +32,22 @@ export default function Business({ org }: { org: string }) {
     setBusy(false)
     if (error) setError(errorMessage(error)); else setMsg('Dados salvos.')
   }
+
+  if (exclusive) return (
+    <div className="stack">
+      <form className="stack" onSubmit={save}>
+        <h2>Meus dados</h2>
+        <label>Nome profissional<input required value={f.name} onChange={set('name')} placeholder="Como os clientes vão ver você" /></label>
+        <label>Telefone (WhatsApp)<input required type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} placeholder="(11) 99999-9999" /></label>
+        {error && <p className="alert">{error}</p>}
+        {msg && <p className="note">{msg}</p>}
+        <button className="btn primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar dados'}</button>
+      </form>
+      <hr className="sep" />
+      <p className="muted small">Você atende a domicílio, então não precisa de endereço. Cadastre abaixo as cidades e bairros onde atende: é por eles que os clientes encontram você.</p>
+      <Areas org={org} />
+    </div>
+  )
 
   return (
     <form className="stack" onSubmit={save}>
