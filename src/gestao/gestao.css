@@ -137,3 +137,9 @@
 /* Comanda dentro da janela da agenda do app */
 .gestao.g-embed{min-height:0;background:transparent}
 .g-embed > h2{display:none}
+.g-caixa > h2{display:block}
+/* Caixa dentro do app: botões de lançamento em duas colunas */
+.g-lancar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.g-caixa > .g-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.g-caixa > .g-metrics div{padding:8px}
+.g-caixa > .g-metrics strong{font-size:.95rem}

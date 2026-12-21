@@ -35,7 +35,7 @@ export default function Start({ org, base = '/painel/conta', exclusive = false }
     exclusive
       ? { done: !!info?.phone, title: 'Seus dados de contato', sub: info?.phone ? 'Nome e telefone preenchidos' : 'Informe seu telefone (WhatsApp)', to: base + '/dados', cta: info?.phone ? 'Editar' : 'Preencher' }
       : { done: !!info?.phone && !!info?.address, title: 'Dados da barbearia', sub: info?.phone && info?.address ? [info.region, info.city].filter(Boolean).join(' · ') || 'Endereço e telefone preenchidos' : 'Informe o endereço e o telefone', to: base + '/dados', cta: info?.phone && info?.address ? 'Editar' : 'Preencher' },
-    ...(exclusive ? [{ done: (areas ?? 0) > 0, title: 'Região de atendimento', sub: areas ? `${areas} ${areas > 1 ? 'regiões cadastradas' : 'região cadastrada'}` : 'Diga em quais cidades e bairros você atende', to: base + '/dados', cta: areas ? 'Editar' : 'Definir' }] : []),
+    ...(exclusive ? [{ done: (areas ?? 0) > 0, title: 'Região de atendimento', sub: areas ? `${areas} ${areas > 1 ? 'regiões cadastradas' : 'região cadastrada'}` : 'Diga em quais cidades e bairros você atende', to: base + '/regioes', cta: areas ? 'Editar' : 'Definir' }] : []),
     { done: (services ?? 0) > 0, title: 'Serviços e preços', sub: services ? `${services} serviço${services > 1 ? 's' : ''} ativo${services > 1 ? 's' : ''}` : 'Cadastre pelo menos um serviço', to: base.replace(/\/conta$/, '') + '/servicos', cta: services ? 'Editar' : 'Adicionar' },
     { done: (hours ?? 0) > 0, title: 'Dias e horários de atendimento', sub: hours ? `${hours} dia${hours > 1 ? 's' : ''} por semana` : 'Marque os dias em que você atende', to: base + '/horarios', cta: hours ? 'Editar' : 'Definir' },
   ]

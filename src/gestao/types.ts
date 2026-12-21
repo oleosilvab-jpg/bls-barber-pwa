@@ -92,6 +92,7 @@ export type Comanda = Base & {
 
 /** Movimento de saldo do cliente: "Entrada" (pagamento de fiado / crédito) ou "Saída" (uso de crédito com motivo). */
 export type MovimentoSaldo = Base & {
+  /** Vazio na entrada avulsa do caixa (sem cliente): o motivo descreve a entrada. */
   clienteId: string
   data: string
   tipo: 'Entrada' | 'Saída'

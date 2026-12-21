@@ -111,3 +111,14 @@ test('Dashboard do mês', () => {
   const x = c.dashboard(dadosDemo(), '2030-05-01', '2030-06-01')
   assert.deepEqual([x.faturamento, x.recebido, x.aReceber, x.despesas, x.comissoes, x.lucro, x.atendimentos, x.ticket], [265, 217, 33, 31, 144, 90, 2, 132.5])
 })
+
+test('Entrada avulsa (sem cliente) entra no recebido do dia, com a descrição, e não mexe no saldo de ninguém', () => {
+  const d = dadosDemo()
+  const antes = c.caixaDia(d, '2030-05-17')
+  const saldos = d.clientes.map((x) => c.saldoCliente(d, x.id))
+  d.saldos.push({ id: 's2', criadoEm: '', atualizadoEm: '', sync: 'pendente', clienteId: '', data: '2030-05-17', tipo: 'Entrada', valor: 25, pagamento: 'Pix', motivo: 'Aluguel da cadeira', status: 'ativo' })
+  const k = c.caixaDia(d, '2030-05-17')
+  assert.deepEqual([k.recebido, k.atendimentos], [antes.recebido + 25, antes.atendimentos])
+  assert.equal(c.diario(d).find((l) => l.id === 's2')!.item, 'Aluguel da cadeira')
+  assert.deepEqual(d.clientes.map((x) => c.saldoCliente(d, x.id)), saldos)
+})

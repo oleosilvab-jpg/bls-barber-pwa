@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
-import { Areas } from './Team'
 import LogoCard from './LogoCard'
 
 type F = { name: string; city: string; region: string; address: string; phone: string }
@@ -45,9 +44,7 @@ export default function Business({ org, exclusive = false }: { org: string; excl
         {msg && <p className="note">{msg}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar dados'}</button>
       </form>
-      <hr className="sep" />
-      <p className="muted small">Você atende a domicílio, então não precisa de endereço. Cadastre abaixo as cidades e bairros onde atende: é por eles que os clientes encontram você.</p>
-      <Areas org={org} />
+      <p className="muted small">Você atende a domicílio, então não precisa de endereço. As cidades e bairros ficam em Minha Conta, em Regiões que você atende.</p>
     </div>
   )
 

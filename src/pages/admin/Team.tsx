@@ -21,13 +21,8 @@ const PERMS: [string, string][] = [
 
 const inviteUrl = (token: string) => `${location.origin}/barbearia/#/convite/${token}`
 
-/** Equipe do gestor (convites, permissões) ou regiões do Exclusive. */
+/** Equipe do gestor (convites, permissões). */
 export default function Team({ org, myOrg, onChanged }: { org: string; myOrg: MyOrg | null; onChanged?: () => void }) {
-  if (myOrg?.account_kind === 'exclusive') return <Areas org={org} />
-  return <Members org={org} myOrg={myOrg} onChanged={onChanged} />
-}
-
-function Members({ org, myOrg, onChanged }: { org: string; myOrg: MyOrg | null; onChanged?: () => void }) {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [f, setF] = useState({ name: '', email: '' })
@@ -166,6 +161,7 @@ function Members({ org, myOrg, onChanged }: { org: string; myOrg: MyOrg | null; 
   )
 }
 
+/** Regiões que o Exclusive atende (Minha Conta). */
 export function Areas({ org }: { org: string }) {
   const [rows, setRows] = useState<Area[] | null>(null)
   const [error, setError] = useState<string | null>(null)
