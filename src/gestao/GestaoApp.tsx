@@ -8,6 +8,7 @@ import type { Dados, Pagamento, Papel, Perfil, PermissoesBarbeiro, Ponte } from 
 import { CATEGORIAS_POR_PERFIL, PAGAMENTOS_ESPECIAIS, PERFIS } from './types.ts'
 import Parametros from './Parametros.tsx'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
+import { Selo } from '../lib/icones'
 
 const PRINCIPAIS = ['Dashboard', 'Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config', 'Parâmetros'] as const
 const FINANCEIRO = ['Despesas', 'Entradas', 'A receber', 'Pacotes', 'Estoque', 'Comissões', 'Metas', 'Dias do mês', 'Sincronização'] as const
@@ -138,7 +139,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
     <div className={`gestao g-layout${minimizado ? ' g-min' : ''}${menuAberto ? ' g-menu-open' : ''}`}>
       <aside className="g-side" aria-label="Menu da gestão">
         <div className="g-side-head">
-          <span className="g-mark g-mark-sm" aria-hidden="true">BLS</span>
+          <Selo className="g-mark g-mark-sm g-mark-img" />
           <span className="g-side-title">Gestão</span>
           <button className="g-icon g-only-desktop" onClick={() => minimizar(!minimizado)} aria-label={minimizado ? 'Expandir menu' : 'Minimizar menu'} title={minimizado ? 'Expandir menu' : 'Minimizar menu'}>{minimizado ? '»' : '«'}</button>
           <button className="g-icon g-only-mobile" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">×</button>
@@ -166,7 +167,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
         {!producao && <div className="g-banner">{modo === 'demo'
           ? <>Versão piloto com dados fictícios. Para cadastrar a sua barbearia, use <b>Começar do zero</b> em Config.</>
           : <>Versão piloto. Os dados ficam só neste aparelho e a sincronização com o Google Sheets é simulada.</>}</div>}
-        <header className="g-brand"><span className="g-mark" aria-hidden="true">BLS</span><div><h1>{appNome} – {nomeLimpo}</h1><small>{appNome} · Gestão</small></div></header>
+        <header className="g-brand"><Selo className="g-mark g-mark-img" /><div><h1>{appNome} – {nomeLimpo}</h1><small>{appNome} · Gestão</small></div></header>
         <div className="g-actions g-mode">
           {!producao && <label className="g-label" style={{ minWidth: 190 }}>Ver como
             <select value={papel} onChange={(e) => { setPapel(e.target.value as Papel); setRo(false); setTela('Agenda') }}>
