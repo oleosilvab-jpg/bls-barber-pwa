@@ -592,7 +592,7 @@ async function enviarApp() {
         const status = STATUS_GESTAO[a.status]
         const mov = k === 0 && (s.data !== a.data || s.hora !== a.hora) ? { data: a.data, hora: a.hora } : {}
         if (s.status === status && !('data' in mov)) continue
-        await tentar(async () => { await p.atualizarAgendamento(aid, { ...(s.status !== status ? { status } : {}), ...mov }); appSnap.set(aid, { status, data: k ? s.data : a.data, hora: k ? s.hora : a.hora }) },
+        await tentar(async () => { await p.atualizarAgendamento(aid, { ...(s.status !== status ? { status } : {}), ...mov }); appSnap.set(aid, { status, data: k ? s.data : a.data, hora: k ? s.hora : a.hora }); if (a.appErro) { atualizarRegistro('agenda', a.id, { appErro: undefined }); mudou = true } },
           (m) => atualizarRegistro('agenda', a.id, { appErro: m }))
       }
     }

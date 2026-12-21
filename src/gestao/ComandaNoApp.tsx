@@ -56,7 +56,12 @@ export default function ComandaNoApp({ orgId, appointmentId, papel = 'owner', on
     say: (s, erro = false) => setMsg({ s, erro }),
     go: () => onClose(true), // depois de cancelar a comanda
     abrirComanda: () => {},
-    voltarApp: () => onClose(true),
+    // Se o app recusou a mudança (ex.: horário ou status), avisa em vez de fechar como se estivesse salvo.
+    voltarApp: () => {
+      const a = st.getEstado().dados.agenda.find((x) => x.id === form?.agendamentoId)
+      if (a?.appErro) { setMsg({ s: 'A comanda foi salva, mas o app não aceitou a mudança no agendamento: ' + a.appErro, erro: true }); return }
+      onClose(true)
+    },
   }
 
   return (
