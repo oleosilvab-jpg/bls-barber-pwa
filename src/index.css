@@ -158,6 +158,11 @@ section[id] { scroll-margin-top: 72px; }
 .slot-busy { color: var(--muted); font-size: .85rem; padding: 8px 12px; border-left: 4px solid var(--line); }
 .sep { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
 
+/* Importar dados: prévia das linhas */
+table.small { border-collapse: collapse; width: 100%; }
+table.small th, table.small td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+table.small th { color: var(--muted); font-weight: 600; }
+
 /* Logo do estabelecimento no cabeçalho */
 .brand.with-logo { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand-logo { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; flex: none; background: var(--card, #1b1b1b); }

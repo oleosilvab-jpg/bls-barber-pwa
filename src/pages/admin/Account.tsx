@@ -9,6 +9,7 @@ import Hours from './Hours'
 import Blocks from './Blocks'
 import Settings from './Settings'
 import BrandPage from './Brand'
+import Import from './Import'
 
 const dateBR = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—')
 
@@ -21,6 +22,7 @@ export default function Account({ org, myOrg, base }: { org: string; myOrg: MyOr
       <Route path="dados" element={<div className="stack">{back}<Business org={org} exclusive={myOrg?.account_kind === 'exclusive'} /></div>} />
       <Route path="horarios" element={<div className="stack">{back}<Hours org={org} /><hr className="sep" /><Blocks org={org} /></div>} />
       <Route path="ajustes" element={<div className="stack">{back}<Settings org={org} /></div>} />
+      <Route path="importar" element={<div className="stack">{back}<Import org={org} /></div>} />
       <Route path="plano" element={<div className="stack">{back}<PlanInfo org={org} myOrg={myOrg} /><BrandPage org={org} /></div>} />
     </Routes>
   )
@@ -33,6 +35,7 @@ function AccountHome({ org, myOrg, base }: { org: string; myOrg: MyOrg | null; b
     ['horarios', 'Horário de funcionamento e folgas', 'Dias e horários de atendimento; bloqueios na agenda'],
     ['ajustes', 'Ajustes', 'Deslocamento, permissões da equipe e link de agendamento'],
     ['plano', 'Meu plano', 'Plano contratado, valor, vencimento e marca'],
+    ['importar', 'Importar dados', 'Traga clientes, serviços e faturamento do sistema que você usa hoje'],
   ]
   return (
     <div className="stack">
