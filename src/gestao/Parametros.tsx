@@ -17,7 +17,7 @@ const PERMISSOES: [string, string][] = [
   ['view_clients', 'Ver os clientes que atendeu'],
   ['close_comandas', 'Finalizar comandas pelo app (concluir o atendimento)'],
 ]
-type Membro = { kind: string; id: string; role: string; status: string; display_name: string | null; email: string | null; permissions: Record<string, boolean> | null }
+type Membro = { kind: string; id: string; user_id: string | null; role: string; status: string; display_name: string | null; email: string | null; permissions: Record<string, boolean> | null }
 
 export default function Parametros({ orgId, domicilio, say }: { orgId: string; domicilio: boolean; say: (s: string, erro?: boolean) => void }) {
   const [id, setId] = useState<string | null>(null)
@@ -26,10 +26,11 @@ export default function Parametros({ orgId, domicilio, say }: { orgId: string; d
   const [barbeirosAprovam, setBarbeirosAprovam] = useState(true)
   const [slug, setSlug] = useState('')
   const [equipe, setEquipe] = useState<Membro[] | null>(null)
+  const [eu, setEu] = useState<string | null>(null)
   const [aberto, setAberto] = useState<string | null>(null)
 
   const carregarEquipe = () => supabase.rpc('list_team_v1', { p_organization_id: orgId }).then(({ data }) =>
-    setEquipe(((data ?? []) as Membro[]).filter((m) => m.kind === 'member' && m.role === 'barber' && m.status !== 'removed')))
+    setEquipe(((data ?? []) as Membro[]).filter((m) => m.kind === 'member' && (m.role === 'barber' || m.role === 'admin') && m.status !== 'removed')))
 
   useEffect(() => {
     supabase.from('app_settings').select('id, travel_minutes, barbers_manage_own_appointments, min_booking_notice_minutes').eq('organization_id', orgId).maybeSingle()
@@ -40,6 +41,7 @@ export default function Parametros({ orgId, domicilio, say }: { orgId: string; d
         setAntecedencia(Math.max(1440, data.min_booking_notice_minutes ?? 0))
       })
     supabase.from('organizations').select('slug').eq('id', orgId).maybeSingle().then(({ data }) => { if (data) setSlug(data.slug) })
+    supabase.auth.getSession().then(({ data }) => setEu(data.session?.user.id ?? null))
     carregarEquipe()
   }, [orgId]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -58,6 +60,16 @@ export default function Parametros({ orgId, domicilio, say }: { orgId: string; d
     const { error } = await supabase.rpc('set_member_permissions_v1', { p_member_id: m.id, p_permissions: { [chave]: valor } })
     if (error) return say(errorMessage(error), true)
     say('Acesso atualizado.')
+    carregarEquipe()
+  }
+
+  /** Gestor: tem o Caixa, a Gestão e as mesmas configurações do dono. */
+  async function gestor(m: Membro, valor: boolean) {
+    if (valor && !confirm(`Tornar ${m.display_name || m.email} gestor? Ele terá o Caixa, a Gestão, a equipe e as mesmas configurações do dono.`)) return
+    say('')
+    const { error } = await supabase.rpc('set_member_manager_v1', { p_member_id: m.id, p_manager: valor })
+    if (error) return say(errorMessage(error), true)
+    say(valor ? 'Agora é barbeiro gestor.' : 'Voltou a ser barbeiro, sem acesso ao Caixa.')
     carregarEquipe()
   }
 
@@ -100,9 +112,16 @@ export default function Parametros({ orgId, domicilio, say }: { orgId: string; d
           : equipe.map((m) => (
             <div key={m.id} className="g-detail">
               <button style={{ width: '100%', textAlign: 'left' }} onClick={() => setAberto(aberto === m.id ? null : m.id)} aria-expanded={aberto === m.id}>
-                <strong>{m.display_name || m.email || 'Profissional'}</strong>{m.status === 'suspended' ? ' · suspenso' : ''} <span style={{ float: 'right' }}>{aberto === m.id ? '▴' : '▾'}</span>
+                <strong>{m.display_name || m.email || 'Profissional'}</strong>{m.role === 'admin' ? ' · gestor' : ''}{m.status === 'suspended' ? ' · suspenso' : ''} <span style={{ float: 'right' }}>{aberto === m.id ? '▴' : '▾'}</span>
               </button>
-              {aberto === m.id && PERMISSOES.map(([k, rot]) => (
+              {aberto === m.id && (m.user_id === eu
+                ? <small style={{ display: 'block' }}>Este é o seu acesso. Só o dono ou outro gestor pode mudar.</small>
+                : (m.role === 'admin' || m.status === 'active') && (
+                  <label className="g-label" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <input type="checkbox" checked={m.role === 'admin'} onChange={(e) => gestor(m, e.target.checked)} /> Barbeiro gestor: acesso ao Caixa e às mesmas configurações do dono
+                  </label>
+                ))}
+              {aberto === m.id && m.role === 'barber' && PERMISSOES.map(([k, rot]) => (
                 <label key={k} className="g-label" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <input type="checkbox" checked={!!m.permissions?.[k]} onChange={(e) => permissao(m, k, e.target.checked)} /> {rot}
                 </label>

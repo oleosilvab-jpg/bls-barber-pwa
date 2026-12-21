@@ -78,10 +78,10 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   const equipe = d.config.perfil === 'equipe'
   // Comissões e visão de barbeiro só fazem sentido para dono com equipe (pedido da Talita).
   // Permissões que o gestor dá ao barbeiro (sem informação = padrão da demonstração: tudo liberado).
-  // Parâmetros gravam no Supabase: só para o proprietário de uma barbearia real (id do cadastro).
+  // Parâmetros gravam no Supabase: só para o dono ou gestor de uma barbearia real (id do cadastro).
   const contaReal = !!orgId && /^[0-9a-f-]{36}$/i.test(orgId)
   const telasBarbeiro = TELAS_BARBEIRO.filter((t) => !permissoes || (t === 'Comissões' ? permissoes.view_own_commissions !== false : t === 'Clientes' ? permissoes.view_clients !== false : t === 'Comanda' ? permissoes.view_own_sales !== false : true))
-  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização') && (t !== 'Parâmetros' || (contaReal && papel === 'owner' && !ro)))
+  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização') && (t !== 'Parâmetros' || (contaReal && papel !== 'barber' && !ro)))
 
   const ctx: Ctx = {
     d, day, setDay, hoje, ro, papel, eu, voltarApp: abrirAgendamento && voltar ? () => { location.href = voltar } : undefined,
