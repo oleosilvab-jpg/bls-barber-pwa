@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { addDays, brl, fmtPhone, fmtTime, localDateOf, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
+import { addDays, appointmentMessage, brl, fmtPhone, fmtTime, localDateOf, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
 import { errorMessage, supabase } from '../../lib/supabase'
 import ClientForm from './ClientForm'
 import Modal from './Modal'
@@ -190,7 +190,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
           )}
           {open.clients?.phone && (
             <div className="actions">
-              <a className="btn small" target="_blank" rel="noreferrer" href={whatsappLink(open.clients.phone, `Olá ${open.clients.name.split(' ')[0]}! Aqui é da ${orgName || 'barbearia'}, sobre o seu horário das ${fmtTime(open.starts_at)}.`)}>WhatsApp {fmtPhone(open.clients.phone)}</a>
+              <a className="btn small" target="_blank" rel="noreferrer" href={whatsappLink(open.clients.phone, appointmentMessage({ clientName: open.clients.name, orgName, proName: pros.find((p) => p.id === open.professional_id)?.display_name, startsAt: open.starts_at, service: open.services?.name }))}>WhatsApp {fmtPhone(open.clients.phone)}</a>
             </div>
           )}
         </Modal>
