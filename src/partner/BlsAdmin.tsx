@@ -1,5 +1,6 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import Finance from './Finance'
+import { Ico, ICO } from '../lib/icones'
 import Home from './adm/Home'
 import Detail from './adm/Detail'
 import Gestao from './adm/Gestao'
@@ -10,10 +11,10 @@ const BASE = '/bls'
 /** Abas do BLS Barber ADM. No app ADM vão no rodapé; dentro do Pro, numa barra no topo. */
 export function AdmTabs() {
   return <>
-    <NavLink to={BASE} end>Início</NavLink>
-    <NavLink to={BASE + '/financeiro'}>Financeiro</NavLink>
-    <NavLink to={BASE + '/gestao'}>Gestão</NavLink>
-    <NavLink to={BASE + '/config'}>Configurações</NavLink>
+    <NavLink to={BASE} end><Ico i={ICO.inicio} />Início</NavLink>
+    <NavLink to={BASE + '/financeiro'}><Ico i={ICO.financeiro} />Financeiro</NavLink>
+    <NavLink to={BASE + '/gestao'}><Ico i={ICO.gestao} />Gestão</NavLink>
+    <NavLink to={BASE + '/config'}><Ico i={ICO.config} />Configurações</NavLink>
   </>
 }
 

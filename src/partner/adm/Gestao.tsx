@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes } from 'react-router-dom'
 import { errorMessage, supabase } from '../../lib/supabase'
+import { Ico, ICO } from '../../lib/icones'
 import Professionals from '../Professionals'
 import OrgActions from './OrgActions'
 import SheetButtons from './SheetButtons'
@@ -12,10 +13,10 @@ export default function Gestao({ base }: { base: string }) {
   return (
     <div className="stack">
       <nav className="subtabs">
-        <NavLink to={g} end>Aprovações</NavLink>
-        <NavLink to={g + '/inadimplentes'}>Inadimplentes</NavLink>
-        <NavLink to={g + '/profissionais'}>Profissionais</NavLink>
-        <NavLink to={g + '/relatorios'}>Relatórios</NavLink>
+        <NavLink to={g} end><Ico i={ICO.aprovacoes} />Aprovações</NavLink>
+        <NavLink to={g + '/inadimplentes'}><Ico i={ICO.inadimplentes} />Inadimplentes</NavLink>
+        <NavLink to={g + '/profissionais'}><Ico i={ICO.profissionais} />Profissionais</NavLink>
+        <NavLink to={g + '/relatorios'}><Ico i={ICO.relatorios} />Relatórios</NavLink>
       </nav>
       <Routes>
         <Route index element={<Approvals base={base} />} />

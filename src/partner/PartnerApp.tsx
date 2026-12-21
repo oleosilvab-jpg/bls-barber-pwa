@@ -23,6 +23,7 @@ import Blocks from '../pages/admin/Blocks'
 import Hours from '../pages/admin/Hours'
 import { appOfUser, goToApp, type AppKind } from '../lib/homeApp'
 import { logoPublicUrl, useOrgLogo } from '../lib/orgLogo'
+import { Ico, ICO, Selo } from '../lib/icones'
 
 function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.ReactNode }) {
   const { session, signOut, membership } = useAuth()
@@ -31,7 +32,7 @@ function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.Rea
     <div className="app">
       <header className="topbar">
         <Link to={MODE === 'adm' ? '/bls' : '/painel'} className="brand with-logo">
-          {logo && <img className="brand-logo" src={logo} alt="" />}
+          {logo ? <img className="brand-logo" src={logo} alt="" /> : <Selo />}
           <span className="brand-name">BLS <span>{APP_NAME[MODE]}</span></span>
         </Link>
         {session && <button className="chip" onClick={signOut}>Sair</button>}
@@ -152,11 +153,11 @@ export default function PartnerApp() {
 
   if (!membershipReady || routing) return <Shell><div className="card skeleton" /></Shell>
 
-  const adminTab = blsAdmin && MODE === 'pro' && <NavLink to="/bls">Admin BLS</NavLink>
+  const adminTab = blsAdmin && MODE === 'pro' && <NavLink to="/bls"><Ico i={ICO.admin} />Admin BLS</NavLink>
 
   if (!membership) {
     return (
-      <Shell tabs={adminTab ? <><NavLink to="/" end>Cadastro</NavLink>{adminTab}</> : undefined}>
+      <Shell tabs={adminTab ? <><NavLink to="/" end><Ico i={ICO.cadastro} />Cadastro</NavLink>{adminTab}</> : undefined}>
         <Routes>
           {blsAdmin && <Route path="/bls/*" element={<BlsAdmin topTabs />} />}
           {inviteRoute}
@@ -169,7 +170,7 @@ export default function PartnerApp() {
   // Mensalidade vencida: bloqueia o app Pro (o Admin BLS continua acessível para a equipe BLS).
   if (sub && !sub.access_active) {
     return (
-      <Shell tabs={adminTab ? <><NavLink to="/" end>Acesso</NavLink>{adminTab}</> : undefined}>
+      <Shell tabs={adminTab ? <><NavLink to="/" end><Ico i={ICO.acesso} />Acesso</NavLink>{adminTab}</> : undefined}>
         <Routes>
           {blsAdmin && <Route path="/bls/*" element={<BlsAdmin topTabs />} />}
           <Route path="*" element={<Renew org={membership.organization_id} sub={sub} isManager={isManager} onSent={reloadSub} />} />
@@ -189,8 +190,8 @@ export default function PartnerApp() {
     const perms = permsOf(myOrg)
     const pro = myOrg?.professional_id ?? null
     const tabs = (perms.block_own_hours || perms.edit_own_hours) ? <>
-      <NavLink to="/" end>Agenda</NavLink>
-      <NavLink to="/horarios">Horários</NavLink>
+      <NavLink to="/" end><Ico i={ICO.agenda} />Agenda</NavLink>
+      <NavLink to="/horarios"><Ico i={ICO.horarios} />Horários</NavLink>
     </> : undefined
     return (
       <Shell tabs={tabs}>
@@ -227,9 +228,9 @@ export default function PartnerApp() {
 
   return (
     <Shell tabs={<>
-      <NavLink to="/painel" end>Agenda</NavLink>
-      <NavLink to="/gestao">Gestão</NavLink>
-      <NavLink to="/painel/conta">Minha Conta</NavLink>
+      <NavLink to="/painel" end><Ico i={ICO.agenda} />Agenda</NavLink>
+      <NavLink to="/gestao"><Ico i={ICO.gestao} />Gestão</NavLink>
+      <NavLink to="/painel/conta"><Ico i={ICO.conta} />Minha Conta</NavLink>
       {adminTab}
     </>}>
       {expiring}

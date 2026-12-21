@@ -9,6 +9,7 @@ import Team from './Team'
 import Clients from './Clients'
 import Account from './Account'
 import { useMyOrg, type MyOrg } from '../../lib/myOrgs'
+import { Ico, ICO } from '../../lib/icones'
 
 export default function Admin({ agendaView }: { agendaView?: View } = {}) {
   const { ready, session, membership, isManager } = useAuth()
@@ -42,11 +43,11 @@ export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true }: { 
   return (
     <div className="stack">
       <nav className="subtabs">
-        <NavLink to={base} end>Agenda</NavLink>
-        <NavLink to={base + '/clientes'}>Clientes</NavLink>
-        <NavLink to={base + '/servicos'}>Serviços</NavLink>
-        <NavLink to={base + '/equipe'}>{myOrg?.account_kind === 'exclusive' ? 'Regiões' : 'Equipe'}</NavLink>
-        {accountTab && <NavLink to={base + '/conta'}>Minha Conta</NavLink>}
+        <NavLink to={base} end><Ico i={ICO.agenda} />Agenda</NavLink>
+        <NavLink to={base + '/clientes'}><Ico i={ICO.clientes} />Clientes</NavLink>
+        <NavLink to={base + '/servicos'}><Ico i={ICO.servicos} />Serviços</NavLink>
+        <NavLink to={base + '/equipe'}><Ico i={myOrg?.account_kind === 'exclusive' ? ICO.regioes : ICO.equipe} />{myOrg?.account_kind === 'exclusive' ? 'Regiões' : 'Equipe'}</NavLink>
+        {accountTab && <NavLink to={base + '/conta'}><Ico i={ICO.conta} />Minha Conta</NavLink>}
       </nav>
       <Routes>
         <Route index element={<><SetupBanner org={org} exclusive={myOrg?.account_kind === 'exclusive'} to={base + '/conta'} /><AgendaHome org={org} orgName={myOrg?.name} agendaView={agendaView} /></>} />

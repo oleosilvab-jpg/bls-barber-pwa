@@ -9,6 +9,7 @@ import Hours from './Hours'
 import Blocks from './Blocks'
 import Settings from './Settings'
 import BrandPage from './Brand'
+import { ICO } from '../../lib/icones'
 
 const dateBR = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—')
 
@@ -44,7 +45,8 @@ function AccountHome({ org, myOrg, base }: { org: string; myOrg: MyOrg | null; b
       <div className="list">
         {items.map(([to, title, sub]) => (
           <Link key={to} to={`${base}/${to}`} className="card row selectable">
-            <div><strong>{title}</strong><div className="muted small">{sub}</div></div>
+            <span className="ico ico-big" aria-hidden="true">{ICO[to as 'dados' | 'horarios' | 'ajustes' | 'plano']}</span>
+            <div style={{ flex: 1 }}><strong>{title}</strong><div className="muted small">{sub}</div></div>
             <span className="btn small">Abrir</span>
           </Link>
         ))}
