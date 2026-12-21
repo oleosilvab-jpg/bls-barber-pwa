@@ -10,6 +10,7 @@
 .g-side{position:sticky;top:0;height:100dvh;overflow-y:auto;background:#0c0b08;border-right:1px solid var(--g-line);display:flex;flex-direction:column;padding:12px 8px;gap:6px;z-index:20}
 .g-side-head{display:flex;align-items:center;gap:8px;padding:0 4px 10px;border-bottom:1px solid var(--g-line)}
 .g-side-title{flex:1;color:var(--g-gold);font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+.g-mark.g-mark-img{display:block;padding:0;border:0;object-fit:cover;background:#000}
 .g-mark.g-mark-sm{width:36px;height:36px;font-size:11px;border-width:1.5px}
 .gestao .g-icon{min-height:36px;min-width:36px;padding:0 8px}
 .g-menu{display:flex;flex-direction:column;gap:3px;margin-top:6px}

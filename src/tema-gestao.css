@@ -24,6 +24,7 @@ h2.cap::first-letter { text-transform: none; }
 .brand .powered { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .brand .selo, .brand img, .brand .brand-logo { margin-right: 10px; }
 .selo { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 1.5px solid var(--gold); border-radius: 50%; color: var(--gold); font-weight: 800; font-size: 11px; letter-spacing: .02em; }
+.selo-img { display: block; padding: 0; border: 0; object-fit: cover; background: #000; }
 
 /* Ícones nos menus */
 .ico { display: inline-block; width: 1.3em; text-align: center; flex: none; font-size: 1.05em; line-height: 1; }

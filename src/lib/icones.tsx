@@ -10,7 +10,12 @@ export function Ico({ i }: { i: string }) {
   return <span className="ico" aria-hidden="true">{i}</span>
 }
 
-/** Selo redondo dourado "BLS", o mesmo da Gestão. */
-export function Selo() {
-  return <span className="selo" aria-hidden="true">BLS</span>
+/** Pasta de ícones do app aberto, pelo endereço: /barbearia (PRO), /exclusive, /adm ou o app do cliente. */
+function appIconDir(path = location.pathname): 'pro' | 'exclusive' | 'adm' | 'cliente' {
+  return path.startsWith('/barbearia') ? 'pro' : path.startsWith('/exclusive') ? 'exclusive' : path.startsWith('/adm') ? 'adm' : 'cliente'
+}
+
+/** Logo redonda do app aberto (a mesma do ícone de instalação), antes do nome no cabeçalho. */
+export function Selo({ className = 'selo selo-img' }: { className?: string }) {
+  return <img className={className} src={`/icons/${appIconDir()}/icon-192.png`} alt="" aria-hidden="true" />
 }
