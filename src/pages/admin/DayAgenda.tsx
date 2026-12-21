@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { addDays, brl, fmtPhone, fmtTime, localDateOf, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
 import { errorMessage, supabase } from '../../lib/supabase'
 import ClientForm from './ClientForm'
 import Modal from './Modal'
+
+// A comanda usa os dados da Gestão; carrega só quando abre.
+const ComandaNoApp = lazy(() => import('../../gestao/ComandaNoApp'))
 
 type Pro = { id: string; display_name: string }
 type Appt = {
@@ -18,11 +21,11 @@ const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
 const toHM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const minOf = (ts: string) => toMin(fmtTime(ts))
 
-/** comandaHref: link para a comanda do agendamento na Gestão; sem ele (sem Gestão), o agendamento é concluído direto. */
-type Props = { org: string; orgName?: string; professionalId?: string | null; canBook?: boolean; canChangeStatus?: boolean; comandaHref?: (id: string) => string }
+/** comanda: a comanda abre numa janela da própria agenda; sem ela (onde não há Gestão), o agendamento é concluído direto. */
+type Props = { org: string; orgName?: string; professionalId?: string | null; canBook?: boolean; canChangeStatus?: boolean; comanda?: boolean }
 
 /** Agenda do dia em linhas de horário, conforme os horários de atendimento. Toque numa linha livre para agendar. */
-export default function DayAgenda({ org, orgName, professionalId, canBook = true, canChangeStatus = true, comandaHref }: Props) {
+export default function DayAgenda({ org, orgName, professionalId, canBook = true, canChangeStatus = true, comanda = false }: Props) {
   const [date, setDate] = useState(todayISO())
   const [pros, setPros] = useState<Pro[]>([])
   const [pro, setPro] = useState<string | null>(professionalId ?? null)
@@ -33,6 +36,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
   const [booking, setBooking] = useState<{ time: string; fit: boolean } | null>(null)
   const [open, setOpenBruto] = useState<Appt | null>(null)
   const [moving, setMoving] = useState<{ date: string; time: string } | null>(null)
+  const [comandaDe, setComandaDe] = useState<Appt | null>(null)
   const setOpen = (a: Appt | null) => { setOpenBruto(a); setMoving(null); setError(null) }
 
   useEffect(() => {
@@ -164,8 +168,8 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
           {canChangeStatus && (
             <div className="actions">
               {open.status === 'pending' && <button className="btn small primary" onClick={() => setStatus(open, 'approved')}>Confirmar</button>}
-              {comandaHref
-                ? <a className="btn small primary" href={comandaHref(open.id)}>{open.status === 'completed' ? 'Reabrir comanda' : 'Abrir comanda'}</a>
+              {comanda
+                ? <button className="btn small primary" onClick={() => { setComandaDe(open); setOpen(null) }}>{open.status === 'completed' ? 'Reabrir comanda' : 'Abrir comanda'}</button>
                 : open.status === 'approved' && <button className="btn small primary" onClick={() => setStatus(open, 'completed')}>Concluir</button>}
               {open.status !== 'completed' && !moving && <button className="btn small" onClick={() => setMoving({ date: localDateOf(open.starts_at), time: fmtTime(open.starts_at) })}>Editar agendamento</button>}
               {open.status !== 'completed' && <button className="btn small danger" onClick={() => setStatus(open, open.status === 'pending' ? 'rejected' : 'cancelled')}>{open.status === 'pending' ? 'Recusar' : 'Cancelar'}</button>}
@@ -189,6 +193,14 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
               <a className="btn small" target="_blank" rel="noreferrer" href={whatsappLink(open.clients.phone, `Olá ${open.clients.name.split(' ')[0]}! Aqui é da ${orgName || 'barbearia'}, sobre o seu horário das ${fmtTime(open.starts_at)}.`)}>WhatsApp {fmtPhone(open.clients.phone)}</a>
             </div>
           )}
+        </Modal>
+      )}
+
+      {comandaDe && (
+        <Modal title={`Comanda · ${fmtTime(comandaDe.starts_at)} · ${comandaDe.clients?.name ?? 'Cliente'}`} onClose={() => { setComandaDe(null); load() }}>
+          <Suspense fallback={<p className="muted small">Carregando a comanda…</p>}>
+            <ComandaNoApp orgId={org} appointmentId={comandaDe.id} onClose={() => { setComandaDe(null); load() }} />
+          </Suspense>
         </Modal>
       )}
 

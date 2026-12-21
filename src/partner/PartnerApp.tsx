@@ -237,7 +237,7 @@ export default function PartnerApp() {
       {expiring}
       <Routes>
         <Route path="/configurar" element={<Navigate to="/painel/conta" replace />} />
-        <Route path="/painel/*" element={<Admin agendaView="today" comandaHref={(id) => '#/gestao?comanda=' + encodeURIComponent(id)} />} />
+        <Route path="/painel/*" element={<Admin agendaView="today" comanda />} />
         {blsAdmin && <Route path="/bls/*" element={<BlsAdmin topTabs />} />}
         {inviteRoute}
         <Route path="*" element={<Navigate to="/painel" replace />} />

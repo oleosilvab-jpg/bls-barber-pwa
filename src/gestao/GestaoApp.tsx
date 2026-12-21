@@ -20,9 +20,9 @@ const ICONES: Record<Tela, string> = {
 
 type Ctx = {
   d: Dados; day: string; setDay: (s: string) => void; hoje: string; ro: boolean; papel: Papel; eu: string
-  say: (s: string, erro?: boolean) => void; go: (t: Tela) => void; abrirComanda: (p: { agendamentoId?: string; comandaId?: string }) => void
-  /** Aberta pela agenda do app: endereço para voltar a ela depois de salvar a comanda. */
-  agendaApp?: string
+  say: (s: string, erro?: boolean) => void; go: (t: Tela) => void; abrirComanda: (p: { agendamentoId?: string; comandaId?: string; reabrir?: boolean }) => void
+  /** Comanda aberta pela agenda do app: depois de salvar ou finalizar, volta para ela. */
+  voltarApp?: () => void
 }
 const NUVEM: Record<st.Nuvem, string> = { off: '', carregando: '☁ Carregando…', salvando: '☁ Salvando…', salvo: '☁ Salvo', offline: '☁ Sem internet · envia quando voltar', erro: '☁ Não salvou ainda · tentando de novo' }
 const nome = (xs: { id: string; nome: string }[], id: string) => xs.find((x) => x.id === id)?.nome ?? '–'
@@ -83,23 +83,16 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização') && (t !== 'Parâmetros' || (contaReal && papel === 'owner' && !ro)))
 
   const ctx: Ctx = {
-    d, day, setDay, hoje, ro, papel, eu, agendaApp: abrirAgendamento && voltar ? voltar : undefined,
+    d, day, setDay, hoje, ro, papel, eu, voltarApp: abrirAgendamento && voltar ? () => { location.href = voltar } : undefined,
     say: (s, erro = false) => setMsg({ s, erro }),
     go: (t) => { setMsg({ s: '', erro: false }); if (t === 'Comanda') ctx.abrirComanda({}); else setTela(t); window.scrollTo(0, 0) },
-    abrirComanda: ({ agendamentoId, comandaId }) => {
+    abrirComanda: ({ agendamentoId, comandaId, reabrir }) => {
       if (ro) return
       const a = d.agenda.find((x) => x.id === agendamentoId)
-      const c = d.comandas.find((x) => x.id === comandaId) ?? d.comandas.find((x) => x.agendamentoId === agendamentoId && x.status === 'finalizada')
-      const uso = c ? d.usosPacote.find((u) => u.comandaId === c.id && u.status === 'ativo') : undefined
-      setForm({
-        id: c?.id ?? null, agendamentoId: c?.agendamentoId ?? a?.id ?? null, data: c?.data ?? a?.data ?? day, hora: c?.hora ?? a?.hora ?? '',
-        clienteId: c?.clienteId ?? a?.clienteId ?? '', barbeiroId: c?.barbeiroId ?? a?.barbeiroId ?? (papel === 'barber' ? eu : d.barbeiros[0]?.id ?? ''),
-        itens: c ? c.itens.map((i) => ({ id: i.id, itemId: i.itemId, valor: i.valor }))
-          : a?.servicos.length ? a.servicos.map((s) => ({ id: st.novoId('ci'), itemId: s, valor: d.catalogo.find((x) => x.id === s)?.preco ?? 0 }))
-            : [{ ...st.novoItemForm(), tipo: 'Serviço' }],
-        pagamento: c?.pagamento ?? '', pagoInformado: '', recebidoEm: c?.recebidoEm ?? a?.data ?? day,
-        pacoteId: c?.pacoteId ?? null, usoPacote: uso?.tipo ?? 'cabelo',
-      })
+      const c = d.comandas.find((x) => x.id === comandaId) ?? d.comandas.find((x) => x.agendamentoId === agendamentoId && x.status !== 'cancelada')
+      // Reabrir: a comanda volta a ficar aberta e só fecha de novo no Finalizar comanda.
+      if (reabrir && c?.status === 'finalizada') { try { st.reabrirComanda(c.id) } catch (e) { setMsg({ s: st.ErroMsg(e), erro: true }); return } }
+      setForm(formDaComanda(d, a, c, day, papel === 'barber' ? eu : d.barbeiros[0]?.id ?? ''))
       setMsg({ s: '', erro: false })
       setTela('Comanda')
       window.scrollTo(0, 0)
@@ -112,7 +105,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   useEffect(() => {
     if (!abrirAgendamento || abriu.current === abrirAgendamento) return
     const a = d.agenda.find((x) => x.id === abrirAgendamento || x.appIds?.includes(abrirAgendamento))
-    if (a) { abriu.current = abrirAgendamento; ctx.setDay(a.data); ctx.abrirComanda({ agendamentoId: a.id }) }
+    if (a) { abriu.current = abrirAgendamento; ctx.setDay(a.data); ctx.abrirComanda({ agendamentoId: a.id, reabrir: true }) }
     else if (appLido || !ponte) { abriu.current = abrirAgendamento; setTela('Agenda'); ctx.say('Agendamento não encontrado na gestão.', true) }
   }) // roda a cada atualização dos dados até achar o agendamento
 
@@ -226,6 +219,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
         const hit = doDia.find((x) => minutos(x.hora) === n)
         if (hit) {
           const c = d.comandas.find((x) => x.agendamentoId === hit.id && x.status === 'finalizada')
+          const aberta = d.comandas.some((x) => x.agendamentoId === hit.id && x.status === 'aberta')
           const saldo = calc.saldoCliente(d, hit.clienteId)
           const servs = hit.servicos.map((s) => nome(d.catalogo, s)).join(' + ') || 'Serviço não informado'
           return (
@@ -234,7 +228,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
                 <time>{hh(n)}</time>
                 <button aria-expanded={sel === hit.id}>
                   {nome(d.clientes, hit.clienteId)}
-                  <small>{servs}{c ? ` · ${money(calc.totalComanda(c))} · ${c.pagamento}` : ` · ${hit.duracaoMin} min`}<br />até {hh(n + hit.duracaoMin)}{hit.origem === 'app do cliente' ? ' · pelo app' : ''}{hit.endereco ? ` · ${hit.endereco}` : ''}</small>
+                  <small>{servs}{c ? ` · ${money(calc.totalComanda(c))} · ${c.pagamento}` : ` · ${hit.duracaoMin} min`}{aberta ? ' · comanda aberta' : ''}<br />até {hh(n + hit.duracaoMin)}{hit.origem === 'app do cliente' ? ' · pelo app' : ''}{hit.endereco ? ` · ${hit.endereco}` : ''}</small>
                 </button>
                 <span className={`g-badge ${hit.status === 'Feito' ? 'done' : ''}`}>{hit.status.toLowerCase()}</span>
               </div>
@@ -245,7 +239,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
                   {!ro && (
                     <div className="g-actions">
                       {hit.status === 'Solicitado' && <button className="g-primary" onClick={() => tentar(ctx, () => st.confirmarAgendamento(hit.id), 'Agendamento confirmado.')}>Confirmar</button>}
-                      <button onClick={() => ctx.abrirComanda({ agendamentoId: hit.id })}>{c ? 'Reabrir comanda' : 'Abrir comanda'}</button>
+                      <button onClick={() => ctx.abrirComanda({ agendamentoId: hit.id, reabrir: true })}>{c ? 'Reabrir comanda' : 'Abrir comanda'}</button>
                       {!c && <button onClick={() => setBook({ hora: hit.hora, id: hit.id })}>Editar agendamento</button>}
                       {!c && <button className="g-danger" onClick={() => setCancelar(hit.id)}>Cancelar</button>}
                     </div>
@@ -312,7 +306,22 @@ function BookForm({ ctx, hora, id, barbeiroId, onDone }: { ctx: Ctx; hora: strin
 }
 
 // ---------------- Comanda ----------------
-function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormComanda; setForm: (f: st.FormComanda | null) => void }) {
+/** Formulário da comanda a partir da comanda já gravada ou, sem ela, do agendamento. */
+export function formDaComanda(d: Dados, a: Dados['agenda'][number] | undefined, c: Dados['comandas'][number] | undefined, day: string, barbeiroPadrao: string): st.FormComanda {
+  const uso = c ? d.usosPacote.find((u) => u.comandaId === c.id && u.status === 'ativo') : undefined
+  return {
+    id: c?.id ?? null, agendamentoId: c?.agendamentoId ?? a?.id ?? null, data: c?.data ?? a?.data ?? day, hora: c?.hora ?? a?.hora ?? '',
+    clienteId: c?.clienteId ?? a?.clienteId ?? '', barbeiroId: c?.barbeiroId ?? a?.barbeiroId ?? barbeiroPadrao,
+    itens: c ? c.itens.map((i) => ({ id: i.id, itemId: i.itemId, valor: i.valor }))
+      : a?.servicos.length ? a.servicos.map((s) => ({ id: st.novoId('ci'), itemId: s, valor: d.catalogo.find((x) => x.id === s)?.preco ?? 0 }))
+        : [{ ...st.novoItemForm(), tipo: 'Serviço' }],
+    pagamento: c?.pagamento ?? '', pagoInformado: '', recebidoEm: c?.recebidoEm ?? a?.data ?? day,
+    pacoteId: c?.pacoteId ?? null, usoPacote: uso?.tipo ?? 'cabelo',
+  }
+}
+
+export type { Ctx as CtxGestao }
+export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormComanda; setForm: (f: st.FormComanda | null) => void }) {
   const { d, papel } = ctx
   const set = (p: Partial<st.FormComanda>) => setForm({ ...form, ...p })
   const total = calc.round2(form.itens.reduce((a, i) => a + (Number(i.valor) || 0), 0))
@@ -371,26 +380,25 @@ function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormComanda; s
       )}
       {form.pagamento !== 'Fiado' && <DateField label="Recebido em" value={form.recebidoEm} onChange={(v) => set({ recebidoEm: v })} />}
       {form.pagamento === 'Fiado' && <p className="g-sub">Fiado não entra no caixa: fica em A receber até a entrada de saldo do cliente.</p>}
-      {falta.length > 0 && <p className="g-status err" role="alert">Para salvar, falta: {falta.join('; ')}.</p>}
+      {falta.length > 0 && <p className="g-status err" role="alert">Para finalizar, falta: {falta.join('; ')}.</p>}
       <div className="g-actions">
-        {ctx.agendaApp && <button className="g-primary" disabled={!st.podeFinalizar(form) || salvando} onClick={async () => {
-          try { st.finalizarComanda(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
-          setSalvando(true); ctx.say('Salvando…')
-          await st.enviarAgora() // grava na nuvem e conclui o agendamento no app antes de sair
-          location.href = ctx.agendaApp!
-        }}>{salvando ? 'Salvando…' : 'Salvar e voltar à agenda'}</button>}
-        <button className={ctx.agendaApp ? '' : 'g-primary'} disabled={!st.podeFinalizar(form)} onClick={() => {
-          try {
-            const id = st.finalizarComanda(form)
-            setForm({ ...form, id })
-            ctx.setDay(form.data); ctx.go('Agenda')
-            ctx.say(editando ? 'Mesma comanda atualizada, sem nova venda.' : 'Comanda gravada.')
-          } catch (e) { ctx.say(st.ErroMsg(e), true) }
+        {form.agendamentoId && <button className="g-primary" disabled={salvando} onClick={async () => {
+          let id: string
+          try { id = st.salvarComandaAberta(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
+          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); ctx.voltarApp(); return }
+          setForm({ ...form, id }); ctx.setDay(form.data); ctx.go('Agenda')
+          ctx.say('Comanda salva na agenda. Ela continua aberta até você finalizar.')
+        }}>{salvando ? 'Salvando…' : 'Salvar na agenda'}</button>}
+        <button className={form.agendamentoId ? '' : 'g-primary'} disabled={falta.length > 0 || salvando} onClick={async () => {
+          let id: string
+          try { id = st.finalizarComanda(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
+          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); ctx.voltarApp(); return } // conclui no app e volta à agenda
+          setForm({ ...form, id }); ctx.setDay(form.data); ctx.go('Agenda')
+          ctx.say(editando ? 'Mesma comanda atualizada, sem nova venda.' : 'Comanda gravada.')
         }}>Finalizar comanda</button>
-        <button onClick={() => ctx.abrirComanda({})}>Nova comanda (balcão)</button>
-        {editando && atual?.status === 'finalizada' && <button className="g-danger" onClick={() => setCancel(true)}>Cancelar comanda</button>}
+        {editando && atual && atual.status !== 'cancelada' && <button className="g-danger" onClick={() => setCancel(true)}>Cancelar comanda</button>}
       </div>
-      <p className="g-sub">Para finalizar, preencha cliente, item, valor aplicável e pagamento. Pacote, Parceria e Presente aceitam total zero.</p>
+      <p className="g-sub">{form.agendamentoId ? 'Salvar na agenda guarda a comanda aberta (sem pagamento). ' : ''}Finalizar comanda fecha a venda: precisa de cliente, item, valor aplicável e pagamento. Pacote, Parceria e Presente aceitam total zero.</p>
       <Modal title="Cancelar comanda" open={cancel} onClose={() => setCancel(false)}>
         <p>A comanda sai dos totais, mas continua no histórico com o motivo. Créditos de pacote e baixas de estoque dela são estornados.</p>
         <Field label="Motivo"><input value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Field>
@@ -457,7 +465,7 @@ function FichaCliente({ ctx, id, podeMovimentar, podeEditar }: { ctx: Ctx; id: s
   const [forma, setForma] = useState<Pagamento>(formas(d, 'caixa')[0] ?? '')
   const [motivo, setMotivo] = useState('')
   const hist = [
-    ...d.comandas.filter((x) => x.clienteId === id).map((x) => ({ id: x.id, data: x.data, t: `${x.itens.map((i) => i.nome).join(' + ')} · ${x.pagamento}${x.status === 'cancelada' ? ' · cancelada' : ''}`, v: calc.totalComanda(x), off: x.status === 'cancelada' })),
+    ...d.comandas.filter((x) => x.clienteId === id).map((x) => ({ id: x.id, data: x.data, t: `${x.itens.map((i) => i.nome).join(' + ')}${x.pagamento ? ' · ' + x.pagamento : ''}${x.status === 'cancelada' ? ' · cancelada' : x.status === 'aberta' ? ' · comanda aberta' : ''}`, v: calc.totalComanda(x), off: x.status !== 'finalizada' })),
     ...d.saldos.filter((x) => x.clienteId === id).map((x) => ({ id: x.id, data: x.data, t: `${x.tipo} de saldo${x.motivo ? ' · ' + x.motivo : ''}`, v: x.tipo === 'Entrada' ? x.valor : -x.valor, off: x.status !== 'ativo' })),
   ].sort((a, b) => b.data.localeCompare(a.data))
   if (editar) return <ClienteForm ctx={ctx} id={id} onDone={() => setEditar(false)} />
