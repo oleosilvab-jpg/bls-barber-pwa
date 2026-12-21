@@ -229,10 +229,17 @@ export type FormComanda = {
   usoPacote: 'cabelo' | 'barba'
 }
 
-export function podeFinalizar(f: FormComanda) {
+/** O que ainda falta preencher para a comanda poder ser salva (vazio = pode). */
+export function faltaParaFinalizar(f: FormComanda): string[] {
   const total = round2(f.itens.reduce((a, i) => a + (Number(i.valor) || 0), 0))
-  return !!(f.clienteId && f.pagamento && f.itens.some((i) => i.itemId) && (total > 0 || PAGAMENTOS_SEM_VALOR.includes(f.pagamento as Pagamento)))
+  const falta: string[] = []
+  if (!f.clienteId || !estado.dados.clientes.some((c) => c.id === f.clienteId)) falta.push('escolha o cliente')
+  if (!f.itens.some((i) => i.itemId)) falta.push('escolha o serviço ou produto')
+  if (!f.pagamento) falta.push('escolha a forma de pagamento')
+  else if (!(total > 0) && !PAGAMENTOS_SEM_VALOR.includes(f.pagamento as Pagamento)) falta.push('informe o valor (só Pacote, Parceria e Presente aceitam total zero)')
+  return falta
 }
+export function podeFinalizar(f: FormComanda) { return faltaParaFinalizar(f).length === 0 }
 
 /** Finaliza a comanda. Se já existe (mesmo ID), atualiza o registro: não cria uma nova venda. */
 export function finalizarComanda(f: FormComanda): string {

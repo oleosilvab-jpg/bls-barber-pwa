@@ -321,6 +321,7 @@ function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormComanda; s
   const editando = !!form.id && d.comandas.some((c) => c.id === form.id)
   const atual = d.comandas.find((c) => c.id === form.id)
   const [salvando, setSalvando] = useState(false)
+  const falta = st.faltaParaFinalizar(form)
   const [cancel, setCancel] = useState(false)
   const [motivo, setMotivo] = useState('')
   const tipoDe = (itemId: string) => d.catalogo.find((c) => c.id === itemId)?.tipo
@@ -370,6 +371,7 @@ function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormComanda; s
       )}
       {form.pagamento !== 'Fiado' && <DateField label="Recebido em" value={form.recebidoEm} onChange={(v) => set({ recebidoEm: v })} />}
       {form.pagamento === 'Fiado' && <p className="g-sub">Fiado não entra no caixa: fica em A receber até a entrada de saldo do cliente.</p>}
+      {falta.length > 0 && <p className="g-status err" role="alert">Para salvar, falta: {falta.join('; ')}.</p>}
       <div className="g-actions">
         {ctx.agendaApp && <button className="g-primary" disabled={!st.podeFinalizar(form) || salvando} onClick={async () => {
           try { st.finalizarComanda(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
