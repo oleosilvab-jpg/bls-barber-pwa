@@ -1,6 +1,6 @@
 // Gestão do BLS Barber Pro. Organização e visual da página de referência de gestão BLS
 // (Agenda, Comanda, Clientes, Caixa, Resumo, Config), mais os módulos financeiros do modelo de planilha.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import './gestao.css'
 import * as calc from './calc.ts'
 import * as st from './store.ts'
@@ -33,7 +33,8 @@ function tentar(ctx: Ctx, f: () => unknown, ok: string) {
   try { f(); ctx.say(ok); return true } catch (e) { ctx.say(st.ErroMsg(e), true); return false }
 }
 
-export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta, orgId, remoto, ponte }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null; orgId?: string; remoto?: st.Remoto; ponte?: Ponte }) {
+/** abrirAgendamento: id do agendamento no app (tocado na agenda do app): a gestão abre direto na comanda dele. */
+export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta, orgId, remoto, ponte, abrirAgendamento }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null; orgId?: string; remoto?: st.Remoto; ponte?: Ponte; abrirAgendamento?: string }) {
   if (orgId) st.abrirBarbearia(orgId) // gestão real: dados da própria barbearia, sem fictícios
   const { dados: d, hoje, modo, producao, nuvem } = st.useGestao()
   // Supabase da Gestão primeiro; depois o app principal (agenda, clientes, serviços, profissionais, horários) por cima
@@ -99,6 +100,16 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
       window.scrollTo(0, 0)
     },
   }
+
+  // Veio da agenda do app: espera o agendamento chegar do app e abre a comanda dele (uma vez).
+  const abriu = useRef<string | null>(null)
+  const appLido = st.getEstado().appLido
+  useEffect(() => {
+    if (!abrirAgendamento || abriu.current === abrirAgendamento) return
+    const a = d.agenda.find((x) => x.id === abrirAgendamento || x.appIds?.includes(abrirAgendamento))
+    if (a) { abriu.current = abrirAgendamento; ctx.setDay(a.data); ctx.abrirComanda({ agendamentoId: a.id }) }
+    else if (appLido || !ponte) { abriu.current = abrirAgendamento; setTela('Agenda'); ctx.say('Agendamento não encontrado na gestão.', true) }
+  }) // roda a cada atualização dos dados até achar o agendamento
 
   const telaAtual: Tela = permitidas.includes(tela) ? tela : 'Agenda'
   const conteudo: Record<Tela, () => ReactNode> = {

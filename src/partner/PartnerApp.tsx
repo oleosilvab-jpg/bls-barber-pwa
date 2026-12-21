@@ -80,7 +80,7 @@ export default function PartnerApp() {
   // Demonstração da gestão com dados fictícios, aberta sem login para a validação do piloto.
   if (pathname === '/demo-gestao') return <GestaoApp orgName="Barbearia Dom Marza" />
   // Mesma gestão do app, em branco e com a data de hoje (como fica para uma barbearia nova), sem login.
-  if (pathname === '/demo-gestao-vazia') return <GestaoApp orgId="demo-vazia" orgName="Sua barbearia" voltar="#/" remoto={search.includes('nuvem=teste') ? REMOTO_TESTE : undefined} ponte={search.includes('app=teste') ? PONTE_TESTE : undefined} />
+  if (pathname === '/demo-gestao-vazia') return <GestaoApp orgId="demo-vazia" orgName="Sua barbearia" voltar="#/" remoto={search.includes('nuvem=teste') ? REMOTO_TESTE : undefined} ponte={search.includes('app=teste') ? PONTE_TESTE : undefined} abrirAgendamento={new URLSearchParams(search).get('comanda') ?? undefined} />
 
   if (recovering) return <NewPassword />
   if (!ready) return <div className="app" />
@@ -178,7 +178,7 @@ export default function PartnerApp() {
     )
   }
   // A gestão ocupa a tela toda, com a navegação própria (Agenda, Comanda, Clientes, Caixa, Resumo, Config…).
-  if (isManager && pathname === '/gestao') return <GestaoConta orgId={membership.organization_id} orgName={myOrg?.name} papel={membership.role} />
+  if (isManager && pathname === '/gestao') return <GestaoConta orgId={membership.organization_id} orgName={myOrg?.name} papel={membership.role} abrirAgendamento={new URLSearchParams(search).get('comanda') ?? undefined} />
 
   const expiring = sub?.days_left != null && sub.days_left <= 5 && (
     <p className="note">Seu acesso vence em {sub.days_left} dia{sub.days_left === 1 ? '' : 's'}. Fale com a equipe BLS para renovar.</p>
@@ -235,7 +235,7 @@ export default function PartnerApp() {
       {expiring}
       <Routes>
         <Route path="/configurar" element={<Navigate to="/painel/conta" replace />} />
-        <Route path="/painel/*" element={<Admin agendaView="today" />} />
+        <Route path="/painel/*" element={<Admin agendaView="today" comandaHref={(id) => '#/gestao?comanda=' + encodeURIComponent(id)} />} />
         {blsAdmin && <Route path="/bls/*" element={<BlsAdmin topTabs />} />}
         {inviteRoute}
         <Route path="*" element={<Navigate to="/painel" replace />} />
@@ -245,11 +245,11 @@ export default function PartnerApp() {
 }
 
 /** Gestão com o tipo de conta e as permissões do cadastro (get_my_organizations_v2). */
-function GestaoConta({ orgId, orgName, papel }: { orgId: string; orgName?: string; papel: 'owner' | 'admin' | 'barber' }) {
+function GestaoConta({ orgId, orgName, papel, abrirAgendamento }: { orgId: string; orgName?: string; papel: 'owner' | 'admin' | 'barber'; abrirAgendamento?: string }) {
   const conta = useContaGestao(orgId)
   const remoto = useMemo(() => remotoSupabase(orgId), [orgId])
   const ponte = useMemo(() => ponteSupabase(orgId), [orgId])
-  return <GestaoApp remoto={remoto} ponte={ponte} orgId={orgId} orgName={orgName} papelInicial={papel} voltar="#/painel" perfilConta={perfilDaConta(conta?.account_kind)} permissoes={conta?.permissions ?? undefined} />
+  return <GestaoApp remoto={remoto} ponte={ponte} orgId={orgId} orgName={orgName} papelInicial={papel} voltar="#/painel" perfilConta={perfilDaConta(conta?.account_kind)} permissoes={conta?.permissions ?? undefined} abrirAgendamento={abrirAgendamento} />
 }
 
 /** Só para o teste automático: imita o Supabase guardando as linhas em outra chave do aparelho. */

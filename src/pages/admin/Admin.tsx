@@ -10,7 +10,8 @@ import Clients from './Clients'
 import Account from './Account'
 import { useMyOrg, type MyOrg } from '../../lib/myOrgs'
 
-export default function Admin({ agendaView }: { agendaView?: View } = {}) {
+/** comandaHref: link da comanda na Gestão (só no app das barbearias, onde a Gestão existe). */
+export default function Admin({ agendaView, comandaHref }: { agendaView?: View; comandaHref?: (id: string) => string } = {}) {
   const { ready, session, membership, isManager } = useAuth()
   const myOrg = useMyOrg(membership?.organization_id)
   if (!ready) return null
@@ -18,11 +19,11 @@ export default function Admin({ agendaView }: { agendaView?: View } = {}) {
   if (membership === null) return <p className="muted">Carregando…</p>
   if (!isManager) return <p className="alert">Esta conta não tem acesso ao painel da barbearia.</p>
   // No app Pro/Exclusive, a Minha Conta fica no rodapé.
-  return <OrgPanel org={membership.organization_id} myOrg={myOrg} base="/painel" agendaView={agendaView} accountTab={false} />
+  return <OrgPanel org={membership.organization_id} myOrg={myOrg} base="/painel" agendaView={agendaView} accountTab={false} comandaHref={comandaHref} />
 }
 
 /** Agenda: o dia em linhas de horário; os pedidos dos clientes e a lista ficam na segunda aba. */
-export function AgendaHome({ org, orgName, agendaView }: { org: string; orgName?: string; agendaView?: View }) {
+export function AgendaHome({ org, orgName, agendaView, comandaHref }: { org: string; orgName?: string; agendaView?: View; comandaHref?: (id: string) => string }) {
   const [tab, setTab] = useState<'day' | 'list'>('day')
   return (
     <div className="stack">
@@ -31,14 +32,14 @@ export function AgendaHome({ org, orgName, agendaView }: { org: string; orgName?
         <button className={'chip' + (tab === 'list' ? ' on' : '')} onClick={() => setTab('list')}>Pedidos e lista</button>
       </div>
       {tab === 'day'
-        ? <DayAgenda org={org} orgName={orgName} />
+        ? <DayAgenda org={org} orgName={orgName} comandaHref={comandaHref} />
         : <Agenda org={org} initialView={agendaView === 'today' ? 'pending' : agendaView} orgName={orgName} />}
     </div>
   )
 }
 
 /** Painel do gestor. O BLS Barber ADM usa o mesmo painel (espelho) para qualquer barbearia. */
-export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true }: { org: string; myOrg: MyOrg | null; base: string; agendaView?: View; accountTab?: boolean }) {
+export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true, comandaHref }: { org: string; myOrg: MyOrg | null; base: string; agendaView?: View; accountTab?: boolean; comandaHref?: (id: string) => string }) {
   return (
     <div className="stack">
       <nav className="subtabs">
@@ -49,7 +50,7 @@ export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true }: { 
         {accountTab && <NavLink to={base + '/conta'}>Minha Conta</NavLink>}
       </nav>
       <Routes>
-        <Route index element={<><SetupBanner org={org} exclusive={myOrg?.account_kind === 'exclusive'} to={base + '/conta'} /><AgendaHome org={org} orgName={myOrg?.name} agendaView={agendaView} /></>} />
+        <Route index element={<><SetupBanner org={org} exclusive={myOrg?.account_kind === 'exclusive'} to={base + '/conta'} /><AgendaHome org={org} orgName={myOrg?.name} agendaView={agendaView} comandaHref={comandaHref} /></>} />
         <Route path="clientes" element={<Clients org={org} />} />
         <Route path="servicos" element={<Services org={org} />} />
         <Route path="equipe" element={<Team org={org} myOrg={myOrg} />} />
