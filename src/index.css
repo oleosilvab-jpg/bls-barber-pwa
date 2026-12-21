@@ -132,7 +132,7 @@ section[id] { scroll-margin-top: 72px; }
 .void { text-decoration: line-through; opacity: .6; }
 
 /* Janelas (cadastros e agendamento) */
-.modal-back { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+.modal-back { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; padding: 12px 12px calc(env(safe-area-inset-bottom) + 12px); }
 .modal { width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; background: var(--surface); }
 .modal-title { font-size: 1.1rem; }
 @media (min-width: 640px) { .modal-back { align-items: center; } }

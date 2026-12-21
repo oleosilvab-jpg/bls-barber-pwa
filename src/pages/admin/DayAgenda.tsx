@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { addDays, brl, fmtPhone, fmtTime, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
+import { addDays, brl, fmtPhone, fmtTime, localDateOf, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
 import { errorMessage, supabase } from '../../lib/supabase'
 import ClientForm from './ClientForm'
 import Modal from './Modal'
@@ -18,10 +18,11 @@ const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
 const toHM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const minOf = (ts: string) => toMin(fmtTime(ts))
 
-type Props = { org: string; orgName?: string; professionalId?: string | null; canBook?: boolean; canChangeStatus?: boolean }
+/** comandaHref: link para a comanda do agendamento na Gestão; sem ele (sem Gestão), o agendamento é concluído direto. */
+type Props = { org: string; orgName?: string; professionalId?: string | null; canBook?: boolean; canChangeStatus?: boolean; comandaHref?: (id: string) => string }
 
 /** Agenda do dia em linhas de horário, conforme os horários de atendimento. Toque numa linha livre para agendar. */
-export default function DayAgenda({ org, orgName, professionalId, canBook = true, canChangeStatus = true }: Props) {
+export default function DayAgenda({ org, orgName, professionalId, canBook = true, canChangeStatus = true, comandaHref }: Props) {
   const [date, setDate] = useState(todayISO())
   const [pros, setPros] = useState<Pro[]>([])
   const [pro, setPro] = useState<string | null>(professionalId ?? null)
@@ -30,7 +31,9 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
   const [blocks, setBlocks] = useState<Block[]>([])
   const [error, setError] = useState<string | null>(null)
   const [booking, setBooking] = useState<{ time: string; fit: boolean } | null>(null)
-  const [open, setOpen] = useState<Appt | null>(null)
+  const [open, setOpenBruto] = useState<Appt | null>(null)
+  const [moving, setMoving] = useState<{ date: string; time: string } | null>(null)
+  const setOpen = (a: Appt | null) => { setOpenBruto(a); setMoving(null); setError(null) }
 
   useEffect(() => {
     let q = supabase.from('professionals').select('id, display_name').eq('organization_id', org).eq('active', true)
@@ -82,6 +85,16 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
     const { error } = await supabase.from('appointments').update({ status }).eq('id', a.id)
     if (error) return setError(errorMessage(error))
     setOpen(null); load()
+  }
+
+  // Editar agendamento: muda o dia e o horário (como na Gestão). Para trocar cliente ou serviço, cancele e agende de novo.
+  async function reschedule(e: React.FormEvent) {
+    e.preventDefault()
+    if (!open || !moving) return
+    const { error } = await supabase.from('appointments').update({ starts_at: spToIso(moving.date, moving.time) }).eq('id', open.id)
+    if (error) return setError(errorMessage(error))
+    setOpen(null)
+    if (moving.date !== date) setDate(moving.date); else load()
   }
 
   const isToday = date === todayISO()
@@ -143,20 +156,39 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
         <Modal title={`${fmtTime(open.starts_at)} · ${open.clients?.name ?? 'Cliente'}`} onClose={() => setOpen(null)}>
           <div className="muted small">
             {open.services?.name} · {open.duration_minutes} min · {brl(Number(open.services?.price ?? 0))}<br />
-            {STATUS_LABEL[open.status]}<br />📍 {open.address}
+            {fmtTime(open.starts_at)} até {toHM(minOf(open.starts_at) + open.duration_minutes)} · {STATUS_LABEL[open.status]}
+            {open.address && <><br />📍 {open.address}</>}
             {open.notes && <><br />“{open.notes}”</>}
           </div>
-          <div className="actions">
-            {open.clients?.phone && <a className="btn small" target="_blank" rel="noreferrer" href={whatsappLink(open.clients.phone, `Olá ${open.clients.name.split(' ')[0]}! Aqui é da ${orgName || 'barbearia'}, sobre o seu horário das ${fmtTime(open.starts_at)}.`)}>WhatsApp {fmtPhone(open.clients.phone)}</a>}
-            {canChangeStatus && open.status === 'pending' && <>
-              <button className="btn small primary" onClick={() => setStatus(open, 'approved')}>Aprovar</button>
-              <button className="btn small danger" onClick={() => setStatus(open, 'rejected')}>Recusar</button>
-            </>}
-            {canChangeStatus && open.status === 'approved' && <>
-              <button className="btn small primary" onClick={() => setStatus(open, 'completed')}>Concluir</button>
-              <button className="btn small danger" onClick={() => setStatus(open, 'cancelled')}>Cancelar</button>
-            </>}
-          </div>
+          {error && <p className="alert">{error}</p>}
+          {canChangeStatus && (
+            <div className="actions">
+              {open.status === 'pending' && <button className="btn small primary" onClick={() => setStatus(open, 'approved')}>Confirmar</button>}
+              {comandaHref
+                ? <a className="btn small primary" href={comandaHref(open.id)}>{open.status === 'completed' ? 'Reabrir comanda' : 'Abrir comanda'}</a>
+                : open.status === 'approved' && <button className="btn small primary" onClick={() => setStatus(open, 'completed')}>Concluir</button>}
+              {open.status !== 'completed' && !moving && <button className="btn small" onClick={() => setMoving({ date: localDateOf(open.starts_at), time: fmtTime(open.starts_at) })}>Editar agendamento</button>}
+              {open.status !== 'completed' && <button className="btn small danger" onClick={() => setStatus(open, open.status === 'pending' ? 'rejected' : 'cancelled')}>{open.status === 'pending' ? 'Recusar' : 'Cancelar'}</button>}
+            </div>
+          )}
+          {moving && (
+            <form className="stack tight" onSubmit={reschedule}>
+              <p className="muted small">Aqui você muda o dia e o horário. Para trocar o cliente ou o serviço, cancele e agende de novo.</p>
+              <div className="grid2">
+                <label>Dia<input type="date" required value={moving.date} onChange={(e) => setMoving({ ...moving, date: e.target.value })} /></label>
+                <label>Horário<input type="time" required step="300" value={moving.time} onChange={(e) => setMoving({ ...moving, time: e.target.value })} /></label>
+              </div>
+              <div className="actions">
+                <button className="btn small primary">Salvar</button>
+                <button type="button" className="btn small ghost" onClick={() => setMoving(null)}>Voltar</button>
+              </div>
+            </form>
+          )}
+          {open.clients?.phone && (
+            <div className="actions">
+              <a className="btn small" target="_blank" rel="noreferrer" href={whatsappLink(open.clients.phone, `Olá ${open.clients.name.split(' ')[0]}! Aqui é da ${orgName || 'barbearia'}, sobre o seu horário das ${fmtTime(open.starts_at)}.`)}>WhatsApp {fmtPhone(open.clients.phone)}</a>
+            </div>
+          )}
         </Modal>
       )}
 
