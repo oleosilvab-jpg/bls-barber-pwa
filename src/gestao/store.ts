@@ -229,10 +229,17 @@ export type FormComanda = {
   usoPacote: 'cabelo' | 'barba'
 }
 
-export function podeFinalizar(f: FormComanda) {
+/** O que ainda falta preencher para a comanda poder ser salva (vazio = pode). */
+export function faltaParaFinalizar(f: FormComanda): string[] {
   const total = round2(f.itens.reduce((a, i) => a + (Number(i.valor) || 0), 0))
-  return !!(f.clienteId && f.pagamento && f.itens.some((i) => i.itemId) && (total > 0 || PAGAMENTOS_SEM_VALOR.includes(f.pagamento as Pagamento)))
+  const falta: string[] = []
+  if (!f.clienteId || !estado.dados.clientes.some((c) => c.id === f.clienteId)) falta.push('escolha o cliente')
+  if (!f.itens.some((i) => i.itemId)) falta.push('escolha o serviço ou produto')
+  if (!f.pagamento) falta.push('escolha a forma de pagamento')
+  else if (!(total > 0) && !PAGAMENTOS_SEM_VALOR.includes(f.pagamento as Pagamento)) falta.push('informe o valor (só Pacote, Parceria e Presente aceitam total zero)')
+  return falta
 }
+export function podeFinalizar(f: FormComanda) { return faltaParaFinalizar(f).length === 0 }
 
 /** Finaliza a comanda. Se já existe (mesmo ID), atualiza o registro: não cria uma nova venda. */
 export function finalizarComanda(f: FormComanda): string {
@@ -289,6 +296,58 @@ export function finalizarComanda(f: FormComanda): string {
   }
   const ag = f.agendamentoId ? d.agenda.find((a) => a.id === f.agendamentoId) : undefined
   if (ag && ag.status !== 'Feito') gravar('agenda', { ...ag, status: 'Feito' }, 'editar')
+  emitir()
+  return id
+}
+
+/** Tira os efeitos de uma comanda finalizada (crédito de pacote, baixa de estoque, agendamento feito). */
+function desfazerFinalizada(c: Comanda) {
+  for (const u of estado.dados.usosPacote.filter((u) => u.comandaId === c.id && u.status === 'ativo')) gravar('usosPacote', { ...u, status: 'cancelado' }, 'cancelar')
+  for (const m of estado.dados.estoque.filter((m) => m.comandaId === c.id && m.status === 'ativo')) gravar('estoque', { ...m, status: 'cancelado' }, 'cancelar')
+  const ag = c.agendamentoId ? estado.dados.agenda.find((a) => a.id === c.agendamentoId) : undefined
+  if (ag && ag.status === 'Feito') gravar('agenda', { ...ag, status: 'Agendado' }, 'editar')
+}
+
+/** Reabre uma comanda finalizada: volta a ficar aberta (sai do caixa) até ser finalizada de novo. */
+export function reabrirComanda(id: string) {
+  const c = estado.dados.comandas.find((x) => x.id === id) ?? falha('Comanda não encontrada.')
+  if (c.status !== 'finalizada') return
+  if (caixaFechado(c.recebidoEm ?? c.data)) falha('Caixa fechado. Reabra o caixa do dia antes de reabrir a comanda.')
+  gravar('comandas', { ...c, status: 'aberta' }, 'editar')
+  desfazerFinalizada(c)
+  emitir()
+}
+
+/** Salva na agenda: grava a comanda aberta (sem exigir pagamento) e leva dia, horário e serviços para o agendamento. */
+export function salvarComandaAberta(f: FormComanda): string {
+  const d = estado.dados
+  const anterior = f.id ? d.comandas.find((c) => c.id === f.id) : undefined
+  if (anterior?.status === 'finalizada') {
+    if (caixaFechado(anterior.recebidoEm ?? anterior.data)) falha('Caixa fechado. Reabra o caixa do dia antes de editar.')
+    desfazerFinalizada(anterior)
+  }
+  const itens: ComandaItem[] = f.itens.filter((i) => i.itemId).map((i) => {
+    const cat = d.catalogo.find((c) => c.id === i.itemId) ?? falha('Item não encontrado.')
+    const valor = Number(i.valor) || 0
+    if (valor < 0) falha('Confira os valores da comanda.')
+    const ant = anterior?.itens.find((x) => x.id === i.id)
+    return { id: ant?.id ?? i.id ?? novoId('ci'), itemId: cat.id, nome: cat.nome, tipo: cat.tipo, valor: round2(valor), taxaHistorica: ant?.itemId === cat.id ? ant.taxaHistorica : null }
+  })
+  const id = anterior?.id ?? f.id ?? novoId('cmd')
+  const c: Comanda = {
+    ...(anterior ?? ({} as Comanda)), id, agendamentoId: f.agendamentoId, data: f.data, hora: f.hora, clienteId: f.clienteId, barbeiroId: f.barbeiroId,
+    itens, pagamento: (f.pagamento || '') as Pagamento, pago: 0, recebidoEm: null, pacoteId: f.pacoteId, status: 'aberta',
+  }
+  gravar('comandas', c, anterior ? 'editar' : 'criar')
+  const ag = f.agendamentoId ? estado.dados.agenda.find((a) => a.id === f.agendamentoId) : undefined
+  if (ag) {
+    const servicos = itens.filter((i) => i.tipo === 'Serviço').map((i) => i.itemId)
+    const dur = servicos.reduce((s, x) => s + (d.catalogo.find((k) => k.id === x)?.duracaoMin || 0), 0)
+    gravar('agenda', {
+      ...ag, data: f.data || ag.data, hora: f.hora || ag.hora,
+      ...(servicos.length ? { servicos, duracaoMin: dur || ag.duracaoMin } : {}), status: ag.status === 'Feito' ? 'Agendado' : ag.status,
+    }, 'editar')
+  }
   emitir()
   return id
 }

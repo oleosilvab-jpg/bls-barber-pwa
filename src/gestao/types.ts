@@ -70,7 +70,8 @@ export type ComandaItem = {
   taxaHistorica: number | null
 }
 
-export type ComandaStatus = 'finalizada' | 'cancelada'
+/** aberta: salva na agenda, ainda sem pagamento; não entra no caixa nem nos relatórios até ser finalizada. */
+export type ComandaStatus = 'aberta' | 'finalizada' | 'cancelada'
 export type Comanda = Base & {
   agendamentoId: string | null
   data: string // data do atendimento (Diário A)
