@@ -19,9 +19,11 @@ type Props = {
   canReschedule?: boolean
   /** Barbeiro só aprova/recusa se a barbearia permitir. */
   canChangeStatus?: boolean
+  /** Barbeiro só conclui (finaliza a comanda) se o dono liberou em Parâmetros. */
+  canComplete?: boolean
 }
 
-export default function Agenda({ org, initialView = 'pending', orgName, canReschedule = true, canChangeStatus = true }: Props) {
+export default function Agenda({ org, initialView = 'pending', orgName, canReschedule = true, canChangeStatus = true, canComplete = true }: Props) {
   const [view, setView] = useState<View>(initialView)
   const [rows, setRows] = useState<Appt[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -126,7 +128,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
                     <button className="btn small danger" disabled={busy === a.id} onClick={() => setStatus(a, 'rejected')}>Recusar</button>
                   </>}
                   {canChangeStatus && a.status === 'approved' && <>
-                    <button className="btn small primary" disabled={busy === a.id} onClick={() => setStatus(a, 'completed')}>Concluir</button>
+                    {canComplete && <button className="btn small primary" disabled={busy === a.id} onClick={() => setStatus(a, 'completed')}>Concluir</button>}
                     <button className="btn small danger" disabled={busy === a.id} onClick={() => setStatus(a, 'cancelled')}>Cancelar</button>
                   </>}
                   {canReschedule && ['pending', 'approved'].includes(a.status) && moving?.id !== a.id && (
