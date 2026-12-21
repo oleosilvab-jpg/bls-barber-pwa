@@ -9,6 +9,7 @@ export type Permissions = {
   view_own_commissions: boolean
   view_own_sales: boolean
   view_clients: boolean
+  close_comandas: boolean
   manage_team: boolean
 }
 
@@ -59,6 +60,7 @@ export function permsOf(org: MyOrg | null): Permissions {
     view_own_commissions: manager || (p?.view_own_commissions ?? false),
     view_own_sales: manager || (p?.view_own_sales ?? false),
     view_clients: manager || (p?.view_clients ?? false),
+    close_comandas: manager || (p?.close_comandas ?? true),
     manage_team: manager,
   }
 }

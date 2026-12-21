@@ -217,6 +217,7 @@ export default function PartnerApp() {
                 orgName={myOrg?.name}
                 canReschedule={false}
                 canChangeStatus={perms.manage_own_appointments && (myOrg?.barbers_manage_own_appointments ?? false)}
+                canComplete={perms.close_comandas}
               />
             </div>
           } />
