@@ -59,7 +59,7 @@ export function ponteSupabase(orgId: string): Ponte {
         supabase.from('services').select('id, name, price, duration_minutes, active').eq('organization_id', orgId).order('name'),
         supabase.from('clients').select('id, name, phone, email, address, number, neighborhood, city, notes').eq('organization_id', orgId).order('name').limit(5000),
         supabase.from('availability').select('weekday, start_time, end_time').eq('organization_id', orgId).eq('active', true),
-        supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, client_id, service_id, professional_id').eq('organization_id', orgId)
+        supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, client_id, service_id, professional_id').eq('organization_id', orgId)
           .gte('starts_at', isoSP(somar(hoje, -180), '00:00')).lte('starts_at', isoSP(somar(hoje, 365), '23:59')).order('starts_at').limit(5000),
       ])
       for (const r of [pr, sv, cl, av, ag]) erro(r.error)
@@ -72,7 +72,7 @@ export function ponteSupabase(orgId: string): Ponte {
           endereco: [[c.address, c.number].filter(Boolean).join(', '), c.neighborhood, c.city].filter(Boolean).join(' · '),
         })),
         disponibilidade: (av.data ?? []).map((a) => ({ dia: a.weekday, inicio: String(a.start_time).slice(0, 5), fim: String(a.end_time).slice(0, 5) })),
-        agenda: (ag.data ?? []).map((a) => ({ id: a.id, data: diaSP(a.starts_at), hora: horaSP(a.starts_at), duracao: a.duration_minutes, servicoId: a.service_id, clienteId: a.client_id, profissionalId: a.professional_id, status: a.status, endereco: a.address ?? '' })),
+        agenda: (ag.data ?? []).map((a) => ({ id: a.id, data: diaSP(a.starts_at), hora: horaSP(a.starts_at), duracao: a.duration_minutes, servicoId: a.service_id, clienteId: a.client_id, profissionalId: a.professional_id, status: a.status, endereco: a.address ?? '', encaixe: /^Encaixe( ·|$)/.test(a.notes ?? '') })),
       }
     },
     async criarCliente(c) {
@@ -88,7 +88,7 @@ export function ponteSupabase(orgId: string): Ponte {
       return data!.id as string
     },
     async agendar(p) {
-      const { data, error } = await supabase.rpc('create_manual_appointment_v1', { p_organization_id: orgId, p_professional_id: p.profissionalId, p_client_id: p.clienteId, p_starts_at: isoSP(p.data, p.hora), p_service_ids: p.servicoIds, p_notes: null })
+      const { data, error } = await supabase.rpc('create_manual_appointment_v2', { p_organization_id: orgId, p_professional_id: p.profissionalId, p_client_id: p.clienteId, p_starts_at: isoSP(p.data, p.hora), p_service_ids: p.servicoIds, p_notes: null, p_fit_in: !!p.encaixe })
       erro(error)
       return ((data as { ids: string[] }).ids ?? []).map(String)
     },

@@ -190,12 +190,16 @@ export function horarioLivre(data: string, hora: string, dur: number, barbeiroId
     min(hora) < min(x.hora) + x.duracaoMin && min(hora) + dur > min(x.hora))
 }
 
-export function salvarAgendamento(p: { id?: string; data: string; hora: string; clienteId: string; barbeiroId: string; servicos: string[]; duracaoMin: number; endereco?: string }) {
+export function salvarAgendamento(p: { id?: string; data: string; hora: string; clienteId: string; barbeiroId: string; servicos: string[]; duracaoMin: number; endereco?: string; encaixe?: boolean }) {
   if (!p.clienteId) falha('Escolha o cliente.')
   if (!p.barbeiroId) falha('Cadastre um barbeiro em Config antes de agendar.')
-  if (!horarioDoDia(p.data).aberto) falha('A barbearia não abre neste dia. Ajuste o horário de atendimento em Config.')
-  if (!horarioLivre(p.data, p.hora, p.duracaoMin, p.barbeiroId, p.id)) falha('Confira o horário: ele se sobrepõe a outro ou está fora do expediente.')
+  if (!p.hora || !(p.duracaoMin > 0)) falha('Informe o horário e a duração.')
   const atual = estado.dados.agenda.find((x) => x.id === p.id)
+  // Encaixe entra em qualquer horário; o agendamento normal só em horário livre, dentro do expediente.
+  if (!p.encaixe) {
+    if (!horarioDoDia(p.data).aberto) falha('A barbearia não abre neste dia. Ajuste o horário de atendimento em Config ou faça como encaixe.')
+    if (!horarioLivre(p.data, p.hora, p.duracaoMin, p.barbeiroId, p.id)) falha('Confira o horário: ele se sobrepõe a outro ou está fora do expediente.')
+  }
   const id = p.id ?? novoId('ag')
   gravar('agenda', { ...(atual ?? { criadoEm: agora(), status: 'Agendado', origem: 'gestão' }), ...p, id } as Dados['agenda'][number], atual ? 'editar' : 'criar')
   emitir()
@@ -518,7 +522,7 @@ export function mesclarApp(app: AppLeitura) {
       const x = agenda[i]
       // agendamento da Gestão com vários serviços vira vários no app: a hora é a do primeiro
       agenda[i] = x.appIds && x.appIds.length > 1 && x.appIds[0] !== a.id ? { ...x, status: doApp.status } : { ...x, ...doApp }
-    } else agenda.push({ ...base, id: a.id, appIds: [a.id], ...doApp, duracaoMin: a.duracao, clienteId: idCli(a.clienteId), barbeiroId: idBar(a.profissionalId), servicos: a.servicoId ? [idSrv(a.servicoId)] : [], origem: 'app do cliente', endereco: a.endereco || undefined })
+    } else agenda.push({ ...base, id: a.id, appIds: [a.id], ...doApp, duracaoMin: a.duracao, clienteId: idCli(a.clienteId), barbeiroId: idBar(a.profissionalId), servicos: a.servicoId ? [idSrv(a.servicoId)] : [], origem: 'app do cliente', endereco: a.endereco || undefined, encaixe: a.encaixe || undefined })
   }
   // horários de atendimento: os do app (menor início e maior fim de cada dia, somando os profissionais)
   let config = d.config
@@ -580,7 +584,7 @@ async function enviarApp() {
       const srv = a.servicos.map((sid) => d.catalogo.find((x) => x.id === sid)?.appId)
       if (!cli || !bar || !srv.length || srv.some((x) => !x)) continue // espera cliente/serviço chegarem ao app
       await tentar(async () => {
-        const ids = await p.agendar({ profissionalId: bar, clienteId: cli, data: a.data, hora: a.hora, servicoIds: srv as string[] })
+        const ids = await p.agendar({ profissionalId: bar, clienteId: cli, data: a.data, hora: a.hora, servicoIds: srv as string[], encaixe: a.encaixe })
         ids.forEach((id, k) => appSnap.set(id, { status: 'approved', data: k ? '' : a.data, hora: k ? '' : a.hora }))
         atualizarRegistro('agenda', a.id, { appIds: ids }); mudou = true
       }, (m) => atualizarRegistro('agenda', a.id, { appErro: m }))

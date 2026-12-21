@@ -274,6 +274,6 @@ const PONTE_TESTE: Ponte = {
   async ler() { await new Promise((r) => setTimeout(r, 30)); return lerAppTeste() },
   async criarCliente(c) { const a = lerAppTeste(); const id = crypto.randomUUID(); a.clientes.push({ id, ...c }); gravarAppTeste(a); return id },
   async salvarServico(s) { const a = lerAppTeste(); const id = s.appId ?? crypto.randomUUID(); a.servicos = [...a.servicos.filter((x) => x.id !== id), { id, nome: s.nome, preco: s.preco, duracao: s.duracao, ativo: s.ativo }]; gravarAppTeste(a); return id },
-  async agendar(p) { const a = lerAppTeste(); const ids = p.servicoIds.map(() => crypto.randomUUID()); ids.forEach((id, k) => a.agenda.push({ id, data: p.data, hora: p.hora, duracao: 30, servicoId: p.servicoIds[k], clienteId: p.clienteId, profissionalId: p.profissionalId, status: 'approved', endereco: '' })); gravarAppTeste(a); return ids },
+  async agendar(p) { const a = lerAppTeste(); const ids = p.servicoIds.map(() => crypto.randomUUID()); ids.forEach((id, k) => a.agenda.push({ id, data: p.data, hora: p.hora, duracao: 30, servicoId: p.servicoIds[k], clienteId: p.clienteId, profissionalId: p.profissionalId, encaixe: p.encaixe, status: 'approved', endereco: '' })); gravarAppTeste(a); return ids },
   async atualizarAgendamento(id, p) { const a = lerAppTeste(); a.agenda = a.agenda.map((x) => (x.id === id ? { ...x, ...(p.status ? { status: p.status } : {}), ...(p.data && p.hora ? { data: p.data, hora: p.hora } : {}) } : x)); gravarAppTeste(a) },
 }

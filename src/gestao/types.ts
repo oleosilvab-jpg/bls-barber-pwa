@@ -58,6 +58,8 @@ export type Agendamento = Base & {
   status: AgendaStatus
   origem: 'app do cliente' | 'gestão' | 'demonstração'
   endereco?: string
+  /** Encaixe: entra mesmo em horário ocupado, bloqueado ou fora do expediente. */
+  encaixe?: boolean
 }
 
 export type ComandaItem = {
@@ -212,12 +214,12 @@ export type AppLeitura = {
   servicos: { id: string; nome: string; preco: number; duracao: number; ativo: boolean }[]
   clientes: { id: string; nome: string; telefone: string; email: string; endereco: string; observacoes: string }[]
   disponibilidade: { dia: number; inicio: string; fim: string }[]
-  agenda: { id: string; data: string; hora: string; duracao: number; servicoId: string | null; clienteId: string | null; profissionalId: string | null; status: string; endereco: string }[]
+  agenda: { id: string; data: string; hora: string; duracao: number; servicoId: string | null; clienteId: string | null; profissionalId: string | null; status: string; endereco: string; encaixe?: boolean }[]
 }
 export type Ponte = {
   ler: () => Promise<AppLeitura>
   criarCliente: (c: { nome: string; telefone: string; email: string; endereco: string; observacoes: string }) => Promise<string>
   salvarServico: (s: { appId?: string; nome: string; preco: number; duracao: number; ativo: boolean }) => Promise<string>
-  agendar: (p: { profissionalId: string; clienteId: string; data: string; hora: string; servicoIds: string[] }) => Promise<string[]>
+  agendar: (p: { profissionalId: string; clienteId: string; data: string; hora: string; servicoIds: string[]; encaixe?: boolean }) => Promise<string[]>
   atualizarAgendamento: (id: string, p: { status?: string; data?: string; hora?: string }) => Promise<void>
 }
