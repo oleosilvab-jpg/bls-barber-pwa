@@ -386,14 +386,14 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
         {form.agendamentoId && <button className="g-primary" disabled={salvando} onClick={async () => {
           let id: string
           try { id = st.salvarComandaAberta(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
-          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); ctx.voltarApp(); return }
+          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); setSalvando(false); ctx.voltarApp(); return }
           setForm({ ...form, id }); ctx.setDay(form.data); ctx.go('Agenda')
           ctx.say('Comanda salva na agenda. Ela continua aberta até você finalizar.')
         }}>{salvando ? 'Salvando…' : 'Salvar na agenda'}</button>}
         <button className={form.agendamentoId ? '' : 'g-primary'} disabled={falta.length > 0 || salvando} onClick={async () => {
           let id: string
           try { id = st.finalizarComanda(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
-          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); ctx.voltarApp(); return } // conclui no app e volta à agenda
+          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); setSalvando(false); ctx.voltarApp(); return } // conclui no app e volta à agenda
           setForm({ ...form, id }); ctx.setDay(form.data); ctx.go('Agenda')
           ctx.say(editando ? 'Mesma comanda atualizada, sem nova venda.' : 'Comanda gravada.')
         }}>Finalizar comanda</button>
