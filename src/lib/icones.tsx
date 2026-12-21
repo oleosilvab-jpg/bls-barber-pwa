@@ -1,7 +1,7 @@
 /** Ícones do app no mesmo estilo do menu da Gestão (emoji ao lado do nome). */
 export const ICO = {
   inicio: '🏠', agendar: '✂️', meusHorarios: '🗓️', painel: '📊', agenda: '📅', gestao: '📊', conta: '👤', clientes: '👥',
-  servicos: '✂️', equipe: '💈', regioes: '📍', horarios: '🕒', cadastro: '📝', acesso: '🔑', admin: '🛡️',
+  servicos: '✂️', equipe: '💈', regioes: '📍', caixa: '💰', horarios: '🕒', cadastro: '📝', acesso: '🔑', admin: '🛡️',
   dados: '🏪', ajustes: '⚙️', plano: '💳', financeiro: '💰', config: '⚙️', aprovacoes: '✅', inadimplentes: '⏳',
   profissionais: '💈', relatorios: '📋', importar: '📥',
 } as const

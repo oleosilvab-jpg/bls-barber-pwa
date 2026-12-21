@@ -76,7 +76,7 @@ export function diario(d: Dados): LinhaDiario[] {
     // Modelo, Diário linha 10: a entrada de saldo tem F = K = valor e comissão zero (J). Como no modelo, ela soma no Bruto.
     const valor = round2(m.valor)
     rows.push({
-      id: m.id, data: m.data, cliente: nomeCli(m.clienteId), barbeiro: '', item: 'Entrada de saldo', tipo: 'Produto', valor,
+      id: m.id, data: m.data, cliente: nomeCli(m.clienteId), barbeiro: '', item: m.clienteId ? 'Entrada de saldo' : m.motivo || 'Entrada avulsa', tipo: 'Produto', valor,
       pagamento: m.pagamento ?? '', comissao: 0, liquido: valor, taxa: 0, pago: valor, recebidoEm: m.data,
       comandaId: m.id, agendaId: '', operacao: 'Entrada de saldo', taxaHistorica: null, barbeiroId: '', clienteId: m.clienteId,
     })

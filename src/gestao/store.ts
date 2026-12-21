@@ -378,6 +378,7 @@ export function salvarCliente(p: { id?: string; nome: string; telefone: string; 
 export function movimentarSaldo(p: { clienteId: string; data: string; tipo: 'Entrada' | 'Saída'; valor: number; pagamento: Pagamento | null; motivo: string }) {
   if (!(p.valor > 0)) falha('Informe um valor maior que zero.')
   if (p.tipo === 'Saída' && !p.motivo.trim()) falha('Informe o motivo da saída.')
+  if (p.tipo === 'Entrada' && !p.clienteId && !p.motivo.trim()) falha('Descreva a entrada ou escolha o cliente.')
   if (p.tipo === 'Entrada' && caixaFechado(p.data)) falha('Caixa fechado.')
   gravar('saldos', { id: novoId('sal'), criadoEm: agora(), atualizadoEm: agora(), sync: 'pendente', ...p, valor: round2(p.valor), status: 'ativo' }, 'criar')
   emitir()

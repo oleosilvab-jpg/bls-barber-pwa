@@ -494,10 +494,11 @@ function FichaCliente({ ctx, id, podeMovimentar, podeEditar }: { ctx: Ctx; id: s
 }
 
 // ---------------- Caixa ----------------
-function Caixa({ ctx }: { ctx: Ctx }) {
+/** app: caixa dentro do app do profissional, com os botões de lançamento no topo e entradas e saídas separadas. */
+export function Caixa({ ctx, app = false }: { ctx: Ctx; app?: boolean }) {
   const { d, day, ro } = ctx
   const k = calc.caixaDia(d, day)
-  const [saida, setSaida] = useState(false)
+  const [lancar, setLancar] = useState<'entrada' | 'saida' | 'despesa' | null>(null)
   const [conf, setConf] = useState(false)
   const recebidas = d.comandas.filter((c) => c.status === 'finalizada' && c.recebidoEm === day)
   const fiados = d.comandas.filter((c) => c.status === 'finalizada' && c.pagamento === 'Fiado' && c.data === day)
@@ -505,12 +506,22 @@ function Caixa({ ctx }: { ctx: Ctx }) {
   const entradas = d.saldos.filter((s) => s.tipo === 'Entrada' && s.data === day)
   const pacotes = d.pacotes.filter((p) => p.vendidoEm === day && p.status !== 'Cancelado' && p.pagamento !== 'Fiado')
   const desp = d.despesas.filter((x) => x.data === day)
+  const semEntradas = !recebidas.length && !entradas.length && !fiados.length && !pacotes.length
   return (
     <>
       <h2>Caixa do dia</h2>
       <DateBar day={day} setDay={ctx.setDay} hoje={ctx.hoje} />
       <p className="g-evidence">Caixa {k.estado === 'Fechado' ? 'FECHADO' : 'ABERTO'} · {k.atendimentos} atendimento(s) · bruto do dia {money(k.bruto)} · fiado do dia {money(k.fiado)}</p>
-      <Metrics items={[['Recebido', k.recebido], ['Saídas', k.saidas], ['Saldo do dia', k.saldo]]} />
+      <Metrics items={[[app ? 'Entradas' : 'Recebido', k.recebido], ['Saídas', k.saidas], ['Saldo do dia', k.saldo]]} />
+      {app && !ro && (
+        <div className="g-lancar">
+          <button className="g-primary" onClick={() => ctx.abrirComanda({})}>🧾 Comanda</button>
+          <button onClick={() => setLancar('entrada')}>+ Entrada</button>
+          <button onClick={() => setLancar('saida')}>− Saída</button>
+          <button onClick={() => setLancar('despesa')}>💸 Inserir despesa</button>
+        </div>
+      )}
+      {app && <h3>Entradas</h3>}
       {recebidas.map((c) => (
         <div className="g-record" key={c.id}>
           <button disabled={ro} onClick={() => ctx.abrirComanda({ comandaId: c.id })}>{nome(d.clientes, c.clienteId)}<small>{c.pagamento} · atendimento {br(c.data)} · {nome(d.barbeiros, c.barbeiroId)} · <SyncBadge s={c.sync} erro={c.syncErro} /></small></button>
@@ -519,7 +530,7 @@ function Caixa({ ctx }: { ctx: Ctx }) {
       ))}
       {entradas.map((s) => (
         <div className={`g-record${s.status !== 'ativo' ? ' off' : ''}`} key={s.id}>
-          <span>{nome(d.clientes, s.clienteId)}<small>Entrada de saldo · {s.pagamento} · <SyncBadge s={s.sync} /></small></span>
+          <span>{s.clienteId ? nome(d.clientes, s.clienteId) : s.motivo}<small>{s.clienteId ? `Entrada de saldo${s.motivo ? ' · ' + s.motivo : ''}` : 'Entrada avulsa'} · {s.pagamento} · <SyncBadge s={s.sync} /></small></span>
           <span className="g-row"><b className="g-money">{money(s.valor)}</b>{!ro && s.status === 'ativo' && <button className="g-danger" onClick={() => tentar(ctx, () => st.cancelarMovimentoSaldo(s.id), 'Entrada estornada.')}>Estornar</button>}</span>
         </div>
       ))}
@@ -530,18 +541,27 @@ function Caixa({ ctx }: { ctx: Ctx }) {
           <b className="g-money g-neg">{money(calc.totalComanda(c))}</b>
         </div>
       ))}
+      {app && semEntradas && <p className="g-sub">Nenhuma entrada neste dia.</p>}
+      {app && <h3>Saídas</h3>}
       {desp.map((x) => (
-        <div className={`g-record${x.status !== 'ativa' ? ' off' : ''}`} key={x.id}><span>{x.descricao}<small>{x.categoria} · {x.pagamento} · <SyncBadge s={x.sync} /></small></span><b className="g-money">−{money(x.valor)}</b></div>
+        <div className={`g-record${x.status !== 'ativa' ? ' off' : ''}`} key={x.id}>
+          <span>{x.descricao}<small>{x.categoria} · {x.pagamento} · <SyncBadge s={x.sync} /></small></span>
+          <span className="g-row"><b className="g-money">−{money(x.valor)}</b>{app && !ro && x.status === 'ativa' && <button className="g-danger" onClick={() => tentar(ctx, () => st.cancelarDespesa(x.id), 'Saída estornada.')}>Estornar</button>}</span>
+        </div>
       ))}
+      {app && !desp.length && <p className="g-sub">Nenhuma saída neste dia.</p>}
+      {app && canceladas.length > 0 && <h3>Comandas canceladas</h3>}
       {canceladas.map((c) => <div className="g-record off" key={c.id}><span>{nome(d.clientes, c.clienteId)}<small>Comanda cancelada · {c.motivoCancelamento}</small></span><b className="g-money">{money(calc.totalComanda(c))}</b></div>)}
-      {!recebidas.length && !entradas.length && !desp.length && !fiados.length && !pacotes.length && <p className="g-sub">Nenhum registro neste dia.</p>}
+      {!app && semEntradas && !desp.length && <p className="g-sub">Nenhum registro neste dia.</p>}
       {!ro && (
         <div className="g-actions g-editor">
-          <button onClick={() => setSaida(true)}>Saída</button>
-          <button className="g-primary" onClick={() => setConf(true)}>{k.estado === 'Fechado' ? 'Reabrir caixa' : 'Fechar caixa'}</button>
+          {!app && <button onClick={() => setLancar('despesa')}>Saída</button>}
+          <button className={app ? '' : 'g-primary'} onClick={() => setConf(true)}>{k.estado === 'Fechado' ? 'Reabrir caixa' : 'Fechar caixa'}</button>
         </div>
       )}
-      <Modal title="Saída (despesa)" open={saida} onClose={() => setSaida(false)}>{saida && <DespesaForm ctx={ctx} data={day} onDone={() => setSaida(false)} />}</Modal>
+      <Modal title={app ? 'Inserir despesa' : 'Saída (despesa)'} open={lancar === 'despesa'} onClose={() => setLancar(null)}><DespesaForm ctx={ctx} data={day} onDone={() => setLancar(null)} /></Modal>
+      <Modal title="Entrada no caixa" open={lancar === 'entrada'} onClose={() => setLancar(null)}><EntradaForm ctx={ctx} onDone={() => setLancar(null)} /></Modal>
+      <Modal title="Saída do caixa" open={lancar === 'saida'} onClose={() => setLancar(null)}><SaidaForm ctx={ctx} onDone={() => setLancar(null)} /></Modal>
       <Modal title={k.estado === 'Fechado' ? 'Reabrir caixa' : 'Fechar caixa'} open={conf} onClose={() => setConf(false)}>
         <p>{k.estado === 'Fechado' ? 'Reabre o caixa de ' + br(day) + ' para permitir correções.' : 'Com o caixa fechado, comandas, entradas e saídas de ' + br(day) + ' não podem ser alteradas.'} O fechamento não conta como nova entrada.</p>
         <button className="g-primary" onClick={() => { st.alternarCaixa(day); setConf(false); ctx.say('Estado do caixa atualizado.') }}>Confirmar</button>
@@ -550,7 +570,54 @@ function Caixa({ ctx }: { ctx: Ctx }) {
   )
 }
 
+/** Dentro de uma janela, o erro aparece nela mesma (a mensagem da tela fica atrás). */
+function useErroNaJanela(ctx: Ctx) {
+  const [erro, setErro] = useState('')
+  const naJanela: Ctx = { ...ctx, say: (s, e) => { if (e) setErro(s); else { setErro(''); ctx.say(s) } } }
+  return { naJanela, aviso: erro && <p className="g-status err" role="alert">{erro}</p> }
+}
+
+/** Dinheiro que entrou sem comanda. Com cliente, abate o fiado dele; sem cliente, é uma entrada avulsa. */
+function EntradaForm({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
+  const { d, day } = ctx
+  const { naJanela, aviso } = useErroNaJanela(ctx)
+  const [f, setF] = useState({ valor: '', motivo: '', clienteId: '', pagamento: (formas(d, 'caixa')[0] ?? '') as Pagamento })
+  return (
+    <>
+      <p className="g-sub">Data: {br(day)}. Para venda de serviço ou produto, use o botão Comanda.</p>
+      <Field label={f.clienteId ? 'Descrição (opcional)' : 'Descrição'}><input value={f.motivo} placeholder="Ex.: pagamento em atraso" onChange={(e) => setF({ ...f, motivo: e.target.value })} /></Field>
+      <div className="g-grid2">
+        <Field label="Valor (R$)"><input type="number" inputMode="decimal" min=".01" step=".01" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></Field>
+        <Field label="Forma"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options(formas(d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
+      </div>
+      <Field label="Cliente (opcional, abate o fiado)"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), 'Sem cliente')}</select></Field>
+      {aviso}
+      <button className="g-primary" onClick={() => { if (tentar(naJanela, () => st.movimentarSaldo({ clienteId: f.clienteId, data: day, tipo: 'Entrada', valor: Number(f.valor), pagamento: f.pagamento, motivo: f.motivo.trim() }), 'Entrada registrada.')) onDone() }}>Salvar entrada</button>
+    </>
+  )
+}
+
+/** Saída rápida: só valor, motivo e forma. Fica nas despesas do dia, na categoria Outros. */
+function SaidaForm({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
+  const { d, day } = ctx
+  const { naJanela, aviso } = useErroNaJanela(ctx)
+  const [f, setF] = useState({ valor: '', motivo: '', pagamento: (formas(d, 'caixa')[0] ?? '') as Pagamento })
+  return (
+    <>
+      <p className="g-sub">Data: {br(day)}. Conta como despesa na categoria Outros. Para escolher a categoria, use Inserir despesa.</p>
+      <Field label="Motivo"><input value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })} /></Field>
+      <div className="g-grid2">
+        <Field label="Valor (R$)"><input type="number" inputMode="decimal" min=".01" step=".01" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></Field>
+        <Field label="Forma"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options(formas(d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
+      </div>
+      {aviso}
+      <button className="g-primary" onClick={() => { if (tentar(naJanela, () => st.salvarDespesa({ data: day, categoria: 'Outros', tipo: 'Variável', descricao: f.motivo.trim(), valor: Number(f.valor), pagamento: f.pagamento }), 'Saída registrada.')) onDone() }}>Salvar saída</button>
+    </>
+  )
+}
+
 function DespesaForm({ ctx, data, onDone }: { ctx: Ctx; data: string; onDone: () => void }) {
+  const { naJanela, aviso } = useErroNaJanela(ctx)
   const [f, setF] = useState({ data, categoria: ctx.d.config.categoriasDespesa[0] ?? 'Outros', tipo: 'Variável' as 'Fixa' | 'Variável', descricao: '', valor: '', pagamento: (formas(ctx.d, 'caixa')[0] ?? '') as Pagamento })
   return (
     <>
@@ -562,7 +629,8 @@ function DespesaForm({ ctx, data, onDone }: { ctx: Ctx; data: string; onDone: ()
         <Field label="Valor (R$)"><input type="number" min=".01" step=".01" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></Field>
         <Field label="Forma"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options(formas(ctx.d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
       </div>
-      <button className="g-primary" onClick={() => { if (tentar(ctx, () => st.salvarDespesa({ ...f, valor: Number(f.valor) }), 'Saída registrada.')) onDone() }}>Salvar saída</button>
+      {aviso}
+      <button className="g-primary" onClick={() => { if (tentar(naJanela, () => st.salvarDespesa({ ...f, valor: Number(f.valor) }), 'Saída registrada.')) onDone() }}>Salvar saída</button>
     </>
   )
 }
