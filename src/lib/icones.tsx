@@ -3,7 +3,7 @@ export const ICO = {
   inicio: '🏠', agendar: '✂️', meusHorarios: '🗓️', painel: '📊', agenda: '📅', gestao: '📊', conta: '👤', clientes: '👥',
   servicos: '✂️', equipe: '💈', regioes: '📍', horarios: '🕒', cadastro: '📝', acesso: '🔑', admin: '🛡️',
   dados: '🏪', ajustes: '⚙️', plano: '💳', financeiro: '💰', config: '⚙️', aprovacoes: '✅', inadimplentes: '⏳',
-  profissionais: '💈', relatorios: '📋',
+  profissionais: '💈', relatorios: '📋', importar: '📥',
 } as const
 
 export function Ico({ i }: { i: string }) {
