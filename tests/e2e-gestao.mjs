@@ -57,7 +57,7 @@ await passo('Resumo do mês de maio = planilha (Faturamento 265, Recebido 217, R
   assert.equal(await metric('Resultado'), 'R$ 90,00')
 })
 
-await passo('Encaixe: novo agendamento e bloqueio de sobreposição', async () => {
+await passo('Agendamento normal: grava em horário livre e é barrado em horário ocupado', async () => {
   await nav('Agenda')
   await page.getByRole('button', { name: /^10:00\s*Livre/ }).click()
   await dlg().getByLabel('Cliente').selectOption({ label: 'Cliente Exemplo D' })
@@ -70,6 +70,30 @@ await passo('Encaixe: novo agendamento e bloqueio de sobreposição', async () =
   await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
   await dlg().getByText('sobrepõe').waitFor()
   await dlg().getByRole('button', { name: 'Fechar janela' }).click()
+})
+
+await passo('Encaixe entra em horário ocupado (dentro de outro e no mesmo início), sem esconder o que já estava', async () => {
+  const marcados = await page.locator('.g-slot.booked').count()
+  for (const hora of ['10:15', '10:00']) {
+    await page.getByRole('button', { name: 'Encaixe', exact: true }).click()
+    await dlg().getByLabel('Hora').fill(hora)
+    await dlg().getByLabel('Cliente').selectOption({ label: 'Cliente Exemplo C' })
+    await dlg().getByLabel('Serviço').selectOption({ label: 'Corte exemplo' })
+    await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+    await dlg().waitFor({ state: 'detached' })
+  }
+  assert.equal(await page.locator('.g-slot.booked').count(), marcados + 2)
+  assert.equal(await page.locator('.g-slot.booked', { hasText: '· encaixe' }).count(), 2)
+  await page.locator('.g-slot.booked', { hasText: 'Cliente Exemplo D' }).waitFor()
+  await shot('02b-encaixe')
+  // limpa para os próximos passos
+  for (let i = 0; i < 2; i++) {
+    await page.locator('.g-slot.booked', { hasText: '· encaixe' }).first().getByRole('button').click()
+    await page.locator('.g-detail').getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await dlg().getByRole('button', { name: 'Confirmar cancelamento' }).click()
+    await dlg().waitFor({ state: 'detached' })
+  }
+  assert.equal(await page.locator('.g-slot.booked').count(), marcados)
 })
 
 let recebidoAntes
@@ -301,6 +325,18 @@ await passo('Config: dia fechado aparece na agenda', async () => {
   await area.locator('.g-horario', { hasText: 'Quarta' }).getByRole('checkbox').uncheck()
   await nav('Agenda')
   await area.getByText('Fechado neste dia').waitFor()
+  // encaixe entra até em dia fechado
+  await area.getByRole('button', { name: 'Encaixe', exact: true }).click()
+  await dlg().getByLabel('Hora').fill('21:00')
+  await dlg().getByLabel('Cliente').selectOption({ label: 'Cliente Exemplo C' })
+  await dlg().getByLabel('Serviço').selectOption({ label: 'Corte exemplo' })
+  await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+  const extra = area.locator('.g-slot.booked', { hasText: '· encaixe' })
+  await extra.waitFor()
+  await extra.getByRole('button').click()
+  await area.locator('.g-detail').getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await dlg().getByRole('button', { name: 'Confirmar cancelamento' }).click()
+  await dlg().waitFor({ state: 'detached' })
   await nav('Config')
   await area.locator('.g-horario', { hasText: 'Quarta' }).getByRole('checkbox').check()
   await area.getByLabel('Quarta fecha').fill('19:00')
@@ -431,6 +467,20 @@ await passo('Gestão ligada ao app: horários, clientes e agenda do app aparecem
   await dlg().getByLabel('Serviço').selectOption({ label: 'Corte' })
   await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.some((a) => a.hora === '14:00' && a.status === 'approved'))
+  // horário ocupado: o normal é recusado e "Fazer como encaixe" grava e chega ao app como encaixe
+  await area.locator('button.g-slot.free', { hasText: '14:30' }).click()
+  await dlg().getByLabel('Hora').fill('14:15')
+  await dlg().getByLabel('Cliente').selectOption({ label: 'Ana do App' })
+  await dlg().getByLabel('Serviço').selectOption({ label: 'Corte' })
+  await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+  await dlg().getByRole('button', { name: 'Fazer como encaixe' }).click()
+  await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.some((a) => a.hora === '14:15' && a.encaixe === true))
+  await page.evaluate(() => { const x = JSON.parse(localStorage.getItem('bls-app-teste')); if (x.agenda.find((a) => a.hora === '14:00').encaixe) throw new Error('o normal não pode ir como encaixe') })
+  await area.locator('.g-slot.booked', { hasText: '14:15' }).locator('time').click()
+  await area.locator('.g-detail').getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await dlg().getByRole('button', { name: 'Confirmar cancelamento' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.find((a) => a.hora === '14:15').status === 'cancelled')
   // agendamento que veio do app: tocar na linha abre editar, comanda e cancelar
   await area.locator('.g-slot.booked', { hasText: 'Ana do App' }).locator('time').click()
   await area.locator('.g-detail').getByRole('button', { name: 'Abrir comanda' }).waitFor()
@@ -442,7 +492,7 @@ await passo('Gestão ligada ao app: horários, clientes e agenda do app aparecem
   await area.locator('.g-detail').getByRole('button', { name: 'Cancelar' }).click()
   await dlg().getByRole('button', { name: 'Confirmar cancelamento' }).click()
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.find((a) => a.id === 'a1').status === 'cancelled')
-  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.length)), 2, 'sem duplicar agendamentos')
+  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.length)), 3, 'sem duplicar agendamentos')
   // reabrir: o app é relido e nada se duplica na Gestão
   await page.waitForTimeout(800)
   await page.reload()

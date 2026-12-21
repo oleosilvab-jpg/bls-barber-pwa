@@ -191,7 +191,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
   const { d, day, ro, papel, eu } = ctx
   const [barb, setBarb] = useState(papel === 'barber' ? eu : d.barbeiros[0]?.id ?? '')
   const [sel, setSel] = useState<string | null>(null)
-  const [book, setBook] = useState<{ hora: string; id?: string } | null>(null)
+  const [book, setBook] = useState<{ hora: string; id?: string; encaixe?: boolean } | null>(null)
   const [cancelar, setCancelar] = useState<string | null>(null)
   const cfg = d.config
   const hd = st.horarioDoDia(day, d)
@@ -201,7 +201,9 @@ function Agenda({ ctx }: { ctx: Ctx }) {
   const doDia = d.agenda.filter((x) => x.data === day && x.barbeiroId === barb && x.status !== 'Cancelado')
   const tempos = new Set<number>(doDia.flatMap((x) => [minutos(x.hora), minutos(x.hora) + x.duracaoMin]))
   for (let i = ini; i < fim; i += cfg.agendaIntervalo) tempos.add(i)
-  const lista = [...tempos].filter((x) => x >= ini && x < fim).sort((a, b) => a - b)
+  // Encaixe pode começar fora do expediente: o início de todo agendamento sempre aparece.
+  const inicios = new Set(doDia.map((x) => minutos(x.hora)))
+  const lista = [...tempos].filter((x) => (x >= ini && x < fim) || inicios.has(x)).sort((a, b) => a - b)
 
   return (
     <>
@@ -214,22 +216,22 @@ function Agenda({ ctx }: { ctx: Ctx }) {
           {ativos.map((b) => <button key={b.id} className={barb === b.id ? 'active' : ''} onClick={() => setBarb(b.id)}>{b.nome}</button>)}
         </div>
       )}
-      {!ro && hd.aberto && ativos.length > 0 && <button className="g-primary" onClick={() => setBook({ hora: hh(ini) })}>Encaixe</button>}
+      {!ro && ativos.length > 0 && <button className="g-primary" onClick={() => setBook({ hora: hh(ini), encaixe: true })}>Encaixe</button>}
       <p className="g-sub">Horários por dia · toque no agendamento para editar, abrir a comanda ou cancelar. Pedidos feitos pelo app do cliente aparecem aqui sem mudar o fluxo de agendamento.</p>
       {lista.map((n) => {
-        const hit = doDia.find((x) => minutos(x.hora) === n)
-        if (hit) {
+        const hits = doDia.filter((x) => minutos(x.hora) === n)
+        if (hits.length) return hits.map((hit) => {
           const c = d.comandas.find((x) => x.agendamentoId === hit.id && x.status === 'finalizada')
           const aberta = d.comandas.some((x) => x.agendamentoId === hit.id && x.status === 'aberta')
           const saldo = calc.saldoCliente(d, hit.clienteId)
           const servs = hit.servicos.map((s) => nome(d.catalogo, s)).join(' + ') || 'Serviço não informado'
           return (
-            <div key={n}>
+            <div key={hit.id}>
               <div className="g-slot booked" onClick={() => setSel(sel === hit.id ? null : hit.id)}>
                 <time>{hh(n)}</time>
                 <button aria-expanded={sel === hit.id}>
                   {nome(d.clientes, hit.clienteId)}
-                  <small>{servs}{c ? ` · ${money(calc.totalComanda(c))} · ${c.pagamento}` : ` · ${hit.duracaoMin} min`}{aberta ? ' · comanda aberta' : ''}<br />até {hh(n + hit.duracaoMin)}{hit.origem === 'app do cliente' ? ' · pelo app' : ''}{hit.endereco ? ` · ${hit.endereco}` : ''}</small>
+                  <small>{servs}{c ? ` · ${money(calc.totalComanda(c))} · ${c.pagamento}` : ` · ${hit.duracaoMin} min`}{aberta ? ' · comanda aberta' : ''}<br />até {hh(n + hit.duracaoMin)}{hit.encaixe ? ' · encaixe' : ''}{hit.origem === 'app do cliente' ? ' · pelo app' : ''}{hit.endereco ? ` · ${hit.endereco}` : ''}</small>
                 </button>
                 <span className={`g-badge ${hit.status === 'Feito' ? 'done' : ''}`}>{hit.status.toLowerCase()}</span>
               </div>
@@ -249,15 +251,15 @@ function Agenda({ ctx }: { ctx: Ctx }) {
               )}
             </div>
           )
-        }
+        })
         const hold = doDia.find((x) => n > minutos(x.hora) && n < minutos(x.hora) + x.duracaoMin)
         if (hold) return <div key={n} className="g-slot held"><time>{hh(n)}</time><small>Ocupado até {hh(minutos(hold.hora) + hold.duracaoMin)}</small></div>
         return ro
           ? <div key={n} className="g-slot held"><time>{hh(n)}</time><span>Livre</span></div>
           : <button key={n} className="g-slot free" onClick={() => setBook({ hora: hh(n) })}><time>{hh(n)}</time><span>Livre</span><b>+</b></button>
       })}
-      <Modal title={book?.id ? 'Remarcar horário' : 'Novo agendamento'} open={!!book} onClose={() => setBook(null)}>
-        {book && <BookForm ctx={ctx} hora={book.hora} id={book.id} barbeiroId={barb} onDone={() => setBook(null)} />}
+      <Modal title={book?.id ? 'Remarcar horário' : book?.encaixe ? 'Encaixe' : 'Novo agendamento'} open={!!book} onClose={() => setBook(null)}>
+        {book && <BookForm ctx={ctx} hora={book.hora} id={book.id} barbeiroId={barb} encaixe={!!book.encaixe} onEncaixe={() => setBook({ ...book, encaixe: true })} onDone={() => setBook(null)} />}
       </Modal>
       <Modal title="Cancelar agendamento" open={!!cancelar} onClose={() => setCancelar(null)}>
         <p>O horário será liberado. O registro continua no histórico como cancelado.</p>
@@ -267,7 +269,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
   )
 }
 
-function BookForm({ ctx, hora, id, barbeiroId, onDone }: { ctx: Ctx; hora: string; id?: string; barbeiroId: string; onDone: () => void }) {
+function BookForm({ ctx, hora, id, barbeiroId, encaixe, onEncaixe, onDone }: { ctx: Ctx; hora: string; id?: string; barbeiroId: string; encaixe: boolean; onEncaixe: () => void; onDone: () => void }) {
   const { d } = ctx
   const x = d.agenda.find((a) => a.id === id)
   const [data, setData] = useState(x?.data ?? ctx.day)
@@ -283,6 +285,7 @@ function BookForm({ ctx, hora, id, barbeiroId, onDone }: { ctx: Ctx; hora: strin
   const doApp = !!x?.appIds?.length // agendamento que já está no app: muda data, hora e status
   return (
     <>
+      {encaixe && <p className="g-evidence">Encaixe: entra na agenda mesmo se o horário já estiver ocupado ou bloqueado.</p>}
       {doApp && <p className="g-sub">Este agendamento está no app: aqui você muda o dia e o horário. Para trocar o cliente ou o serviço, cancele e agende de novo.</p>}
       <div className="g-grid2"><DateField label="Data" value={data} onChange={setData} /><Field label="Hora"><input type="time" value={h} onChange={(e) => setH(e.target.value)} /></Field></div>
       <Field label="Cliente"><select disabled={doApp} value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome }))], 'Selecionar')}</select></Field>
@@ -293,12 +296,13 @@ function BookForm({ ctx, hora, id, barbeiroId, onDone }: { ctx: Ctx; hora: strin
         {options(d.catalogo.filter((c) => c.tipo === 'Serviço' && c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
       <Field label="Duração (min)"><input type="number" min={15} step={15} value={dur} onChange={(e) => setDur(Number(e.target.value))} /></Field>
       <p className="g-sub" role="alert">{erro}</p>
+      {!id && !encaixe && /sobrepõe|não abre/.test(erro) && <button onClick={() => { onEncaixe(); setErro('') }}>Fazer como encaixe</button>}
       <button className="g-primary" onClick={() => {
         try {
           const sv = x && x.servicos[0] === serv ? x.servicos : serv ? [serv] : []
           if (domicilio && !end.trim()) throw new st.ErroGestao('Informe o endereço do atendimento.')
           const clienteId = cli === '__novo' ? st.salvarCliente({ nome: novo.nome, telefone: novo.tel, endereco: domicilio ? end : '' }) : cli
-          st.salvarAgendamento({ id, data, hora: h, clienteId, barbeiroId: barb, servicos: sv, duracaoMin: dur, endereco: domicilio ? end.trim() : undefined })
+          st.salvarAgendamento({ id, data, hora: h, clienteId, barbeiroId: barb, servicos: sv, duracaoMin: dur, endereco: domicilio ? end.trim() : undefined, ...(encaixe ? { encaixe: true } : {}) })
           ctx.setDay(data); ctx.say('Horário salvo.'); onDone()
         } catch (e) { setErro(st.ErroMsg(e)) }
       }}>Salvar na agenda</button>
