@@ -21,6 +21,8 @@ const ICONES: Record<Tela, string> = {
 type Ctx = {
   d: Dados; day: string; setDay: (s: string) => void; hoje: string; ro: boolean; papel: Papel; eu: string
   say: (s: string, erro?: boolean) => void; go: (t: Tela) => void; abrirComanda: (p: { agendamentoId?: string; comandaId?: string }) => void
+  /** Aberta pela agenda do app: endereço para voltar a ela depois de salvar a comanda. */
+  agendaApp?: string
 }
 const NUVEM: Record<st.Nuvem, string> = { off: '', carregando: '☁ Carregando…', salvando: '☁ Salvando…', salvo: '☁ Salvo', offline: '☁ Sem internet · envia quando voltar', erro: '☁ Não salvou ainda · tentando de novo' }
 const nome = (xs: { id: string; nome: string }[], id: string) => xs.find((x) => x.id === id)?.nome ?? '–'
@@ -81,7 +83,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização') && (t !== 'Parâmetros' || (contaReal && papel === 'owner' && !ro)))
 
   const ctx: Ctx = {
-    d, day, setDay, hoje, ro, papel, eu,
+    d, day, setDay, hoje, ro, papel, eu, agendaApp: abrirAgendamento && voltar ? voltar : undefined,
     say: (s, erro = false) => setMsg({ s, erro }),
     go: (t) => { setMsg({ s: '', erro: false }); if (t === 'Comanda') ctx.abrirComanda({}); else setTela(t); window.scrollTo(0, 0) },
     abrirComanda: ({ agendamentoId, comandaId }) => {
@@ -318,6 +320,7 @@ function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormComanda; s
   const pacotes = d.pacotes.filter((p) => p.clienteId === form.clienteId && p.status === 'Ativo')
   const editando = !!form.id && d.comandas.some((c) => c.id === form.id)
   const atual = d.comandas.find((c) => c.id === form.id)
+  const [salvando, setSalvando] = useState(false)
   const [cancel, setCancel] = useState(false)
   const [motivo, setMotivo] = useState('')
   const tipoDe = (itemId: string) => d.catalogo.find((c) => c.id === itemId)?.tipo
@@ -368,7 +371,13 @@ function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormComanda; s
       {form.pagamento !== 'Fiado' && <DateField label="Recebido em" value={form.recebidoEm} onChange={(v) => set({ recebidoEm: v })} />}
       {form.pagamento === 'Fiado' && <p className="g-sub">Fiado não entra no caixa: fica em A receber até a entrada de saldo do cliente.</p>}
       <div className="g-actions">
-        <button className="g-primary" disabled={!st.podeFinalizar(form)} onClick={() => {
+        {ctx.agendaApp && <button className="g-primary" disabled={!st.podeFinalizar(form) || salvando} onClick={async () => {
+          try { st.finalizarComanda(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
+          setSalvando(true); ctx.say('Salvando…')
+          await st.enviarAgora() // grava na nuvem e conclui o agendamento no app antes de sair
+          location.href = ctx.agendaApp!
+        }}>{salvando ? 'Salvando…' : 'Salvar e voltar à agenda'}</button>}
+        <button className={ctx.agendaApp ? '' : 'g-primary'} disabled={!st.podeFinalizar(form)} onClick={() => {
           try {
             const id = st.finalizarComanda(form)
             setForm({ ...form, id })

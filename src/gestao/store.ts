@@ -567,6 +567,17 @@ export async function conectarApp(p: Ponte) {
     setTimeout(() => { if (ponte === p) void conectarApp(p) }, 10000)
   }
 }
+/** Envia já o que está esperando (nuvem e app), sem esperar mais que ~8 s. O que não sair fica na fila, como sempre. */
+export async function enviarAgora() {
+  const fim = Date.now() + 8000
+  const pausa = () => new Promise((r) => setTimeout(r, 100))
+  const tudo = (async () => {
+    clearTimeout(timer); await enviar()
+    while (ponteOcupada && Date.now() < fim) await pausa()
+    clearTimeout(ponteTimer); await enviarApp()
+  })()
+  await Promise.race([tudo, new Promise((r) => setTimeout(r, Math.max(0, fim - Date.now())))])
+}
 export function desconectarApp() { ponte = null; clearTimeout(ponteTimer); appSnap = new Map(); servSnap.clear() }
 export function atualizarDoApp() { if (ponte && !ponteOcupada) void conectarApp(ponte) }
 
