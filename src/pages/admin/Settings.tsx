@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import { publicOrgUrl } from '../../lib/org'
 
-const NOTICE: [number, string][] = [[0, 'Sem antecedência (qualquer horário futuro)'], [30, '30 minutos'], [60, '1 hora'], [120, '2 horas'], [180, '3 horas'], [360, '6 horas'], [720, '12 horas'], [1440, '1 dia'], [2880, '2 dias'], [10080, '7 dias']]
+// Pelo app do cliente o mínimo é 24 horas (regra do banco); o profissional pode pedir mais.
+const NOTICE: [number, string][] = [[1440, '24 horas (mínimo)'], [2880, '2 dias'], [4320, '3 dias'], [10080, '7 dias']]
 
 export default function Settings({ org }: { org: string }) {
   const [travel, setTravel] = useState<number | ''>('')
   const [barbersManage, setBarbersManage] = useState(true)
-  const [notice, setNotice] = useState(0)
+  const [notice, setNotice] = useState(1440)
   const [id, setId] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -15,7 +16,7 @@ export default function Settings({ org }: { org: string }) {
 
   useEffect(() => {
     supabase.from('app_settings').select('id, travel_minutes, barbers_manage_own_appointments, min_booking_notice_minutes').eq('organization_id', org).maybeSingle()
-      .then(({ data }) => { if (data) { setId(data.id); setTravel(data.travel_minutes ?? 30); setBarbersManage(data.barbers_manage_own_appointments ?? true); setNotice(data.min_booking_notice_minutes ?? 0) } })
+      .then(({ data }) => { if (data) { setId(data.id); setTravel(data.travel_minutes ?? 30); setBarbersManage(data.barbers_manage_own_appointments ?? true); setNotice(Math.max(1440, data.min_booking_notice_minutes ?? 0)) } })
     supabase.from('organizations').select('slug').eq('id', org).maybeSingle()
       .then(({ data }) => { if (data) setSlug(data.slug) })
   }, [org])
@@ -43,7 +44,7 @@ export default function Settings({ org }: { org: string }) {
             {NOTICE.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
           </select>
         </label>
-        <p className="muted small">Os clientes só veem no app BLS Barber os horários a partir desse tempo. Pela sua agenda você agenda em qualquer horário.</p>
+        <p className="muted small">Os clientes só veem no app BLS Barber os horários a partir desse tempo, e todo pedido fica pendente até você confirmar. Pela sua agenda você agenda em qualquer horário, inclusive no mesmo dia e com Encaixe.</p>
         <label className="check"><input type="checkbox" checked={barbersManage} onChange={(e) => setBarbersManage(e.target.checked)} /> Barbeiros da equipe podem aprovar, recusar e concluir os próprios agendamentos</label>
         {error && <p className="alert">{error}</p>}
         {msg && <p className="note">{msg}</p>}

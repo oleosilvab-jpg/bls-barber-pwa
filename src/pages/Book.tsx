@@ -13,6 +13,8 @@ type Form = { name: string; phone: string; email: string; address: string; numbe
 const DRAFT_KEY = 'bls.draft'
 const emptyForm: Form = { name: '', phone: '', email: '', address: '', number: '', neighborhood: '', city: '', notes: '' }
 
+const noticeText = (m: number) => m % 1440 === 0 ? (m === 1440 ? '24 horas' : `${m / 1440} dias`) : m % 60 === 0 ? `${m / 60} hora${m > 60 ? 's' : ''}` : `${m} minutos`
+
 function loadDraft(): Draft {
   try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || '{}') } catch { return {} }
 }
@@ -37,6 +39,7 @@ export default function Book() {
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<{ status: string } | null>(null)
   const [reload, setReload] = useState(0)
+  const [next, setNext] = useState<{ date: string; slot: Slot } | null | undefined>(undefined)
 
   useEffect(() => { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)) }, [draft])
   const scrollTo = (id: string) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120)
@@ -65,7 +68,15 @@ export default function Book() {
       if (!alive) return
       if (error) { setSlotsError(errorMessage(error)); setSlots([]); return }
       const min = Date.now() + notice * 60000
-      setSlots(((data?.slots ?? []) as Slot[]).filter((s) => new Date(s.starts_at).getTime() >= min))
+      const list = ((data?.slots ?? []) as Slot[]).filter((s) => new Date(s.starts_at).getTime() >= min)
+      setSlots(list)
+      // Dia sem horário: o banco procura o próximo horário possível (já com a antecedência).
+      setNext(undefined)
+      if (list.length === 0) {
+        supabase.rpc('get_next_public_slot_v1', {
+          p_organization_slug: ORG_SLUG, p_professional_id: professionalId, p_service_id: service.id, p_from: draft.date,
+        }).then(({ data: n }) => { if (alive) setNext(n?.slot ? { date: n.date as string, slot: n.slot as Slot } : null) })
+      }
     })
     return () => { alive = false }
   }, [service, professionalId, draft.date, reload, ORG_SLUG, notice])
@@ -130,8 +141,10 @@ export default function Book() {
         <h1>{done.status === 'approved' ? 'Horário confirmado!' : 'Solicitação enviada!'}</h1>
         <p className="muted">
           {service?.name} · {draft.date && longDate(draft.date)} às {draft.slot?.local_time}.
-          {done.status !== 'approved' && ' Você será avisado assim que o barbeiro aprovar.'}
         </p>
+        {done.status !== 'approved' && (
+          <p className="note">Seu horário depende da confirmação do profissional, que pode ajustar o intervalo entre atendimentos e o deslocamento conforme a sua região. Você recebe a confirmação em Meus horários.</p>
+        )}
         <Link to="/conta" className="btn primary">Ver meus horários</Link>
         <button className="btn ghost" onClick={() => { setDone(null); setDraft({}); }}>Fazer outro agendamento</button>
       </div>
@@ -187,7 +200,17 @@ export default function Book() {
           <h2><span className="step">3</span> Horário</h2>
           {slots === null && <p className="muted">Buscando horários…</p>}
           {slotsError && <p className="alert">{slotsError}</p>}
-          {slots && slots.length === 0 && !slotsError && <p className="muted">Sem horários livres neste dia. Tente outro.</p>}
+          {notice > 0 && <p className="muted small">Pelo app, os horários começam com pelo menos {noticeText(notice)} de antecedência.</p>}
+          {slots && slots.length === 0 && !slotsError && (
+            next ? (
+              <div className="card stack tight">
+                <span className="muted">Sem horários livres neste dia.</span>
+                <button className="btn primary" onClick={() => { update({ date: next.date, slot: next.slot }); scrollTo('passo-dados') }}>
+                  <span>Próximo horário: {longDate(next.date)} às {next.slot.local_time}</span>
+                </button>
+              </div>
+            ) : <p className="muted">{next === null ? 'Sem horários livres nos próximos dias.' : 'Sem horários livres neste dia. Procurando o próximo…'}</p>
+          )}
           <div className="slots">
             {slots?.map((s) => (
               <button key={s.starts_at} className={'slot' + (s.starts_at === draft.slot?.starts_at ? ' on' : '')} onClick={() => { update({ date: draft.date, slot: s }); scrollTo('passo-dados') }}>{s.local_time}</button>
@@ -222,6 +245,7 @@ export default function Book() {
                 <div><span className="muted">Quando</span><strong>{longDate(draft.date!)} · {draft.slot.local_time}</strong></div>
                 <div><span className="muted">Valor</span><strong>{brl(Number(service.price))}</strong></div>
               </div>
+              <p className="muted small">O pedido fica pendente até o profissional confirmar o horário.</p>
               {error && <p className="alert">{error}</p>}
               <button className="btn primary big" disabled={sending}>{sending ? 'Enviando…' : 'Confirmar agendamento'}</button>
             </form>
