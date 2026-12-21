@@ -1,0 +1,80 @@
+/* Tema do app no estilo da Gestão: preto carvão, dourado, letras sem serifa, títulos em caixa alta e ícones nos menus.
+   Fica por cima do index.css; a cor da barbearia (White Label) continua trocando o --gold. */
+:root {
+  --bg: #090909; --surface: #15120c; --surface2: #1e1a10; --line: #38301d;
+  --text: #f5f0dc; --muted: #c2b892; --gold: #d4af37; --gold-2: #e6c65a;
+  --ok: #9bd7b0; --warn: #e0b84a; --bad: #ffa69c;
+  --r: 6px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+body { font-size: 15px; }
+
+/* Títulos como na Gestão: dourado, caixa alta, sem serifa */
+h1, .hero h1 { font-family: inherit; color: var(--gold); text-transform: uppercase; letter-spacing: .035em; font-weight: 800; font-size: clamp(1.3rem, 5vw, 1.75rem); line-height: 1.1; }
+h2 { color: var(--gold); text-transform: uppercase; letter-spacing: .02em; font-weight: 800; }
+h2.cap::first-letter { text-transform: none; }
+.eyebrow { color: var(--muted); letter-spacing: .08em; font-size: .72rem; }
+.plans h2 { font-size: 1.3rem; }
+.plan-card h3, .modal-title { font-family: inherit; color: var(--gold); text-transform: uppercase; letter-spacing: .03em; font-weight: 800; }
+
+/* Cabeçalho: selo redondo BLS e nome em dourado */
+.topbar { background: rgba(12, 11, 8, .94); border-bottom-color: var(--line); }
+.brand, .brand .brand-name { font-family: inherit; display: flex; align-items: center; gap: 0; white-space: pre; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--gold); font-size: 1rem; }
+.brand span, .brand .brand-name span { color: var(--gold); font-weight: 800; font-size: inherit; }
+.brand .powered { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.brand .selo, .brand img, .brand .brand-logo { margin-right: 10px; }
+.selo { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 1.5px solid var(--gold); border-radius: 50%; color: var(--gold); font-weight: 800; font-size: 11px; letter-spacing: .02em; }
+
+/* Ícones nos menus */
+.ico { display: inline-block; width: 1.3em; text-align: center; flex: none; font-size: 1.05em; line-height: 1; }
+.tabbar { background: rgba(12, 11, 8, .97); border-top-color: var(--line); gap: 2px; }
+.tabbar a { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 4px; border-radius: 6px; color: var(--muted); font-size: .74rem; border: 1px solid transparent; }
+.tabbar a .ico { font-size: 1.3rem; width: auto; }
+.tabbar a.active { background: var(--gold); color: #151007; border-color: var(--gold); }
+.subtabs { background: transparent; border: 0; padding: 0; gap: 6px; border-radius: 0; }
+.subtabs a { flex: 1 1 0; min-width: max-content; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); padding: 8px 6px; }
+.subtabs a:hover { border-color: var(--gold); color: var(--gold); }
+.subtabs a.active { background: var(--gold); color: #151007; border-color: var(--gold); }
+
+/* Botões: contorno dourado, cantos retos como na Gestão */
+.btn { border-radius: 6px; border-color: var(--gold); background: transparent; color: var(--gold); }
+.btn.primary { background: var(--gold); color: #151007; }
+.btn.ghost { border-color: var(--line); color: var(--text); }
+.btn.danger { color: var(--bad); border-color: #7a3a33; }
+.btn.google { background: #fff; color: #222; border-color: #fff; }
+.chip { border-radius: 6px; border-color: var(--line); background: transparent; color: var(--text); }
+.chip.on { background: var(--gold); color: #151007; border-color: var(--gold); }
+.link { color: var(--gold); }
+
+/* Cartões e listas no tom quente da Gestão */
+.card { background: var(--surface2); border-color: var(--line); border-radius: 6px; }
+.card.selected { background: #2a2314; border-color: var(--gold); }
+.card.selectable:hover { border-color: var(--gold); }
+.hero { border-radius: 8px; border-color: var(--line); background: radial-gradient(120% 100% at 100% 0%, #3a2f12 0%, #15120c 60%); }
+.plan-card { border-radius: 8px; border-color: var(--line); }
+.day, .slot, .day-pick, .slot-free, .slot-appt { border-radius: 6px; }
+.day, .slot, .day-pick { border-color: var(--line); background: var(--surface2); }
+.slot-appt { background: #fff3cc; color: #222016; border-top-color: #fff3cc; border-right-color: #fff3cc; border-bottom-color: #fff3cc; border-left-color: #2f7a4c; }
+.slot-appt.pending { border-left-color: #b07a00; }
+.slot-appt .small { color: #5a5236; }
+.slots-day, .slot-row { border-color: var(--line); }
+.slot-time { color: var(--muted); }
+.price, .stat b { color: var(--gold); }
+.step { border-radius: 50%; }
+.shop-tile { border-radius: 8px; background: var(--surface2); }
+
+/* Campos */
+input, textarea, select { background: #16130e; border-color: #6e5b2b; border-radius: 4px; }
+input:focus, textarea:focus, select:focus { outline: 2px solid #92dfc6; outline-offset: 1px; }
+label { color: var(--muted); font-weight: 600; }
+label.check { color: var(--text); }
+
+/* Avisos e etiquetas */
+.alert, .note, .link-box, .logo-preview, .badge { border-radius: 6px; }
+.badge { border: 1px solid currentColor; background: transparent; }
+.badge.pending { background: transparent; }
+.badge.approved { background: transparent; }
+.badge.completed { background: transparent; }
+.badge.rejected, .badge.cancelled { background: transparent; }
+.modal { border-color: var(--gold); background: #14110b; border-radius: 8px; }
+.ico-big { font-size: 1.5rem; width: 1.6em; }

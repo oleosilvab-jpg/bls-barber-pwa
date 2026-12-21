@@ -14,6 +14,7 @@ import { supabase } from './lib/supabase'
 import { displayName, logoUrl, useCatalog } from './lib/catalog'
 import { appOfUser, goToApp } from './lib/homeApp'
 import { useState } from 'react'
+import { Ico, ICO, Selo } from './lib/icones'
 
 export default function App() {
   const { session, isManager, recovering, ready } = useAuth()
@@ -44,11 +45,11 @@ export default function App() {
   }, [session, nav])
   if (recovering) return <NewPassword />
   if (!ready) return <div className="app" />
-  if (session && !checked) return <div className="app"><header className="topbar"><span className="brand">BLS <span>Barber</span></span></header><main className="content"><div className="card skeleton" /></main></div>
+  if (session && !checked) return <div className="app"><header className="topbar"><span className="brand"><Selo />BLS <span>Barber</span></span></header><main className="content"><div className="card skeleton" /></main></div>
   if (!session) {
     return (
       <div className="app">
-        <header className="topbar"><span className="brand">BLS <span>Barber</span></span></header>
+        <header className="topbar"><span className="brand"><Selo />BLS <span>Barber</span></span></header>
         <main className="content"><Login gate /></main>
       </div>
     )
@@ -62,8 +63,8 @@ export default function App() {
             {displayName(catalog)}
             {!brand.hide_bls_branding && <span className="powered">com BLS Barber</span>}
           </Link>
-        ) : <Link to="/" className="brand">BLS <span>Barber</span></Link>}
-        <Link to="/conta" className="chip">Minha conta</Link>
+        ) : <Link to="/" className="brand"><Selo />BLS <span>Barber</span></Link>}
+        <Link to="/conta" className="chip"><Ico i={ICO.conta} />Minha conta</Link>
       </header>
       <main className="content">
         <Routes>
@@ -77,10 +78,10 @@ export default function App() {
         </Routes>
       </main>
       <nav className="tabbar">
-        <NavLink to="/" end>Início</NavLink>
-        <NavLink to="/agendar">Agendar</NavLink>
-        <NavLink to="/conta">Meus horários</NavLink>
-        {isManager && <NavLink to="/painel">Painel</NavLink>}
+        <NavLink to="/" end><Ico i={ICO.inicio} />Início</NavLink>
+        <NavLink to="/agendar"><Ico i={ICO.agendar} />Agendar</NavLink>
+        <NavLink to="/conta"><Ico i={ICO.meusHorarios} />Meus horários</NavLink>
+        {isManager && <NavLink to="/painel"><Ico i={ICO.painel} />Painel</NavLink>}
       </nav>
     </div>
   )
