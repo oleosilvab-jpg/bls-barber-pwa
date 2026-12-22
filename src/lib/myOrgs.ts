@@ -11,6 +11,7 @@ export type Permissions = {
   view_clients: boolean
   close_comandas: boolean
   reopen_comandas: boolean
+  view_visagismo: boolean
   manage_team: boolean
 }
 
@@ -63,6 +64,7 @@ export function permsOf(org: MyOrg | null): Permissions {
     view_clients: manager || (p?.view_clients ?? false),
     close_comandas: manager || (p?.close_comandas ?? true),
     reopen_comandas: manager || (p?.reopen_comandas ?? false),
+    view_visagismo: manager || (p?.view_visagismo ?? false),
     manage_team: manager,
   }
 }

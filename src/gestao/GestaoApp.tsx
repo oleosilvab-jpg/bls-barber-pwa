@@ -7,16 +7,19 @@ import * as st from './store.ts'
 import type { Dados, FormaPagamento, Pagamento, Papel, Perfil, PermissoesBarbeiro, Ponte, TaxaForma, TipoForma } from './types.ts'
 import { CATEGORIAS_POR_PERFIL, PAGAMENTOS_ESPECIAIS, PERFIS, TIPOS_FORMA } from './types.ts'
 import Parametros from './Parametros.tsx'
+import { HistoricoVisagismo, VisagismoComanda, useVisagismo } from './Visagismo.tsx'
+import { errorMessage } from '../lib/supabase'
+import Videoaulas from './Videoaulas.tsx'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
 import { Selo } from '../lib/icones'
 import { EnviarWhatsApp, PosComanda } from './EnviarWhatsApp.tsx'
 
-const PRINCIPAIS = ['Dashboard', 'Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config', 'Parâmetros'] as const
+const PRINCIPAIS = ['Dashboard', 'Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config', 'Parâmetros', 'Videoaulas'] as const
 const FINANCEIRO = ['Despesas', 'Entradas', 'Taxas', 'A receber', 'Pacotes', 'Estoque', 'Comissões', 'Metas', 'Dias do mês', 'Sincronização'] as const
 type Tela = (typeof PRINCIPAIS)[number] | (typeof FINANCEIRO)[number]
 const TELAS_BARBEIRO: Tela[] = ['Agenda', 'Comanda', 'Clientes', 'Comissões']
 const ICONES: Record<Tela, string> = {
-  Agenda: '📅', Comanda: '🧾', Clientes: '👥', Caixa: '💰', Resumo: '📋', Config: '⚙️', Parâmetros: '🎛️', Dashboard: '📊', Despesas: '💸', Entradas: '📥', Taxas: '💳',
+  Agenda: '📅', Comanda: '🧾', Clientes: '👥', Caixa: '💰', Resumo: '📋', Config: '⚙️', Parâmetros: '🎛️', Videoaulas: '🎬', Dashboard: '📊', Despesas: '💸', Entradas: '📥', Taxas: '💳',
   'A receber': '⏳', Pacotes: '🎟️', Estoque: '📦', Comissões: '✂️', Metas: '🎯', 'Dias do mês': '🗓️', Sincronização: '🔄',
 }
 
@@ -27,6 +30,8 @@ type Ctx = {
   voltarApp?: () => void
   /** Comanda finalizada (e já enviada ao app): oferece o WhatsApp para o cliente. */
   finalizou: (clienteId: string) => void
+  /** Barbearia real (id do cadastro). Sem ele, na demonstração, não há visagismo: as fotos precisam do Supabase. */
+  orgId?: string
 }
 const NUVEM: Record<st.Nuvem, string> = { off: '', carregando: '☁ Carregando…', salvando: '☁ Salvando…', salvo: '☁ Salvo', offline: '☁ Sem internet · envia quando voltar', erro: '☁ Não salvou ainda · tentando de novo' }
 const nome = (xs: { id: string; nome: string }[], id: string) => xs.find((x) => x.id === id)?.nome ?? '–'
@@ -88,10 +93,10 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   // Parâmetros gravam no Supabase: só para o dono ou gestor de uma barbearia real (id do cadastro).
   const contaReal = !!orgId && /^[0-9a-f-]{36}$/i.test(orgId)
   const telasBarbeiro = TELAS_BARBEIRO.filter((t) => !permissoes || (t === 'Comissões' ? permissoes.view_own_commissions !== false : t === 'Clientes' ? permissoes.view_clients !== false : t === 'Comanda' ? permissoes.view_own_sales !== false : true))
-  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização') && (t !== 'Parâmetros' || (contaReal && papel !== 'barber' && !ro)))
+  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização') && (t !== 'Parâmetros' || (contaReal && papel !== 'barber' && !ro)) && (t !== 'Videoaulas' || (contaReal && papel !== 'barber')))
 
   const ctx: Ctx = {
-    d, day, setDay, hoje, ro, papel, eu, voltarApp: abrirAgendamento && voltar ? () => { location.href = voltar } : undefined,
+    d, day, setDay, hoje, ro, papel, eu, orgId: contaReal ? orgId : undefined, voltarApp: abrirAgendamento && voltar ? () => { location.href = voltar } : undefined,
     say: (s, erro = false) => setMsg({ s, erro }), finalizou: setPosComanda,
     go: (t) => { setMsg({ s: '', erro: false }); if (t === 'Comanda') ctx.abrirComanda({}); else setTela(t); window.scrollTo(0, 0) },
     abrirComanda: ({ agendamentoId, comandaId, reabrir }) => {
@@ -126,6 +131,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
     Resumo: () => <Resumo ctx={ctx} />,
     Config: () => <Config ctx={ctx} />,
     Parâmetros: () => (contaReal ? <Parametros orgId={orgId!} domicilio={d.config.perfil === 'domicilio'} say={ctx.say} /> : null),
+    Videoaulas: () => (contaReal ? <Videoaulas orgId={orgId!} /> : null),
     Dashboard: () => <Dashboard ctx={ctx} />,
     Despesas: () => <Despesas ctx={ctx} />,
     Entradas: () => <Entradas ctx={ctx} />,
@@ -333,7 +339,8 @@ export function formDaComanda(d: Dados, a: Dados['agenda'][number] | undefined, 
   // pagou só uma parte: mantém o valor pago (em branco = pagou tudo)
   const parcial = !!c && !calc.semDinheiro(c.pagamento) && c.pago > 0 && c.pago < calc.totalComanda(c)
   return {
-    id: c?.id ?? null, agendamentoId: c?.agendamentoId ?? a?.id ?? null, data: c?.data ?? a?.data ?? day, hora: c?.hora ?? a?.hora ?? '',
+    // O id nasce com o formulário: o visagismo é gravado com ele antes de a comanda ser finalizada.
+    id: c?.id ?? st.novoId('cmd'), agendamentoId: c?.agendamentoId ?? a?.id ?? null, data: c?.data ?? a?.data ?? day, hora: c?.hora ?? a?.hora ?? '',
     clienteId: c?.clienteId ?? a?.clienteId ?? '', barbeiroId: c?.barbeiroId ?? a?.barbeiroId ?? barbeiroPadrao,
     itens: c ? c.itens.map((i) => ({ id: i.id, itemId: i.itemId, valor: c.pagamento === 'Pacote' && i.tipo === 'Serviço' ? 0 : i.valor }))
       : a?.servicos.length ? a.servicos.map((s) => ({ id: st.novoId('ci'), itemId: s, valor: d.catalogo.find((x) => x.id === s)?.preco ?? 0 }))
@@ -378,7 +385,8 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
   const editando = !!form.id && d.comandas.some((c) => c.id === form.id)
   const atual = d.comandas.find((c) => c.id === form.id)
   const [salvando, setSalvando] = useState(false)
-  const falta = st.faltaParaFinalizar(form)
+  const vis = useVisagismo(ctx.orgId, d, form)
+  const falta = [...st.faltaParaFinalizar(form), ...vis.falta]
   const semDinheiro = calc.semDinheiro(form.pagamento)
   const [cancel, setCancel] = useState(false)
   const [motivo, setMotivo] = useState('')
@@ -391,6 +399,12 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
     itens: (p === 'Pacote') === pacote ? form.itens : form.itens.map((i) => (i.itemId && tipoDe(i.itemId) === 'Serviço' ? { ...i, valor: precoDe(i.itemId, p === 'Pacote') } : i)),
   })
   const noFiado = semDinheiro ? (form.pagamento === 'Fiado' ? total : 0) : Math.max(0, calc.round2(total - pagoEf))
+  /** Guarda o visagismo pendente. Se falhar, avisa e fica na comanda com tudo preenchido. */
+  const salvarVisagismo = async (falhou: string) => {
+    if (!vis.mudou) return true
+    setSalvando(true); ctx.say('Salvando o visagismo…')
+    try { await vis.salvar(); return true } catch (e) { ctx.say(`${falhou}: ${errorMessage(e)}`, true); return false } finally { setSalvando(false) }
+  }
   const add = (tipo: 'Serviço' | 'Produto' | 'Gorjeta') => set({ itens: [...form.itens, { ...st.novoItemForm(), tipo }] })
 
   return (
@@ -422,6 +436,7 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
         })}
       </div>
       <div className="g-actions"><button onClick={() => add('Serviço')}>+ serviço</button><button onClick={() => add('Produto')}>+ produto</button><button onClick={() => add('Gorjeta')}>+ gorjeta</button></div>
+      <VisagismoComanda v={vis} ocupado={salvando} say={ctx.say} />
       <Metrics items={[['Total', total], ['Pago efetivo', pagoEf], ['Fica no fiado', noFiado]]} />
       <div className="g-grid2">
         <Field label="Forma de pagamento"><select value={form.pagamento} onChange={(e) => mudarForma(e.target.value as Pagamento)}>{options(formas(d, 'todas', form.pagamento).map((p) => ({ v: p, l: p })), '')}</select></Field>
@@ -445,11 +460,14 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
         {form.agendamentoId && <button className="g-primary" disabled={salvando} onClick={async () => {
           let id: string
           try { id = st.salvarComandaAberta(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
+          if (!(await salvarVisagismo('A comanda foi salva, mas o visagismo não'))) return
           if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); setSalvando(false); ctx.voltarApp(); return }
           setForm({ ...form, id }); ctx.setDay(form.data); ctx.go('Agenda')
           ctx.say('Comanda salva na agenda. Ela continua aberta até você finalizar.')
         }}>{salvando ? 'Salvando…' : 'Salvar na agenda'}</button>}
         <button className={form.agendamentoId ? '' : 'g-primary'} disabled={falta.length > 0 || salvando} onClick={async () => {
+          // As fotos são obrigatórias: a venda só fecha depois que elas estão guardadas.
+          if (!(await salvarVisagismo('A comanda não foi finalizada porque o visagismo não foi salvo'))) return
           let id: string
           try { id = st.finalizarComanda(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
           if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); setSalvando(false); ctx.finalizou(form.clienteId); return } // conclui no app; ao fechar, volta à agenda
@@ -554,6 +572,7 @@ function FichaCliente({ ctx, id, podeMovimentar, podeEditar }: { ctx: Ctx; id: s
           <button className="g-primary" onClick={() => { if (tentar(ctx, () => st.movimentarSaldo({ clienteId: id, data: ctx.day, tipo: mov, valor: Number(v), pagamento: mov === 'Entrada' ? forma : null, motivo }), 'Saldo atualizado.')) { setMov(null); setV(''); setMotivo('') } }}>Confirmar</button>
         </div>
       )}
+      {ctx.orgId && <HistoricoVisagismo orgId={ctx.orgId} cliente={c} ro={ctx.ro} />}
       <h3>Histórico</h3>
       {hist.map((h) => <div key={h.id} className={`g-record${h.off ? ' off' : ''}`}><span>{br(h.data)}<small>{h.t}</small></span><b className="g-money">{money(h.v)}</b></div>)}
       {!hist.length && <p className="g-sub">Sem movimentos.</p>}

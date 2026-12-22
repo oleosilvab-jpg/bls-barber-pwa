@@ -98,6 +98,7 @@ for (const [app, kind] of [['exclusive', 'exclusive'], ['barbearia', 'pro']]) {
     await dlg.waitFor({ state: 'detached' })
     assert.match(pergunta, /Não consegui conferir/)
     await page.getByText('Cadastro errado foi excluído da lista.').waitFor()
+    await item('Cadastro errado').waitFor({ state: 'detached' }) // a lista recarrega depois do aviso
     assert.equal(await page.locator('.list .card').count(), 2)
     assert.equal(clientes.length, 3); assert.ok(clientes[2].deleted_at)
   })

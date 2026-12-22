@@ -1,10 +1,36 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import Avatar from '../lib/Avatar'
+import { displayName, logoUrl, useCatalog } from '../lib/catalog'
 import { setOrg } from '../lib/org'
 import { ORG_SLUG, errorMessage, supabase } from '../lib/supabase'
 
 type Shop = { name: string; slug: string; organization_type: string; account_kind?: string; city: string | null; region: string | null; areas?: string[] | null }
 type Kind = 'all' | 'fixed' | 'home'
+
+/** Prévia da barbearia: a mesma apresentação da página dela (foto, nome e texto), sem os trabalhos. O cartão todo abre a página. */
+function ShopCard({ shop: s, onOpen }: { shop: Shop; onOpen: () => void }) {
+  // Foto e texto vêm do catálogo, que já fica guardado para a página seguinte abrir na hora.
+  const { catalog } = useCatalog(s.slug)
+  const name = displayName(catalog) ?? s.name
+  const solo = s.organization_type === 'solo'
+  const place = solo && s.areas?.length
+    ? `atende ${s.areas.slice(0, 3).join(', ')}${s.areas.length > 3 ? '…' : ''}`
+    : [s.region, s.city].filter(Boolean).join(' · ')
+  return (
+    <article className="hero shop-card">
+      <div className="feed-head">
+        <Avatar url={logoUrl(catalog?.organization.logo_path)} name={name} />
+        <div>
+          <h2>{name}</h2>
+          <p className="muted small">{solo ? 'A domicílio' : 'Barbearia'}{place && ` · ${place}`}</p>
+        </div>
+      </div>
+      {catalog?.organization.bio && <p className="bio">{catalog.organization.bio}</p>}
+      <button type="button" className="btn primary big" aria-label={`Agendar: ${name}`} onClick={onOpen}>Agendar</button>
+    </article>
+  )
+}
 
 export default function Shops() {
   const nav = useNavigate()
@@ -54,19 +80,8 @@ export default function Shops() {
       {error && <p className="alert">{error}</p>}
       {rows === null && <div className="card skeleton" />}
       {rows?.length === 0 && !error && <p className="muted">Nada encontrado{q ? ` para “${q}”` : ''}.</p>}
-      <div className="list">
-        {rows?.map((s) => (
-          <button key={s.slug} className="card row selectable" onClick={() => open(s)}>
-            <div>
-              <strong>{s.name}</strong>
-              <div className="muted small">
-                {s.organization_type === 'solo' ? 'A domicílio' : 'Barbearia'}
-                {s.organization_type === 'solo' && s.areas?.length ? ` · atende ${s.areas.slice(0, 3).join(', ')}${s.areas.length > 3 ? '…' : ''}` : [s.region, s.city].filter(Boolean).length ? ` · ${[s.region, s.city].filter(Boolean).join(' · ')}` : ''}
-              </div>
-            </div>
-            <span className="price">›</span>
-          </button>
-        ))}
+      <div className="stack">
+        {rows?.map((s) => <ShopCard key={s.slug} shop={s} onOpen={() => open(s)} />)}
       </div>
     </div>
   )

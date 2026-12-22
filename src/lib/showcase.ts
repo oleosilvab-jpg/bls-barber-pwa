@@ -9,7 +9,7 @@ const MAX_SIDE = 1440
 export const showcaseUrl = (path: string) => supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl
 
 /** Reduz a foto do celular antes de enviar (JPG, lado maior com até maxSide px). Isso também tira a localização gravada na foto. */
-async function shrink(file: File, maxSide = MAX_SIDE): Promise<Blob> {
+export async function shrink(file: File, maxSide = MAX_SIDE): Promise<Blob> {
   const img = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null)
   if (!img) throw new Error('Não foi possível abrir esta foto. Use uma imagem JPG, PNG ou WEBP.')
   const k = Math.min(1, maxSide / Math.max(img.width, img.height))

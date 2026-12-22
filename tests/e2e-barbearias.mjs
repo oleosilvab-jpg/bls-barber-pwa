@@ -2,6 +2,7 @@
 //   npx vite --port 5179 & node tests/e2e-barbearias.mjs
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)('playwright')
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
 const URL = process.env.APP_URL ?? 'http://localhost:5179/'
@@ -11,11 +12,14 @@ const user = { id: '11111111-0000-4000-8000-000000000003', email: 'cliente@bls.l
 const exp = Math.floor(Date.now() / 1000) + 36000
 const jwt = ['{"alg":"HS256"}', JSON.stringify({ sub: user.id, exp }), 'x'].map((x) => Buffer.from(x).toString('base64url')).join('.')
 const sessao = { access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 36000, expires_at: exp, user }
+const BIO = 'Há 9 anos cuidando do seu estilo. Atendimento com técnica e visagismo, no conforto da sua casa.'
+const foto = await readFile(new globalThis.URL('../public/icon-512.png', import.meta.url))
 const rpc = {
   get_my_product_v1: () => ({ product: null, is_bls_staff: false }),
-  search_public_organizations_v2: () => [{ name: 'Barbearia Modelo', slug: 'modelo', organization_type: 'solo', city: 'Cidade', region: 'Centro', areas: ['Centro'] }],
-  get_public_booking_catalog: () => ({
-    organization: { name: 'Barbearia Modelo', slug: 'modelo', organization_type: 'solo' },
+  search_public_organizations_v2: () => [{ name: 'Barbearia Modelo', slug: 'modelo', organization_type: 'solo', city: 'Cidade', region: 'Centro', areas: ['Centro'] },
+    { name: 'Navalha & Cia', slug: 'navalha', organization_type: 'barbershop', city: 'Cidade', region: 'Jardim' }],
+  get_public_booking_catalog: ({ p_organization_slug } = {}) => p_organization_slug === 'navalha' ? { organization: { name: 'Navalha & Cia', slug: 'navalha', organization_type: 'barbershop', logo_path: null, bio: null }, professionals: [], services: [] } : ({
+    organization: { name: 'Barbearia Modelo', slug: 'modelo', organization_type: 'solo', logo_path: 'modelo/foto.png', bio: BIO },
     professionals: [{ id: 'p1', display_name: 'Rafael Lima', professional_type: 'barber' }],
     services: [{ id: 's1', name: 'Corte', price: 50, duration_minutes: 30 }],
     branding: { display_name: null, logo_path: null, primary_color: '#3366ff', secondary_color: null, hide_bls_branding: false },
@@ -31,8 +35,9 @@ async function abrir(url, logado = true) {
     const req = route.request(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 200, headers })
     if (req.url().includes('/auth/v1/token')) return route.fulfill({ status: 200, headers, json: sessao })
+    if (req.url().includes('/org-logos/')) return route.fulfill({ status: 200, headers, contentType: 'image/png', body: foto })
     const nome = req.url().match(/\/rpc\/(\w+)/)?.[1]
-    return route.fulfill({ status: 200, headers, json: nome ? rpc[nome]?.() ?? [] : req.url().includes('/auth/v1/user') ? user : [] })
+    return route.fulfill({ status: 200, headers, json: nome ? rpc[nome]?.(req.postDataJSON() ?? {}) ?? [] : req.url().includes('/auth/v1/user') ? user : [] })
   })
   if (logado) await ctx.addInitScript((v) => localStorage.setItem('sb-hpvpbjzennemulfusphg-auth-token', v), JSON.stringify(sessao))
   const page = await ctx.newPage()
@@ -49,6 +54,19 @@ const voltar = (p) => p.getByRole('link', { name: 'Voltar' })
 const shot = async (p, n) => shots && p.screenshot({ path: `${shots}/${n}.png` })
 
 const page = await abrir(URL)
+await passo('Cada barbearia da lista tem a prévia: foto, nome, texto e Agendar', async () => {
+  await lista(page)
+  const cartao = page.getByRole('article').filter({ hasText: 'Barbearia Modelo' })
+  await cartao.getByText(BIO).waitFor()
+  await cartao.getByRole('img', { name: 'Foto de Barbearia Modelo' }).waitFor()
+  await cartao.getByText('A domicílio · atende Centro').waitFor()
+  const semFoto = page.getByRole('article').filter({ hasText: 'Navalha & Cia' })
+  await semFoto.getByText('Barbearia · Jardim · Cidade').waitFor()
+  assert.equal(await semFoto.getByRole('img').count(), 0)
+  // Tocar no texto, fora do botão, também abre a página
+  await page.mouse.click(...await cartao.getByText(BIO).boundingBox().then((b) => [b.x + 20, b.y + 10]))
+  await perfil(page); await voltar(page).click()
+})
 await passo('Lista abre a barbearia, e Voltar retorna para a lista', async () => {
   await lista(page)
   await page.getByRole('button', { name: 'Barbearia Modelo' }).click()

@@ -1,0 +1,75 @@
+-- Visagismo. Roda no Postgres local com supabase/salon/local/seed_fixture.sql e a migração visagismo. Só dados fictícios.
+-- Tudo é desfeito no fim: a exceção RESULTADO traz o placar.
+do $t$
+declare
+  v_org uuid := '22222222-0000-4000-8000-000000000001'; v_outra uuid := '28e35774-5ea2-4414-857c-209afdecb3b3';
+  v_dono uuid := '11111111-0000-4000-8000-000000000001'; v_barb uuid := '11111111-0000-4000-8000-000000000002';
+  v_cli uuid := '11111111-0000-4000-8000-000000000003'; v_adm uuid := '5204a826-4994-4393-bf68-c04b7b3b3fb0';
+  v_dono_outra uuid := '8e967dde-d3d0-4895-a399-820320ff9d65'; v_mem uuid := '33333333-0000-4000-8000-000000000003';
+  p_barb uuid := '44444444-0000-4000-8000-000000000003'; v_srv uuid := '55555555-0000-4000-8000-000000000005';
+  c1 uuid := gen_random_uuid(); c2 uuid := gen_random_uuid(); v_id uuid; v_id2 uuid; n int; u uuid;
+  a text; r text; s text; v_ok int := 0; v_res text := '';
+begin
+  a := v_org || '/a.jpg'; r := v_org || '/r.jpg'; s := v_org || '/s.jpg';
+  set local session_replication_role = replica;
+  insert into public.clients(id, organization_id, name, phone) values (c1, v_org, 'Cliente Um', '11900000001'), (c2, v_org, 'Cliente Dois', '11900000002');
+  insert into public.appointments(organization_id, professional_id, client_id, service_id, starts_at, duration_minutes, status, address)
+    values (v_org, p_barb, c1, v_srv, now(), 30, 'completed', 'Teste');
+  insert into public.mgmt_records(organization_id, entity, record_id, data) values (v_org, 'clientes', 'cli-local', jsonb_build_object('appId', c1));
+  set local session_replication_role = origin;
+
+  -- dono registra
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dono, 'role', 'authenticated')::text, true); execute 'set local role authenticated';
+  insert into storage.objects(bucket_id, name) values ('visagismo', a), ('visagismo', r), ('visagismo', s);
+  begin insert into storage.objects(bucket_id, name) values ('visagismo', v_outra || '/x.jpg'); v_res := v_res || ' 1FALHOU'; exception when others then v_ok := v_ok + 1; end;
+  begin perform public.save_visagismo_v1(v_org, 'cmd-1', 'cli-local', null, current_date, 'Dono', '{}', jsonb_build_object('antes1', a)); v_res := v_res || ' 2FALHOU';
+  exception when others then if sqlerrm like '%autorizou%' then v_ok := v_ok + 1; else v_res := v_res || ' 2:' || sqlerrm; end if; end;
+  v_id := public.save_visagismo_v1(v_org, 'cmd-1', 'cli-local', null, current_date, 'Dono', '{"rosto":"Oval","recomendacao":" Laterais baixas ","observacoes":"  "}', jsonb_build_object('antes1', a), true);
+  v_id2 := public.save_visagismo_v1(v_org, 'cmd-1', 'cli-local', null, current_date, 'Dono', '{"rosto":"Oval","recomendacao":"Laterais baixas"}', jsonb_build_object('resultado', r));
+  select count(*) into n from public.visagismo where photos = jsonb_build_object('antes1', a, 'resultado', r) and diagnosis = '{"rosto":"Oval","recomendacao":"Laterais baixas"}';
+  if v_id = v_id2 and n = 1 then v_ok := v_ok + 1; else v_res := v_res || ' 3FALHOU'; end if;
+  begin perform public.save_visagismo_v1(v_org, 'cmd-9', 'x', null, current_date, null, '{"cpf":"1"}'); v_res := v_res || ' 4FALHOU'; exception when others then v_ok := v_ok + 1; end;
+  begin perform public.save_visagismo_v1(v_org, 'cmd-9', 'x', null, current_date, null, '{}', jsonb_build_object('antes1', v_outra || '/x.jpg'), true); v_res := v_res || ' 5FALHOU'; exception when others then v_ok := v_ok + 1; end;
+  perform public.save_visagismo_v1(v_org, 'cmd-2', c2::text, c2, current_date, null, '{"rosto":"Redondo"}', jsonb_build_object('resultado', s), true);
+  begin insert into public.visagismo(organization_id, comanda_id, mgmt_client_id, attended_on) values (v_org, 'z', 'z', current_date); v_res := v_res || ' 6FALHOU'; exception when others then v_ok := v_ok + 1; end;
+  if (select count(*) from public.list_visagismo_summary_v1(v_org)) = 2 and (select count(*) from public.list_visagismo_summary_v1(v_org, c1)) = 1 then v_ok := v_ok + 1; else v_res := v_res || ' 7FALHOU'; end if;
+
+  -- barbeiro sem a permissão, dono de outra barbearia, equipe BLS e cliente: nada
+  foreach u in array array[v_barb, v_dono_outra, v_adm, v_cli] loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+    select count(*) into n from public.visagismo;
+    n := n + (select count(*) from storage.objects where bucket_id = 'visagismo');
+    begin perform public.list_visagismo_summary_v1(v_org); n := n + 100; exception when others then null; end;
+    begin perform public.save_visagismo_v1(v_org, 'cmd-1', 'x', null, current_date, null, '{}'); n := n + 100; exception when others then null; end;
+    begin perform public.delete_visagismo_v1(v_id); n := n + 100; exception when others then null; end;
+    begin perform public.remove_visagismo_photo_v1(v_id, 'antes1'); n := n + 100; exception when others then null; end;
+    begin insert into storage.objects(bucket_id, name) values ('visagismo', v_org || '/' || u || '.jpg'); n := n + 100; exception when others then null; end;
+    if n = 0 then v_ok := v_ok + 1; else v_res := v_res || format(' 8 %s FALHOU(%s)', u, n); end if;
+  end loop;
+  execute 'reset role'; perform set_config('request.jwt.claims', '{"role":"anon"}', true); execute 'set local role anon';
+  n := 0; begin perform 1 from public.visagismo; n := 1; exception when others then null; end;
+  begin perform public.list_visagismo_summary_v1(v_org); n := 1; exception when others then null; end;
+  begin if (select count(*) from storage.objects where bucket_id = 'visagismo') > 0 then n := 1; end if; exception when others then null; end;
+  if n = 0 then v_ok := v_ok + 1; else v_res := v_res || ' 9FALHOU'; end if;
+  execute 'reset role';
+
+  -- barbeiro liberado: só o resumo do cliente que atendeu e só a foto do resultado dele
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dono, 'role', 'authenticated')::text, true); execute 'set local role authenticated';
+  perform public.set_member_permissions_v1(v_mem, '{"view_visagismo": true}');
+  perform set_config('request.jwt.claims', json_build_object('sub', v_barb, 'role', 'authenticated')::text, true);
+  if (select string_agg(client_name || face_shape || recommendation || result_path, '|') from public.list_visagismo_summary_v1(v_org)) = 'Cliente UmOvalLaterais baixas' || r then v_ok := v_ok + 1; else v_res := v_res || ' 10FALHOU'; end if;
+  if (select string_agg(name, ',') from storage.objects where bucket_id = 'visagismo') = r and (select count(*) from public.visagismo) = 0 then v_ok := v_ok + 1; else v_res := v_res || ' 11FALHOU'; end if;
+  delete from storage.objects where bucket_id = 'visagismo'; get diagnostics n = row_count;
+  if n = 0 then v_ok := v_ok + 1; else v_res := v_res || ' 12FALHOU'; end if;
+
+  -- dono tira fotos e apaga o registro
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dono, 'role', 'authenticated')::text, true);
+  delete from storage.objects where bucket_id = 'visagismo' and name in (a, r); get diagnostics n = row_count;
+  perform public.remove_visagismo_photo_v1(v_id, 'antes1'); perform public.remove_visagismo_photo_v1(v_id, 'resultado');
+  if n = 2 and (select photos = '{}' and photo_consent_at is null from public.visagismo where id = v_id) then v_ok := v_ok + 1; else v_res := v_res || ' 13FALHOU'; end if;
+  perform public.delete_visagismo_v1(v_id);
+  if not exists (select 1 from public.visagismo where id = v_id) then v_ok := v_ok + 1; else v_res := v_res || ' 14FALHOU'; end if;
+  execute 'reset role';
+  if not (select public from storage.buckets where id = 'visagismo') then v_ok := v_ok + 1; else v_res := v_res || ' 15FALHOU'; end if;
+  raise exception 'RESULTADO: %/18 %', v_ok, v_res;
+end $t$;
