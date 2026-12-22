@@ -145,3 +145,64 @@ test('pagamento de fiado no cartão entra no caixa com taxa; estornar tira a tax
   st.movimentarSaldo({ clienteId: 'cli-a', data: DIA, tipo: 'Saída', valor: 5, pagamento: null, motivo: 'uso' })
   assert.equal(d().despesas.length, n)
 })
+
+// ---------- Faturamento: cada venda conta uma vez ----------
+const MES = ['2030-05-01', '2030-06-01'] as const
+const fat = () => c.dashboard(d(), ...MES).faturamento
+const venda = (p = {}) => st.venderPacote({ clienteId: 'cli-a', barbeiroId: 'bar-a', nome: 'Pacote', creditosCabelo: 2, creditosBarba: 1, vendidoEm: DIA, valor: 200, pagamento: CREDITO, ...p })
+
+test('pacote: a venda fatura uma vez; no uso o serviço é zerado e só desconta a quantidade', () => {
+  const antes = fat()
+  venda()
+  const pac = d().pacotes.at(-1)!.id
+  assert.equal(fat(), antes + 200)
+  const id = st.finalizarComanda(form({ pagamento: 'Pacote', pacoteId: pac })) // serviço chega com 76
+  assert.equal(comanda(id).itens[0].valor, 0)
+  assert.equal(fat(), antes + 200)
+  assert.equal(c.saldoPacote(d(), pac).restamCabelo, 1)
+  const outra = st.finalizarComanda(form({ pagamento: 'Pacote', pacoteId: pac, usoPacote: 'ambos' }))
+  assert.deepEqual([c.saldoPacote(d(), pac).restamCabelo, c.saldoPacote(d(), pac).restamBarba], [0, 0])
+  assert.throws(() => st.finalizarComanda(form({ pagamento: 'Pacote', pacoteId: pac })), /não tem mais serviços de cabelo/)
+  // editar a mesma comanda não desconta de novo; trocar o uso devolve o que sobrou
+  st.finalizarComanda(form({ id: outra, pagamento: 'Pacote', pacoteId: pac, usoPacote: 'barba' }))
+  assert.deepEqual([c.saldoPacote(d(), pac).restamCabelo, c.saldoPacote(d(), pac).restamBarba], [1, 0])
+  st.cancelarComanda(outra, 'teste')
+  assert.equal(c.saldoPacote(d(), pac).restamBarba, 1)
+  assert.throws(() => st.finalizarComanda(form({ pagamento: 'Pacote', pacoteId: pac, itens: [{ id: 'p', itemId: 'it-prod', valor: 18 }] })), /outra comanda/)
+})
+
+test('pacote: valor e quantidades editáveis depois da venda, com a taxa acompanhando', () => {
+  const antes = fat()
+  venda()
+  const { id, clienteId, barbeiroId, nome, vendidoEm, pagamento } = d().pacotes.at(-1)!
+  const base = { clienteId, barbeiroId, nome, vendidoEm, pagamento, creditosCabelo: 3, creditosBarba: 1 }
+  st.editarPacote(id, { ...base, valor: 150 })
+  assert.equal(fat(), antes + 150)
+  assert.equal(d().despesas.find((x) => x.pacoteId === id)!.valor, 5.25)
+  st.finalizarComanda(form({ pagamento: 'Pacote', pacoteId: id }))
+  assert.throws(() => st.editarPacote(id, { ...base, valor: 150, creditosCabelo: 0 }), /já usada/)
+  assert.throws(() => st.editarPacote(id, { ...base, valor: 150, clienteId: 'cli-b' }), /trocar o cliente/)
+})
+
+test('fiado com pago 0: não fatura, saldo negativo; fatura quando o cliente paga', () => {
+  const antes = fat()
+  const id = st.finalizarComanda(form({ pagamento: 'Pix', pagoInformado: 0, itens: [{ id: 'i', itemId: 'it-corte', valor: 100 }] }))
+  assert.equal(comanda(id).pagamento, 'Fiado')
+  assert.deepEqual([fat(), c.saldoCliente(d(), 'cli-a'), c.caixaDia(d(), DIA).fiado], [antes, -100, 100])
+  st.movimentarSaldo({ clienteId: 'cli-a', data: DIA, tipo: 'Entrada', valor: 100, pagamento: 'Pix', motivo: '' })
+  assert.deepEqual([fat(), c.saldoCliente(d(), 'cli-a')], [antes + 100, 0])
+})
+
+test('pagou uma parte: fatura e tem taxa só do que pagou; o resto vai para o fiado', () => {
+  const antes = fat()
+  const itens = [{ id: 'i1', itemId: 'it-corte', valor: 50 }, { id: 'i2', itemId: 'it-barba', valor: 50 }, { id: 'i3', itemId: 'it-prod', valor: 0.01 }]
+  const id = st.finalizarComanda(form({ pagoInformado: 40, itens }))
+  assert.equal(fat(), antes + 40)
+  assert.equal(c.saldoCliente(d(), 'cli-a'), -60.01)
+  assert.equal(c.aReceber(d()).find((x) => x.cliente.id === 'cli-a')!.pendente, 60.01)
+  assert.equal(taxas(id)[0].valor, 1.4)
+  const k = c.caixaDia(d(), DIA)
+  assert.deepEqual([k.recebido, k.fiado, k.bruto], [40, 60.01, 40])
+  assert.throws(() => st.finalizarComanda(form({ pagoInformado: 80 })), /maior que o total/)
+  assert.throws(() => { st.salvarFormaPagamento('Fiado', 'desativar'); st.finalizarComanda(form({ pagoInformado: 40 })) }, /ative Fiado/)
+})
