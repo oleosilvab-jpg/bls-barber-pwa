@@ -1,11 +1,13 @@
 -- Importar dados, parte 2: migração completa do app anterior.
 -- 1) Faturamento importado vira comanda finalizada na Gestão (public.mgmt_records, entidade comandas):
---    aparece no Caixa, no Resumo e nos relatórios. As vendas já importadas antes também passam para lá.
+--    aparece no Caixa, no Resumo e nos relatórios. Vendas importadas antes desta versão só vão para a
+--    Gestão quando o dono pedir (send_import_to_gestao_v1), depois de conferir.
 -- 2) Agendamentos (dia, hora, cliente, serviço, profissional, situação) entram em public.appointments.
 --    Os passados ficam como histórico (concluído/cancelado); os futuros, confirmados na agenda.
 --    Opcional: o agendamento concluído com valor também vira comanda (conta como faturamento).
 -- 3) Produtos (catálogo + estoque inicial) e pacotes (créditos restantes) entram na Gestão.
--- 4) Clientes: telefone comparado com private.phone_match_key, cadastros em uso têm preferência,
+-- 4) Clientes: telefone comparado com private.phone_match_key; nunca junta pessoas por semelhança
+--    (mesmo nome sem telefone entra como cadastro novo, com aviso de possível duplicata);
 --    excluído com o mesmo telefone é recuperado; pontos/ranking e plano/assinatura ficam nas observações.
 -- Tudo passa por import_rows_v2 (import_rows_v1 continua igual). Desfazer: undo_import_v2.
 -- Depende de 20261222050000_editar_excluir_cliente (phone_key, clients.deleted_at)
@@ -29,44 +31,50 @@ alter table public.imported_sales add column if not exists gestao_record_id text
 
 -- ---------- Ajudantes (só usados pelas funções de importação) ----------
 
--- Cliente da barbearia pelo telefone, e-mail ou nome. p_create: cria quando não acha (com o nome).
-create or replace function private.imp_client(p_org uuid, p_name text, p_phone text, p_email text, p_create boolean, p_import uuid)
-returns uuid language plpgsql security definer set search_path = '' as $$
+-- Cliente da barbearia. Nunca junta pessoas por semelhança:
+--  p_mode 'client' (aba Clientes): acha só por telefone (phone_match_key) ou e-mail, e só se houver um cadastro em uso;
+--    sem telefone/e-mail cria um cadastro novo e avisa quando já existe alguém com o mesmo nome (possível duplicata).
+--  p_mode 'link' (agenda, histórico, pacotes): liga o registro a um cliente pelo telefone ou, sem telefone,
+--    pelo nome exato quando há um único cadastro em uso com esse nome; não achando, cria; com mais de um, não escolhe.
+-- Um único cadastro excluído com o mesmo telefone é recuperado (deleted_at = null).
+-- Devolve { id, created, dup, ambiguous }.
+create or replace function private.imp_client(p_org uuid, p_name text, p_phone text, p_email text, p_mode text, p_import uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_key text := private.phone_match_key(p_phone);
   v_name text := nullif(trim(coalesce(p_name, '')), '');
   v_email text := nullif(lower(trim(coalesce(p_email, ''))), '');
-  v_first text := lower(split_part(coalesce(v_name, ''), ' ', 1));
-  v_id uuid; v_deleted timestamptz;
+  v_ids uuid[]; v_del uuid[]; v_id uuid;
 begin
   if v_email is not null and v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then v_email := null; end if;
   if v_key is not null then
-    -- em uso primeiro; entre vários, o mesmo primeiro nome; depois o mais antigo
-    select c.id, c.deleted_at into v_id, v_deleted from public.clients c
-     where c.organization_id = p_org and private.phone_match_key(c.phone) = v_key
-     order by (c.deleted_at is null) desc, (lower(split_part(trim(c.name), ' ', 1)) = v_first) desc, c.created_at
-     limit 1;
+    select array_agg(c.id) filter (where c.deleted_at is null), array_agg(c.id) filter (where c.deleted_at is not null) into v_ids, v_del
+      from public.clients c where c.organization_id = p_org and private.phone_match_key(c.phone) = v_key;
+    if cardinality(v_ids) = 1 then return jsonb_build_object('id', v_ids[1]); end if;
+    if cardinality(v_ids) > 1 then return jsonb_build_object('ambiguous', true); end if;
+    if cardinality(v_del) = 1 then
+      update public.clients set deleted_at = null where id = v_del[1];
+      return jsonb_build_object('id', v_del[1]);
+    end if;
   end if;
-  if v_id is null and v_email is not null then
-    select c.id, c.deleted_at into v_id, v_deleted from public.clients c
-     where c.organization_id = p_org and lower(c.email) = v_email
-     order by (c.deleted_at is null) desc, c.created_at limit 1;
+  if v_email is not null then
+    select array_agg(c.id) filter (where c.deleted_at is null) into v_ids
+      from public.clients c where c.organization_id = p_org and lower(c.email) = v_email;
+    if cardinality(v_ids) = 1 then return jsonb_build_object('id', v_ids[1]); end if;
+    if cardinality(v_ids) > 1 then return jsonb_build_object('ambiguous', true); end if;
   end if;
-  if v_id is null and v_name is not null and (v_key is null or not p_create) then
-    select c.id, c.deleted_at into v_id, v_deleted from public.clients c
-     where c.organization_id = p_org and lower(trim(c.name)) = lower(v_name)
-       and (v_key is null or private.phone_match_key(c.phone) is null)
-     order by (c.deleted_at is null) desc, c.created_at limit 1;
+  if v_name is null or length(v_name) < 2 then return jsonb_build_object(); end if;
+  if p_mode = 'link' and v_key is null then
+    select array_agg(c.id) into v_ids from public.clients c
+     where c.organization_id = p_org and c.deleted_at is null and lower(trim(c.name)) = lower(v_name);
+    if cardinality(v_ids) = 1 then return jsonb_build_object('id', v_ids[1]); end if;
+    if cardinality(v_ids) > 1 then return jsonb_build_object('ambiguous', true); end if;
   end if;
-  if v_id is not null then
-    if v_deleted is not null and p_create then update public.clients set deleted_at = null where id = v_id; end if;
-    return v_id;
-  end if;
-  if not p_create or v_name is null or length(v_name) < 2 then return null; end if;
   insert into public.clients (organization_id, name, phone, email, import_id)
   values (p_org, left(v_name, 120), left(trim(coalesce(p_phone, '')), 40), v_email, p_import)
   returning id into v_id;
-  return v_id;
+  return jsonb_build_object('id', v_id, 'created', true, 'dup', exists (
+    select 1 from public.clients c where c.organization_id = p_org and c.deleted_at is null and c.id <> v_id and lower(trim(c.name)) = lower(v_name)));
 end $$;
 
 -- Profissional pelo nome (inteiro ou primeiro nome); sem nome ou sem achar: o dono, ou o primeiro ativo.
@@ -139,7 +147,7 @@ begin
   return v_rid;
 end $$;
 
-revoke all on function private.imp_client(uuid, text, text, text, boolean, uuid) from public, anon, authenticated;
+revoke all on function private.imp_client(uuid, text, text, text, text, uuid) from public, anon, authenticated;
 revoke all on function private.imp_professional(uuid, text) from public, anon, authenticated;
 revoke all on function private.imp_service(uuid, text) from public, anon, authenticated;
 revoke all on function private.imp_gestao_id(uuid, text, uuid) from public, anon, authenticated;
@@ -172,7 +180,7 @@ declare
   v_name text; v_phone text; v_email text; v_id uuid; v_price numeric; v_dur int; v_notes text; v_extra text;
   v_date date; v_amount numeric; v_hash text; v_client uuid; v_pro uuid; v_srv uuid; v_start timestamptz; v_status text;
   v_hora text; v_rid text; v_now text := to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
-  v_tz text; v_address text; v_sale uuid; v_cab int; v_bar int; v_qtd numeric; v_found boolean;
+  v_tz text; v_address text; v_sale uuid; v_cab int; v_bar int; v_qtd numeric; v_found boolean; v_c jsonb; v_warn jsonb := '[]';
 begin
   select * into v_imp from public.data_imports where id = p_import_id;
   if v_imp.id is null or not private.can_manage_org(v_imp.organization_id) then raise exception 'Importação não encontrada.'; end if;
@@ -193,11 +201,23 @@ begin
         v_extra := concat_ws(' · ', nullif(trim(coalesce(r->>'notes', '')), ''),
           'Pontos/ranking: ' || nullif(trim(coalesce(r->>'points', '')), ''),
           'Plano/assinatura: ' || nullif(trim(coalesce(r->>'plan', '')), ''));
-        select c.id into v_id from public.clients c where c.id = private.imp_client(v_org, v_name, v_phone, r->>'email', false, null);
-        if v_id is not null then
-          if exists (select 1 from public.clients where id = v_id and deleted_at is not null) then
-            update public.clients set deleted_at = null where id = v_id;
+        v_c := private.imp_client(v_org, v_name, v_phone, r->>'email', 'client', v_imp.id);
+        if coalesce((v_c ->> 'ambiguous')::boolean, false) then
+          raise exception 'Telefone ou e-mail em mais de um cadastro da barbearia; confira antes de importar esta linha.';
+        end if;
+        v_id := (v_c ->> 'id')::uuid;
+        if coalesce((v_c ->> 'created')::boolean, false) then
+          update public.clients c set
+            address = left(nullif(trim(coalesce(r->>'address', '')), ''), 200), number = left(nullif(trim(coalesce(r->>'number', '')), ''), 20),
+            neighborhood = left(nullif(trim(coalesce(r->>'neighborhood', '')), ''), 120), city = left(nullif(trim(coalesce(r->>'city', '')), ''), 120),
+            notes = left(nullif(v_extra, ''), 1000)
+          where c.id = v_id;
+          if coalesce((v_c ->> 'dup')::boolean, false) then
+            v_warn := v_warn || jsonb_build_object('line', v_line, 'message', 'Possível duplicata: já existe cliente com este nome. Entrou como cadastro novo; confira na lista de clientes.');
           end if;
+          v_created := v_created + 1;
+        else
+          -- Já existe (mesmo telefone ou e-mail): só completa o que estiver em branco.
           update public.clients c set
             email = coalesce(c.email, nullif(lower(trim(coalesce(r->>'email', ''))), '')),
             address = coalesce(c.address, left(nullif(trim(coalesce(r->>'address', '')), ''), 200)),
@@ -208,14 +228,6 @@ begin
                          else left(concat_ws(' · ', nullif(c.notes, ''), v_extra), 1000) end
           where c.id = v_id;
           v_existing := v_existing + 1;
-        else
-          v_id := private.imp_client(v_org, v_name, v_phone, r->>'email', true, v_imp.id);
-          update public.clients c set
-            address = left(nullif(trim(coalesce(r->>'address', '')), ''), 200), number = left(nullif(trim(coalesce(r->>'number', '')), ''), 20),
-            neighborhood = left(nullif(trim(coalesce(r->>'neighborhood', '')), ''), 120), city = left(nullif(trim(coalesce(r->>'city', '')), ''), 120),
-            notes = left(nullif(v_extra, ''), 1000)
-          where c.id = v_id;
-          v_created := v_created + 1;
         end if;
 
       elsif v_imp.kind = 'services' then
@@ -238,7 +250,11 @@ begin
         if v_date is null then raise exception 'Data inválida.'; end if;
         if v_date > current_date + 1 or v_date < date '1990-01-01' then raise exception 'Data fora do período aceito.'; end if;
         if v_amount is null or v_amount < -1000000 or v_amount > 1000000 then raise exception 'Valor inválido.'; end if;
-        v_client := private.imp_client(v_org, r->>'client', r->>'phone', null, true, v_imp.id);
+        v_c := private.imp_client(v_org, r->>'client', r->>'phone', null, 'link', v_imp.id);
+        v_client := (v_c ->> 'id')::uuid;
+        if coalesce((v_c ->> 'ambiguous')::boolean, false) then
+          v_warn := v_warn || jsonb_build_object('line', v_line, 'message', 'Mais de um cliente com este nome ou telefone: o lançamento entrou sem cliente.');
+        end if;
         v_notes := left(nullif(trim(coalesce(r->>'notes', '')), ''), 500);
         v_hash := md5(concat_ws('|', v_date, lower(trim(coalesce(r->>'client', ''))), lower(trim(coalesce(r->>'service', ''))),
                                 lower(trim(coalesce(r->>'professional', ''))), round(v_amount, 2), lower(trim(coalesce(r->>'payment', ''))),
@@ -268,7 +284,9 @@ begin
         v_srv := private.imp_service(v_org, r->>'service');
         if v_dur <= 0 then v_dur := coalesce((select s.duration_minutes from public.services s where s.id = v_srv), 30); end if;
         if v_dur < 5 or v_dur > 720 then raise exception 'Duração deve ficar entre 5 e 720 minutos.'; end if;
-        v_client := private.imp_client(v_org, r->>'client', r->>'phone', null, true, v_imp.id);
+        v_c := private.imp_client(v_org, r->>'client', r->>'phone', null, 'link', v_imp.id);
+        if coalesce((v_c ->> 'ambiguous')::boolean, false) then raise exception 'Mais de um cliente com este nome ou telefone; informe o telefone certo.'; end if;
+        v_client := (v_c ->> 'id')::uuid;
         if v_client is null then raise exception 'Sem nome do cliente.'; end if;
         v_pro := private.imp_professional(v_org, r->>'professional');
         if v_pro is null then raise exception 'Cadastre um profissional antes de importar a agenda.'; end if;
@@ -337,7 +355,9 @@ begin
         end if;
 
       elsif v_imp.kind = 'packages' then
-        v_client := private.imp_client(v_org, r->>'client', r->>'phone', null, true, v_imp.id);
+        v_c := private.imp_client(v_org, r->>'client', r->>'phone', null, 'link', v_imp.id);
+        if coalesce((v_c ->> 'ambiguous')::boolean, false) then raise exception 'Mais de um cliente com este nome ou telefone; informe o telefone certo.'; end if;
+        v_client := (v_c ->> 'id')::uuid;
         if v_client is null then raise exception 'Sem nome do cliente.'; end if;
         v_cab := coalesce(nullif(r->>'hair', '')::numeric, 0)::int;
         v_bar := coalesce(nullif(r->>'beard', '')::numeric, 0)::int;
@@ -367,7 +387,7 @@ begin
   end loop;
 
   update public.data_imports set created_count = created_count + v_created, existing_count = existing_count + v_existing where id = v_imp.id;
-  return jsonb_build_object('created', v_created, 'existing', v_existing, 'errors', v_errors);
+  return jsonb_build_object('created', v_created, 'existing', v_existing, 'errors', v_errors, 'warnings', v_warn);
 end $$;
 
 -- ---------- Desfazer ----------
@@ -429,9 +449,19 @@ grant execute on function public.start_import_v2(uuid, text, text, jsonb) to aut
 grant execute on function public.import_rows_v2(uuid, jsonb) to authenticated;
 grant execute on function public.undo_import_v2(uuid) to authenticated;
 
--- ---------- Vendas já importadas: passam para a Gestão ----------
-do $$ declare s record; begin
-  for s in select id from public.imported_sales where gestao_record_id is null and amount >= 0 order by sold_on loop
-    perform private.imp_sale_to_gestao(s.id, null, null);
+-- ---------- Vendas importadas antes desta versão: vão para a Gestão só quando o dono pedir ----------
+-- Nada é convertido automaticamente: o dono confere o histórico e toca em "Levar para a Gestão".
+create or replace function public.send_import_to_gestao_v1(p_import_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v_imp public.data_imports%rowtype; s record; n int := 0;
+begin
+  select * into v_imp from public.data_imports where id = p_import_id;
+  if v_imp.id is null or not private.can_manage_org(v_imp.organization_id) then raise exception 'Importação não encontrada.'; end if;
+  if v_imp.undone_at is not null then raise exception 'Esta importação foi desfeita.'; end if;
+  for s in select id from public.imported_sales where import_id = v_imp.id and gestao_record_id is null and amount >= 0 order by sold_on loop
+    if private.imp_sale_to_gestao(s.id, null, null) is not null then n := n + 1; end if;
   end loop;
+  return jsonb_build_object('sent', n);
 end $$;
+revoke all on function public.send_import_to_gestao_v1(uuid) from public, anon;
+grant execute on function public.send_import_to_gestao_v1(uuid) to authenticated;

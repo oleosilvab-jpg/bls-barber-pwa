@@ -13,6 +13,8 @@ begin
                                     {"line":3,"name":"Teste Importa Um","phone":"11 7777-1001"}]');
   r := r || text ('cliente criado e celular sem o 9 junta: ' || ((j->>'created')::int = 1 and (j->>'existing')::int = 1));
   select id into v_cli from public.clients where organization_id = v_org and name = 'Teste Importa Um';
+  j := public.import_rows_v2(v_c, '[{"line":4,"name":"Teste Sem Fone"},{"line":5,"name":"Teste Sem Fone"}]');
+  r := r || text ('mesmo nome sem telefone não junta e avisa: ' || ((j->>'created')::int = 2 and jsonb_array_length(j->'warnings') = 1));
   r := r || text ('pontos e plano nas observações: ' || exists (select 1 from public.clients where id = v_cli and notes like '%Pontos/ranking: 350%' and notes like '%Plano/assinatura: Clube mensal%'));
 
   v_a := public.start_import_v2(v_org, 'appointments', 'teste.xlsx', '{"sales_from_completed":true}');
@@ -31,6 +33,9 @@ begin
   r := r || text ('reimportar agenda não duplica: ' || ((j->>'existing')::int = 1));
 
   v_s := public.start_import_v2(v_org, 'sales', 'teste.xlsx');
+  j := public.import_rows_v2(v_s, '[{"line":9,"date":"2026-10-02","client":"Teste Sem Fone","amount":"10"}]');
+  r := r || text ('nome com dois cadastros: venda entra sem cliente e avisa: ' || (jsonb_array_length(j->'warnings') = 1
+       and exists (select 1 from public.imported_sales where import_id = v_s and client_id is null)));
   j := public.import_rows_v2(v_s, '[{"line":2,"date":"2026-10-01","time":"11:00","client":"Teste Importa Um","service":"Barba","professional":"","amount":"30","payment":"Dinheiro"}]');
   r := r || text ('venda vira comanda finalizada: ' || exists (select 1 from public.mgmt_records m join public.imported_sales s on s.gestao_record_id = m.record_id
        where m.organization_id = v_org and m.entity = 'comandas' and s.import_id = v_s and m.data->>'data' = '2026-10-01' and m.data->>'barbeiroId' <> ''));
@@ -44,6 +49,9 @@ begin
   j := public.import_rows_v2(v_k, '[{"line":2,"client":"Teste Importa Um","phone":"11977771001","name":"4 cortes","hair":"2","beard":"0"},{"line":3,"client":"Sem Creditos","hair":"0","beard":"0"}]');
   r := r || text ('pacote com créditos restantes: ' || ((j->>'created')::int = 1 and jsonb_array_length(j->'errors') = 1
        and exists (select 1 from public.mgmt_records where organization_id = v_org and entity = 'pacotes' and data->>'importId' = v_k::text and (data->>'creditosCabelo')::int = 2 and data->>'status' = 'Ativo')));
+
+  j := public.send_import_to_gestao_v1(v_s);
+  r := r || text ('levar para a Gestão não duplica: ' || ((j->>'sent')::int = 0));
 
   -- Desfazer
   j := public.undo_import_v2(v_a);

@@ -1,5 +1,6 @@
 -- Desfaz 20261222070000_importar_tudo. O que já foi importado continua (comandas, pacotes e produtos na Gestão,
 -- agendamentos na agenda); só some o vínculo com a importação e as funções novas.
+drop function if exists public.send_import_to_gestao_v1(uuid);
 drop function if exists public.undo_import_v2(uuid);
 drop function if exists public.import_rows_v2(uuid, jsonb);
 drop function if exists public.start_import_v2(uuid, text, text, jsonb);
