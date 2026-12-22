@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as c from '../src/gestao/calc.ts'
 import { dadosDemo } from '../src/gestao/demoData.ts'
+import { dividirTurno, erroNosTurnos, juntarTurnos } from '../src/lib/turnos.ts'
 
 test('Diário: comissão (J/H) e líquido (I) seguem a regra do modelo', () => {
   const d = dadosDemo()
@@ -121,4 +122,26 @@ test('Entrada avulsa (sem cliente) entra no recebido do dia, com a descrição, 
   assert.deepEqual([k.recebido, k.atendimentos], [antes.recebido + 25, antes.atendimentos])
   assert.equal(c.diario(d).find((l) => l.id === 's2')!.item, 'Aluguel da cadeira')
   assert.deepEqual(d.clientes.map((x) => c.saldoCliente(d, x.id)), saldos)
+})
+
+// Dois turnos no dia (manhã e tarde) e o intervalo entre eles.
+test('dividir o dia sugere almoço das 12 às 13', () => {
+  assert.deepEqual(dividirTurno({ inicio: '09:00', fim: '18:00' }), [{ inicio: '09:00', fim: '12:00' }, { inicio: '13:00', fim: '18:00' }])
+})
+test('dia que não passa do almoço ganha um turno depois', () => {
+  assert.deepEqual(dividirTurno({ inicio: '08:00', fim: '12:00' }), [{ inicio: '08:00', fim: '12:00' }, { inicio: '13:00', fim: '17:00' }])
+  assert.deepEqual(dividirTurno({ inicio: '14:00', fim: '20:00' })?.[1], { inicio: '21:00', fim: '23:45' })
+  assert.equal(dividirTurno({ inicio: '14:00', fim: '23:00' }), null)
+})
+test('turnos inválidos são recusados', () => {
+  const manha = { inicio: '09:00', fim: '12:00' }
+  assert.equal(erroNosTurnos([manha, { inicio: '13:00', fim: '18:00' }]), null)
+  assert.match(erroNosTurnos([{ inicio: '09:00', fim: '09:00' }])!, /^o fim precisa/)
+  assert.match(erroNosTurnos([manha, { inicio: '11:00', fim: '18:00' }])!, /2º turno precisa começar depois/)
+  assert.match(erroNosTurnos([manha, { inicio: '13:00', fim: '' }])!, /2º turno, preencha/)
+})
+test('juntar só mantém o intervalo que é de todos', () => {
+  const a = [{ inicio: '13:00', fim: '18:00' }, { inicio: '09:00', fim: '12:00' }]
+  assert.deepEqual(juntarTurnos(a), [a[1], a[0]])
+  assert.deepEqual(juntarTurnos([...a, { inicio: '10:00', fim: '16:00' }]), [{ inicio: '09:00', fim: '18:00' }])
 })

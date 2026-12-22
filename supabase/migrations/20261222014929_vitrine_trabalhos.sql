@@ -1,7 +1,7 @@
 -- Vitrine de trabalhos: cada profissional publica fotos dos seus trabalhos (Minha Conta) e o cliente vê no app.
 -- Aditivo: tabela showcase_posts, bucket público "showcase" (arquivos "<org>/<profissional>/<arquivo>") e as funções *_showcase_*.
 -- Quem publica: o dono/gestor (e a equipe BLS, no espelho do ADM) para qualquer profissional; o barbeiro da equipe, só para si.
--- Desfazer: 20261222120000_vitrine_trabalhos.down.sql
+-- Desfazer: 20261222014929_vitrine_trabalhos.down.sql
 create table public.showcase_posts (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null,
