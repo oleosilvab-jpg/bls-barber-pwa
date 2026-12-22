@@ -3,13 +3,12 @@ import { errorMessage, supabase } from '../../lib/supabase'
 import { brl } from '../../lib/format'
 import { downloadSheet } from '../../lib/sheet'
 import { readSpreadsheet } from '../../lib/xlsx'
-import { autoMap, FIELDS, findHeader, guessKind, KIND_LABEL, prepareRows, type Kind } from '../../lib/importer'
+import { autoMap, FIELDS, findHeader, guessKind, KIND_LABEL, ORDER, prepareRows, type Kind } from '../../lib/importer'
 
 export const TEMPLATE_URL = '/modelos/modelo-importacao-bls.xlsx'
-const BATCH = 500
-const ORDER: Kind[] = ['clients', 'services', 'sales']
+const BATCH = 250
 
-type Tab = { name: string; rows: string[][]; header: number; kind: Kind | 'skip'; map: Record<string, number> }
+type Tab = { name: string; rows: string[][]; header: number; kind: Kind | 'skip'; map: Record<string, number>; salesFromCompleted?: boolean }
 type Result = { kind: Kind; sheet: string; created: number; existing: number; errors: { line: number; message: string }[] }
 type ImportRow = { id: string; kind: Kind; file_name: string | null; created_at: string; created_count: number; existing_count: number; error_count: number; undone_at: string | null }
 type Totals = { count: number; total: number; first: string | null; last: string | null }
@@ -17,7 +16,7 @@ type Totals = { count: number; total: number; first: string | null; last: string
 const dateBR = (d: string) => new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('pt-BR')
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
 
-/** Importar dados: traz clientes, serviços e faturamento de outro sistema (planilha modelo BLS, Excel ou CSV). */
+/** Importar dados: traz do sistema anterior clientes, serviços, produtos, agenda, faturamento e pacotes (planilha modelo BLS, Excel ou CSV). */
 export default function Import({ org }: { org: string }) {
   const [file, setFile] = useState<File | null>(null)
   const [tabs, setTabs] = useState<Tab[] | null>(null)
@@ -60,19 +59,22 @@ export default function Import({ org }: { org: string }) {
     setBusy(true); setError(null); setResults(null)
     const out: Result[] = []
     try {
-      // Clientes primeiro, para o histórico já encontrar cada cliente.
+      // Cadastros primeiro, para a agenda, o histórico e os pacotes já encontrarem cada cliente, serviço e produto.
       const todo = tabs.filter((t): t is Tab & { kind: Kind } => t.kind !== 'skip').sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))
       for (const t of todo) {
         const prepared = prepareRows(t.kind, t.rows, t.header, t.map)
         const res: Result = { kind: t.kind, sheet: t.name, created: 0, existing: 0, errors: prepared.filter((p) => p.error).map((p) => ({ line: p.line, message: p.error! })) }
         const valid = prepared.filter((p) => !p.error)
         if (valid.length) {
-          const { data: id, error } = await supabase.rpc('start_import_v1', { p_organization_id: org, p_kind: t.kind, p_file_name: `${file.name} · ${t.name}` })
+          const { data: id, error } = await supabase.rpc('start_import_v2', {
+            p_organization_id: org, p_kind: t.kind, p_file_name: `${file.name} · ${t.name}`,
+            p_options: t.kind === 'appointments' ? { sales_from_completed: !!t.salesFromCompleted } : {},
+          })
           if (error) throw error
           for (let i = 0; i < valid.length; i += BATCH) {
             setProgress(`${KIND_LABEL[t.kind]}: ${Math.min(i + BATCH, valid.length).toLocaleString('pt-BR')} de ${valid.length.toLocaleString('pt-BR')}…`)
             const chunk = valid.slice(i, i + BATCH).map((p) => ({ line: p.line, ...p.data }))
-            const { data, error: e2 } = await supabase.rpc('import_rows_v1', { p_import_id: id, p_rows: chunk })
+            const { data, error: e2 } = await supabase.rpc('import_rows_v2', { p_import_id: id, p_rows: chunk })
             if (e2) throw e2
             const d = data as { created: number; existing: number; errors: { line: number; message: string }[] }
             res.created += d.created; res.existing += d.existing; res.errors.push(...d.errors)
@@ -89,8 +91,8 @@ export default function Import({ org }: { org: string }) {
   }
 
   async function undo(r: ImportRow) {
-    if (!window.confirm(`Desfazer a importação de ${KIND_LABEL[r.kind].toLowerCase()} (${r.file_name ?? 'arquivo'})? Os registros criados por ela serão apagados.`)) return
-    const { data, error } = await supabase.rpc('undo_import_v1', { p_import_id: r.id })
+    if (!window.confirm(`Desfazer a importação de ${KIND_LABEL[r.kind].toLowerCase()} (${r.file_name ?? 'arquivo'})? O que ela criou será apagado (ou cancelado, na Gestão).`)) return
+    const { data, error } = await supabase.rpc('undo_import_v2', { p_import_id: r.id })
     if (error) { setError(errorMessage(error)); return }
     const d = data as { removed: number; kept: number }
     setError(null)
@@ -117,14 +119,14 @@ export default function Import({ org }: { org: string }) {
     <div className="stack">
       <div>
         <h2>Importar dados</h2>
-        <p className="muted small">Traga do sistema que você usa hoje os clientes, os serviços e o faturamento dos meses anteriores.</p>
+        <p className="muted small">Traga do sistema que você usa hoje tudo o que já está registrado lá: clientes, serviços, produtos, agenda (passada e futura), faturamento e pacotes. Assim você pode encerrar o app antigo sem perder o histórico.</p>
       </div>
 
       <section className="card stack tight">
         <strong>1. Separe os dados</strong>
         <p className="muted small">
-          Use a planilha modelo da BLS ou exporte do seu sistema atual os relatórios de clientes, serviços e vendas/atendimentos em Excel (.xlsx) ou CSV.
-          O app reconhece colunas como Cliente, Celular, Barbeiro, Valor total e Forma de pagamento. Se preferir, envie o arquivo por e-mail para a equipe BLS que a gente importa para você.
+          Use a planilha modelo da BLS ou exporte do seu sistema atual os relatórios de clientes, serviços, produtos, agendamentos, vendas/atendimentos e pacotes em Excel (.xlsx) ou CSV.
+          O app reconhece colunas como Cliente, Celular, Barbeiro, Hora, Valor total e Forma de pagamento. Se preferir, envie o arquivo por e-mail para a equipe BLS que a gente importa para você.
         </p>
         <div className="actions"><a className="btn small" href={TEMPLATE_URL} download="modelo-importacao-bls.xlsx">Baixar planilha modelo</a></div>
       </section>
@@ -177,6 +179,7 @@ export default function Import({ org }: { org: string }) {
       {totals && totals.count > 0 && (
         <section className="card stack tight">
           <strong>Histórico importado</strong>
+          <p className="muted small">Aparece na Gestão como comandas finalizadas: no Caixa de cada dia, no Resumo e nos relatórios.</p>
           <div className="muted small">
             {plural(totals.count, 'lançamento', 'lançamentos')} · {brl(totals.total)}
             {totals.first && totals.last && <> · de {dateBR(totals.first)} a {dateBR(totals.last)}</>}
@@ -241,8 +244,14 @@ function TabReview({ tab, onChange }: { tab: Tab; onChange: (p: Partial<Tab>) =>
         <p className="muted small">
           {plural(prepared.length - bad, 'linha pronta', 'linhas prontas')}
           {bad > 0 && ` · ${plural(bad, 'linha com problema', 'linhas com problema')} (ficam de fora)`}
-          {kind === 'sales' && ' · o histórico não ocupa horários da agenda'}
         </p>
+        {HINT[kind] && <p className="muted small">{HINT[kind]}</p>}
+        {kind === 'appointments' && tab.map.amount >= 0 && (
+          <label className="check small">
+            <input type="checkbox" checked={!!tab.salesFromCompleted} onChange={(e) => onChange({ salesFromCompleted: e.target.checked })} />
+            Os atendimentos já feitos com valor também contam como faturamento (deixe desmarcado se o faturamento vier em outra aba ou arquivo, para não contar duas vezes)
+          </label>
+        )}
         {missing.length > 0 && <p className="alert">Escolha a coluna de: {missing.map((f) => f.label).join(', ')}.</p>}
         {prepared.length > 0 && (
           <div style={{ overflowX: 'auto' }}>
@@ -265,11 +274,20 @@ function TabReview({ tab, onChange }: { tab: Tab; onChange: (p: Partial<Tab>) =>
   )
 }
 
+const HINT: Partial<Record<Kind, string>> = {
+  appointments: 'Os horários passados entram como concluídos (ou cancelados, se a situação disser) e ficam no histórico do cliente. Os futuros entram confirmados na agenda.',
+  sales: 'Cada linha vira uma comanda finalizada na Gestão, no dia da venda. O histórico não ocupa horários da agenda.',
+  products: 'Os produtos entram no catálogo da Gestão com o estoque atual.',
+  packages: 'Informe quantos créditos o cliente ainda tem para usar. Se a venda do pacote já está no histórico de faturamento, deixe o valor em branco para não contar duas vezes.',
+  clients: 'Pontos e plano de assinatura ficam guardados nas observações do cliente.',
+}
+
 function preview(kind: Kind, key: string, d: Record<string, string>): string {
   if (kind === 'clients' && key === 'birthday') return (d.notes.match(/Aniversário: (.*)$/) ?? [])[1] ?? ''
   if (kind === 'clients' && key === 'notes') return d.notes.replace(/( · )?Aniversário: .*$/, '')
   if ((key === 'price' || key === 'amount') && d[key] !== '') return brl(Number(d[key]))
   if (key === 'date' && d.date) return dateBR(d.date)
+  if (key === 'time') return d.time ?? ''
   if (key === 'duration' && d.duration) return `${d.duration} min`
   return d[key] ?? ''
 }
