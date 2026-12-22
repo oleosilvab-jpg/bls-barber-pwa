@@ -6,6 +6,7 @@ import './partner.css'
 import '../tema-gestao.css'
 import PartnerApp from './PartnerApp'
 import { AuthProvider } from '../auth'
+import AvisoNovaVersao from '../lib/AvisoNovaVersao'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -14,6 +15,7 @@ createRoot(document.getElementById('root')!).render(
         <PartnerApp />
       </AuthProvider>
     </HashRouter>
+    <AvisoNovaVersao />
   </StrictMode>,
 )
 
