@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react'
 import type { Auditoria, Base, Comanda, ComandaItem, Dados, ItemTipo, Pagamento } from './types.ts'
 import { PAGAMENTOS_SEM_VALOR } from './types.ts'
 import { dadosDemo, dadosVazios, HOJE_DEMO } from './demoData.ts'
+import { juntarTurnos, type Turno } from '../lib/turnos.ts'
 import { CATEGORIAS_POR_PERFIL, type AgendaStatus, type AppLeitura, type HorarioDia, type Perfil, type Ponte } from './types.ts'
 import { pagoEfetivo, round2, saldoPacote, taxaParaGravar, totalComanda } from './calc.ts'
 
@@ -183,9 +184,10 @@ export function horarioDoDia(data: string, d: Dados = estado.dados): HorarioDia 
   const dia = new Date(data + 'T12:00:00Z').getUTCDay()
   return d.config.horarios.find((h) => h.dia === dia) ?? { dia, aberto: false, inicio: '08:00', fim: '18:00' }
 }
+/** Turnos em que se atende no dia; o que fica entre eles é intervalo. */
+export const turnosDoDia = (h: HorarioDia): Turno[] => (!h.aberto ? [] : h.turnos ?? [{ inicio: h.inicio, fim: h.fim }])
 export function horarioLivre(data: string, hora: string, dur: number, barbeiroId: string, ignorarId?: string) {
-  const h = horarioDoDia(data)
-  if (!h.aberto || !hora || dur <= 0 || min(hora) < min(h.inicio) || min(hora) + dur > min(h.fim)) return false
+  if (!hora || dur <= 0 || !turnosDoDia(horarioDoDia(data)).some((t) => min(hora) >= min(t.inicio) && min(hora) + dur <= min(t.fim))) return false
   return !estado.dados.agenda.some((x) => x.id !== ignorarId && x.data === data && x.barbeiroId === barbeiroId && x.status !== 'Cancelado' &&
     min(hora) < min(x.hora) + x.duracaoMin && min(hora) + dur > min(x.hora))
 }
@@ -198,7 +200,7 @@ export function salvarAgendamento(p: { id?: string; data: string; hora: string; 
   // Encaixe entra em qualquer horário; o agendamento normal só em horário livre, dentro do expediente.
   if (!p.encaixe) {
     if (!horarioDoDia(p.data).aberto) falha('A barbearia não abre neste dia. Ajuste o horário de atendimento em Config ou faça como encaixe.')
-    if (!horarioLivre(p.data, p.hora, p.duracaoMin, p.barbeiroId, p.id)) falha('Confira o horário: ele se sobrepõe a outro ou está fora do expediente.')
+    if (!horarioLivre(p.data, p.hora, p.duracaoMin, p.barbeiroId, p.id)) falha('Confira o horário: ele se sobrepõe a outro, cai no intervalo ou está fora do expediente.')
   }
   const id = p.id ?? novoId('ag')
   gravar('agenda', { ...(atual ?? { criadoEm: agora(), status: 'Agendado', origem: 'gestão' }), ...p, id } as Dados['agenda'][number], atual ? 'editar' : 'criar')
@@ -528,8 +530,8 @@ export function mesclarApp(app: AppLeitura) {
   let config = d.config
   if (app.disponibilidade.length) {
     const horarios: HorarioDia[] = [0, 1, 2, 3, 4, 5, 6].map((dia) => {
-      const r = app.disponibilidade.filter((x) => x.dia === dia)
-      return r.length ? { dia, aberto: true, inicio: r.map((x) => x.inicio).sort()[0], fim: r.map((x) => x.fim).sort().at(-1)! } : { dia, aberto: false, inicio: '08:00', fim: '18:00' }
+      const turnos = juntarTurnos(app.disponibilidade.filter((x) => x.dia === dia))
+      return turnos.length ? { dia, aberto: true, inicio: turnos[0].inicio, fim: turnos.at(-1)!.fim, ...(turnos.length > 1 ? { turnos } : {}) } : { dia, aberto: false, inicio: '08:00', fim: '18:00' }
     })
     config = { ...config, horarios, horariosDoApp: true }
   }
