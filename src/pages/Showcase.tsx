@@ -107,7 +107,7 @@ export default function Showcase() {
 
   return (
     <div className="stack">
-      <Link to="/" className="link left">← Voltar</Link>
+      <Link to="/perfil" className="link left">← Voltar</Link>
       <div className="feed-head">
         <span className="shop-icon" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
         <div>
