@@ -516,13 +516,13 @@ export function mesclarApp(app: AppLeitura) {
   for (const a of app.agenda) {
     appSnap.set(a.id, { status: a.status, data: a.data, hora: a.hora })
     const i = agenda.findIndex((x) => x.id === a.id || x.appIds?.includes(a.id))
-    const doApp = { data: a.data, hora: a.hora, status: STATUS_APP[a.status] ?? 'Agendado' }
+    const doApp = { data: a.data, hora: a.hora, status: STATUS_APP[a.status] ?? 'Agendado', ...(a.encaixe ? { encaixe: true } : {}) }
     if (i >= 0) {
       if (pend.has(agenda[i].id)) continue
       const x = agenda[i]
       // agendamento da Gestão com vários serviços vira vários no app: a hora é a do primeiro
       agenda[i] = x.appIds && x.appIds.length > 1 && x.appIds[0] !== a.id ? { ...x, status: doApp.status } : { ...x, ...doApp }
-    } else agenda.push({ ...base, id: a.id, appIds: [a.id], ...doApp, duracaoMin: a.duracao, clienteId: idCli(a.clienteId), barbeiroId: idBar(a.profissionalId), servicos: a.servicoId ? [idSrv(a.servicoId)] : [], origem: 'app do cliente', endereco: a.endereco || undefined, encaixe: a.encaixe || undefined })
+    } else agenda.push({ ...base, id: a.id, appIds: [a.id], ...doApp, duracaoMin: a.duracao, clienteId: idCli(a.clienteId), barbeiroId: idBar(a.profissionalId), servicos: a.servicoId ? [idSrv(a.servicoId)] : [], origem: 'app do cliente', endereco: a.endereco || undefined })
   }
   // horários de atendimento: os do app (menor início e maior fim de cada dia, somando os profissionais)
   let config = d.config

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { addDays, brl, fmtPhone, fmtTime, localDateOf, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
+import { addDays, brl, ehEncaixe, fmtPhone, fmtTime, localDateOf, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
 import { errorMessage, supabase } from '../../lib/supabase'
 import ClientForm from './ClientForm'
 import Modal from './Modal'
@@ -122,7 +122,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
       </div>
       <div className="actions">
         <button className="btn small" disabled={isToday} onClick={() => setDate(todayISO())}>Hoje</button>
-        {canBook && <button className="btn small primary" onClick={() => setBooking({ time: fitDefault(), fit: true })}>Encaixe</button>}
+        {canBook && <button className="btn small encaixe" onClick={() => setBooking({ time: fitDefault(), fit: true })}>Encaixe</button>}
       </div>
       {pros.length > 1 && (
         <div className="chips">{pros.map((p) => <button key={p.id} className={'chip' + (p.id === pro ? ' on' : '')} onClick={() => setPro(p.id)}>{p.display_name}</button>)}</div>
@@ -143,8 +143,8 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
               <span className="slot-time">{toHM(r.m)}</span>
               <div className="slot-body">
                 {r.here.map((a) => (
-                  <button key={a.id} className={'slot-appt ' + a.status} onClick={(e) => { e.stopPropagation(); setOpen(a) }}>
-                    <strong>{fmtTime(a.starts_at)} · {a.clients?.name ?? 'Cliente'}</strong>
+                  <button key={a.id} className={'slot-appt ' + a.status + (ehEncaixe(a.notes) ? ' encaixe' : '')} onClick={(e) => { e.stopPropagation(); setOpen(a) }}>
+                    <strong>{fmtTime(a.starts_at)} · {a.clients?.name ?? 'Cliente'}{ehEncaixe(a.notes) && <span className="tag-encaixe">Encaixe</span>}</strong>
                     <span className="small">{a.services?.name} · {a.duration_minutes} min · {STATUS_LABEL[a.status]}</span>
                   </button>
                 ))}
@@ -177,7 +177,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
           )}
           {moving && (
             <form className="stack tight" onSubmit={reschedule}>
-              <p className="muted small">Aqui você muda o dia e o horário. Para trocar o cliente ou o serviço, cancele e agende de novo.</p>
+              <p className="muted small">Aqui você muda o dia e o horário. Para trocar o cliente ou o serviço, cancele e agende de novo.{ehEncaixe(open.notes) && ' Encaixe pode ir para qualquer horário, mesmo ocupado ou bloqueado.'}</p>
               <div className="grid2">
                 <label>Dia<input type="date" required value={moving.date} onChange={(e) => setMoving({ ...moving, date: e.target.value })} /></label>
                 <label>Horário<input type="time" required step="300" value={moving.time} onChange={(e) => setMoving({ ...moving, time: e.target.value })} /></label>
@@ -293,9 +293,9 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
         {chosen.length > 0 && <p className="note">{at} às {end} · {minutes} min · {brl(price)}</p>}
         {error && <p className="alert">{error}</p>}
         {error && !fit && /ocupado|bloqueado/i.test(error) && (
-          <button type="button" className="btn ghost" onClick={() => { setFit(true); setError(null) }}>Fazer como encaixe</button>
+          <button type="button" className="btn encaixe" onClick={() => { setFit(true); setError(null) }}>Fazer como encaixe</button>
         )}
-        <button className="btn primary" disabled={busy}>{busy ? 'Agendando…' : fit ? 'Confirmar encaixe' : 'Confirmar agendamento'}</button>
+        <button className={'btn ' + (fit ? 'encaixe' : 'primary')} disabled={busy}>{busy ? 'Agendando…' : fit ? 'Confirmar encaixe' : 'Confirmar agendamento'}</button>
       </form>
       {newClient && <ClientForm org={org} onClose={() => setNewClient(false)} onSaved={(c) => {
         setNewClient(false); setClients((l) => l.some((x) => x.id === c.id) ? l : [...l, c]); setClient(c)
