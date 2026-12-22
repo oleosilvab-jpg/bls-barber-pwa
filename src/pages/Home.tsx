@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import Avatar from '../lib/Avatar'
 import { displayName, useCatalog } from '../lib/catalog'
 import { setOrg, useOrg } from '../lib/org'
 import { brl } from '../lib/format'
@@ -27,7 +28,10 @@ export default function Home() {
     <div className="stack">
       <section className="hero">
         <p className="eyebrow">A barbearia mais próxima de você</p>
-        <h1>{displayName(catalog) ?? org?.name}</h1>
+        <div className="feed-head">
+          {catalog?.organization.logo_path && <Avatar path={catalog.organization.logo_path} name={displayName(catalog) ?? ''} />}
+          <h1>{displayName(catalog) ?? org?.name}</h1>
+        </div>
         <button className="link left" onClick={() => setOrg(null)}>Trocar barbearia</button>
         <p className="muted">Escolha o serviço, o dia e o horário.{catalog ? (home ? ' O barbeiro vai até você.' : ' É só chegar na barbearia no horário marcado.') : ''}</p>
         <Link to="/agendar" className="btn primary big">Agendar agora</Link>

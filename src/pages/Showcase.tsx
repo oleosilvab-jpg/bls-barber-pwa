@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import Avatar from '../lib/Avatar'
 import { displayName, useCatalog } from '../lib/catalog'
 import { useOrg } from '../lib/org'
 import { errorMessage, supabase } from '../lib/supabase'
@@ -109,7 +110,8 @@ export default function Showcase() {
     <div className="stack">
       <Link to="/" className="link left">← Voltar</Link>
       <div className="feed-head">
-        <span className="shop-icon" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
+        {/* A foto é da conta: vale para o barbeiro que atende sozinho; na equipe, cada barbeiro fica com as iniciais. */}
+        <Avatar path={pros.length > 1 && pro ? null : catalog?.organization.logo_path} name={name} />
         <div>
           <h1>{name}</h1>
           {pro && <p className="muted small">{displayName(catalog)}</p>}
