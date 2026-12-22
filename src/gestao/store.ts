@@ -2,12 +2,12 @@
 // Reproduz as regras que o banco vai aplicar (caixa fechado, edição sem duplicar, cancelamento com histórico)
 // e simula a fila de sincronização com o Google Sheets (Pendente → Sincronizado, ou Erro com novas tentativas).
 import { useSyncExternalStore } from 'react'
-import type { Auditoria, Base, Comanda, ComandaItem, Dados, ItemTipo, Pagamento } from './types.ts'
-import { PAGAMENTOS_SEM_VALOR } from './types.ts'
+import type { Auditoria, Base, Comanda, ComandaItem, Dados, FormaPagamento, ItemTipo, Pagamento } from './types.ts'
+import { PAGAMENTOS_ESPECIAIS, PAGAMENTOS_SEM_VALOR } from './types.ts'
 import { dadosDemo, dadosVazios, HOJE_DEMO } from './demoData.ts'
 import { juntarTurnos, type Turno } from '../lib/turnos.ts'
 import { CATEGORIAS_POR_PERFIL, type AgendaStatus, type AppLeitura, type HorarioDia, type Perfil, type Ponte } from './types.ts'
-import { pagoEfetivo, round2, saldoPacote, taxaParaGravar, totalComanda } from './calc.ts'
+import { nomeTaxa, numerarComandas, pagoEfetivo, proximoNumero, round2, saldoPacote, taxaDaForma, taxaParaGravar, totalComanda, valorTaxa } from './calc.ts'
 
 const KEY_DEMO = 'bls-gestao-demo-v1'
 let KEY = KEY_DEMO
@@ -31,6 +31,7 @@ function carregar(): Estado {
       const e = JSON.parse(s) as Estado
       // dados salvos por uma versão anterior: completa os campos novos da Config
       e.dados.config = { ...dadosDemo().config, ...e.dados.config }
+      e.dados.comandas = numerarComandas(e.dados.comandas)
       e.modo ??= 'demo'
       e.hoje = e.modo === 'demo' ? HOJE_DEMO : hojeReal()
       return e
@@ -124,6 +125,7 @@ export async function conectarNuvem(r: Remoto) {
       const mapa = new Map(linhas.map((l) => [chave(l.entity, l.record_id), l]))
       pend.forEach((l) => mapa.set(chave(l.entity, l.record_id), l))
       estado.dados = deLinhas([...mapa.values()], dadosVazios(hojeReal()))
+      estado.dados.comandas = numerarComandas(estado.dados.comandas)
       try { localStorage.setItem(KEY, JSON.stringify(estado)) } catch { /* ignora */ }
     }
     marcarPendentes() // primeira vez: sobe o que já estava neste aparelho
@@ -280,8 +282,10 @@ export function finalizarComanda(f: FormComanda): string {
   const c: Comanda = {
     ...(anterior ?? ({} as Comanda)), id, agendamentoId: f.agendamentoId, data: f.data, hora: f.hora, clienteId: f.clienteId, barbeiroId: f.barbeiroId,
     itens, pagamento, pago: round2(pago), recebidoEm, pacoteId, status: 'finalizada',
+    numero: anterior?.numero ?? proximoNumero(d), taxaForma: taxaDaForma(d, pagamento, anterior),
   }
   gravar('comandas', c, anterior ? 'editar' : 'criar')
+  lancarTaxa(c)
   // Uso de pacote: um crédito por comanda paga com "Pacote".
   for (const u of d.usosPacote.filter((u) => u.comandaId === id && u.status === 'ativo')) {
     if (!(pacoteId && u.pacoteId === pacoteId && u.tipo === f.usoPacote)) gravar('usosPacote', { ...u, status: 'cancelado' }, 'cancelar')
@@ -306,8 +310,24 @@ export function finalizarComanda(f: FormComanda): string {
   return id
 }
 
-/** Tira os efeitos de uma comanda finalizada (crédito de pacote, baixa de estoque, agendamento feito). */
+/** Saída da taxa da maquininha: uma por comanda (ID fixo), atualizada na edição e cancelada quando não há mais taxa. */
+function lancarTaxa(c: Comanda) {
+  const id = 'taxa-' + c.id
+  const atual = estado.dados.despesas.find((x) => x.id === id)
+  const valor = c.status === 'finalizada' ? valorTaxa(c.pago, c.taxaForma) : 0
+  if (!(valor > 0) || !c.taxaForma || !c.recebidoEm) {
+    if (atual?.status === 'ativa') gravar('despesas', { ...atual, status: 'cancelada' }, 'cancelar')
+    return
+  }
+  gravar('despesas', {
+    ...(atual ?? { criadoEm: agora(), atualizadoEm: agora(), sync: 'pendente' as const }), id, comandaId: c.id, data: c.recebidoEm, categoria: 'Taxas de pagamento', tipo: 'Variável',
+    descricao: nomeTaxa(c.taxaForma), valor, pagamento: c.pagamento, status: 'ativa',
+  }, atual ? 'editar' : 'criar')
+}
+
+/** Tira os efeitos de uma comanda finalizada (taxa, crédito de pacote, baixa de estoque, agendamento feito). */
 function desfazerFinalizada(c: Comanda) {
+  lancarTaxa({ ...c, status: 'aberta' })
   for (const u of estado.dados.usosPacote.filter((u) => u.comandaId === c.id && u.status === 'ativo')) gravar('usosPacote', { ...u, status: 'cancelado' }, 'cancelar')
   for (const m of estado.dados.estoque.filter((m) => m.comandaId === c.id && m.status === 'ativo')) gravar('estoque', { ...m, status: 'cancelado' }, 'cancelar')
   const ag = c.agendamentoId ? estado.dados.agenda.find((a) => a.id === c.agendamentoId) : undefined
@@ -343,6 +363,7 @@ export function salvarComandaAberta(f: FormComanda): string {
   const c: Comanda = {
     ...(anterior ?? ({} as Comanda)), id, agendamentoId: f.agendamentoId, data: f.data, hora: f.hora, clienteId: f.clienteId, barbeiroId: f.barbeiroId,
     itens, pagamento: (f.pagamento || '') as Pagamento, pago: 0, recebidoEm: null, pacoteId: f.pacoteId, status: 'aberta',
+    numero: anterior?.numero ?? proximoNumero(d),
   }
   gravar('comandas', c, anterior ? 'editar' : 'criar')
   const ag = f.agendamentoId ? estado.dados.agenda.find((a) => a.id === f.agendamentoId) : undefined
@@ -363,6 +384,7 @@ export function cancelarComanda(id: string, motivo: string) {
   if (!motivo.trim()) falha('Informe o motivo do cancelamento.')
   if (caixaFechado(c.recebidoEm ?? c.data)) falha('Caixa fechado. Reabra o dia antes de cancelar.')
   gravar('comandas', { ...c, status: 'cancelada', canceladaEm: agora(), motivoCancelamento: motivo.trim() }, 'cancelar')
+  lancarTaxa({ ...c, status: 'cancelada' })
   for (const u of estado.dados.usosPacote.filter((u) => u.comandaId === id && u.status === 'ativo')) gravar('usosPacote', { ...u, status: 'cancelado' }, 'cancelar')
   for (const m of estado.dados.estoque.filter((m) => m.comandaId === id && m.status === 'ativo')) gravar('estoque', { ...m, status: 'cancelado' }, 'cancelar')
   const ag = c.agendamentoId ? estado.dados.agenda.find((a) => a.id === c.agendamentoId) : undefined
@@ -406,6 +428,7 @@ export function salvarDespesa(p: Omit<Dados['despesas'][number], keyof Base | 's
 }
 export function cancelarDespesa(id: string) {
   const x = estado.dados.despesas.find((d) => d.id === id) ?? falha('Despesa não encontrada.')
+  if (x.comandaId) falha('Esta taxa vem da comanda. Para mudar, edite ou cancele a comanda.')
   if (caixaFechado(x.data)) falha('Caixa fechado.')
   gravar('despesas', { ...x, status: 'cancelada' }, 'cancelar')
   emitir()
@@ -687,6 +710,15 @@ export function salvarFormaPagamento(nome: string, acao: 'incluir' | 'ativar' | 
     if (estado.dados.comandas.some((c) => c.pagamento === n) || estado.dados.despesas.some((x) => x.pagamento === n)) falha('Já há lançamentos com essa forma. Desative em vez de remover.')
     f = f.filter((x) => x.nome !== n)
   } else f = f.map((x) => (x.nome === n ? { ...x, ativa: acao === 'ativar' } : x))
+  estado.dados = { ...estado.dados, config: { ...estado.dados.config, formasPagamento: f } }
+  emitir()
+}
+/** Tipo, taxa (fração) e dias para recebimento de uma forma. Vale para as próximas comandas finalizadas. */
+export function salvarCondicaoForma(nome: string, p: Pick<FormaPagamento, 'tipo' | 'taxa' | 'dias'>) {
+  if (PAGAMENTOS_ESPECIAIS.includes(nome)) falha('Essa forma não tem taxa.')
+  if (p.taxa != null && !(p.taxa >= 0 && p.taxa < 1)) falha('Informe uma taxa entre 0% e 99%.')
+  if (p.dias != null && !(Number.isInteger(p.dias) && p.dias >= 0 && p.dias <= 365)) falha('Informe os dias para recebimento, de 0 a 365.')
+  const f = estado.dados.config.formasPagamento.map((x) => (x.nome === nome ? { ...x, ...p } : x))
   estado.dados = { ...estado.dados, config: { ...estado.dados.config, formasPagamento: f } }
   emitir()
 }

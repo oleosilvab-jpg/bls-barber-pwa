@@ -77,6 +77,9 @@
 .g-record{display:flex;justify-content:space-between;gap:10px;overflow-wrap:anywhere}
 .gestao .g-record button{min-width:0;text-align:left}
 .g-record.off{opacity:.55;text-decoration:line-through}
+.g-forma{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);gap:8px;flex-basis:100%}
+.g-record .g-money{white-space:nowrap;flex:none}
+.g-record:has(.g-forma){flex-wrap:wrap}
 .g-grid2,.g-grid3,.g-metrics{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .g-grid3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .g-metrics{grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0}

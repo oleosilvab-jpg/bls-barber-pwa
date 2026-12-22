@@ -1,6 +1,6 @@
 // Motor de cálculo. Cada função reproduz uma fórmula do "Modelo de gestão BLS" (aba e célula indicadas).
 // Regra geral do modelo: Bruto usa a data do atendimento (Diário A); Recebido usa a data de pagamento (Diário L).
-import type { Dados, LinhaDiario, Comanda, ItemTipo, Pagamento } from './types.ts'
+import type { Dados, LinhaDiario, Comanda, FormaPagamento, ItemTipo, Pagamento, TaxaForma, TipoForma } from './types.ts'
 import { PAGAMENTOS_CAIXA, PAGAMENTOS_ESPECIAIS } from './types.ts'
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -254,6 +254,79 @@ export function dashboard(d: Dados, ini: string, fimExclusivo: string) {
     lucro: round2(faturamento - comissao - despesas), atendimentos, ticket: atendimentos ? round2(faturamento / atendimentos) : 0,
     porBarbeiro: comissoes(d, ini, fimExclusivo), porForma,
   }
+}
+
+// ---------- Taxas das formas de pagamento ----------
+/** Tipo cadastrado ou, se ainda não foi escolhido, o que o nome da forma indica. */
+export function tipoDaForma(f: Pick<FormaPagamento, 'nome' | 'tipo'>): TipoForma {
+  if (f.tipo) return f.tipo
+  const n = f.nome.toLowerCase()
+  return /cr[eé]dito/.test(n) ? 'Cartão de crédito' : /d[eé]bito/.test(n) ? 'Cartão de débito' : /pix/.test(n) ? 'Pix' : /dinheiro/.test(n) ? 'Dinheiro' : 'Outro'
+}
+
+/**
+ * Taxa e prazo que valem para a comanda. Se ela já foi finalizada nesta forma com taxa, mantém a gravada;
+ * senão usa a Config de hoje. Fiado, Pacote, Parceria e Presente não têm taxa.
+ */
+export function taxaDaForma(d: Dados, forma: Pagamento | '', anterior?: Pick<Comanda, 'taxaForma'>): TaxaForma | undefined {
+  if (!forma || PAGAMENTOS_ESPECIAIS.includes(forma)) return undefined
+  if (anterior?.taxaForma?.forma === forma && anterior.taxaForma.taxa > 0) return anterior.taxaForma
+  const f = d.config.formasPagamento.find((x) => x.nome === forma)
+  if (!f || !(f.taxa || f.dias)) return undefined
+  return { forma, tipo: tipoDaForma(f), taxa: f.taxa ?? 0, dias: f.dias ?? 0 }
+}
+export const valorTaxa = (pago: number, t?: Pick<TaxaForma, 'taxa'>) => round2(pago * (t?.taxa ?? 0))
+export const nomeTaxa = (t: Pick<TaxaForma, 'tipo' | 'forma'>) => {
+  const n = t.tipo === 'Outro' ? t.forma : t.tipo
+  return 'Taxa de ' + (n.startsWith('Cartão') ? 'c' + n.slice(1) : n)
+}
+/** Dia em que o dinheiro cai na conta: recebimento + dias corridos. */
+export function previsaoRecebimento(recebidoEm: string, dias: number) {
+  const x = new Date(recebidoEm + 'T12:00:00Z')
+  x.setUTCDate(x.getUTCDate() + dias)
+  return x.toISOString().slice(0, 10)
+}
+
+/** Relatório de taxas: comandas finalizadas no período (data de recebimento) em formas com taxa ou prazo. */
+export function relatorioTaxas(d: Dados, ini: string, fimExclusivo: string) {
+  const linhas = d.comandas
+    .filter((c) => c.status === 'finalizada' && c.taxaForma && between(c.recebidoEm, ini, fimExclusivo))
+    .map((c) => {
+      const t = c.taxaForma!
+      const taxa = valorTaxa(c.pago, t)
+      return { comanda: c, forma: t.forma, pct: t.taxa, dias: t.dias, valor: c.pago, taxa, liquido: round2(c.pago - taxa), previsao: previsaoRecebimento(c.recebidoEm!, t.dias) }
+    })
+    .sort((a, b) => a.comanda.recebidoEm!.localeCompare(b.comanda.recebidoEm!) || (a.comanda.numero ?? 0) - (b.comanda.numero ?? 0))
+  const soma = (xs: typeof linhas) => ({ vendas: xs.length, valor: sum(xs, (x) => x.valor), taxa: sum(xs, (x) => x.taxa), liquido: sum(xs, (x) => x.liquido) })
+  const porForma = [...new Set(linhas.map((l) => l.forma))].map((forma) => ({ forma, ...soma(linhas.filter((l) => l.forma === forma)) }))
+  return { linhas, porForma, total: soma(linhas) }
+}
+
+// ---------- Número da comanda ----------
+export const proximoNumero = (d: Dados) => d.comandas.reduce((m, c) => Math.max(m, c.numero ?? 0), 0) + 1
+/**
+ * Dá número às comandas que não têm (as antigas, da primeira para a última) e corrige repetidos
+ * (dois aparelhos fechando comanda ao mesmo tempo): a mais antiga fica com o número.
+ */
+export function numerarComandas(comandas: Comanda[]): Comanda[] {
+  const ordem = [...comandas].sort((a, b) => (a.criadoEm ?? '').localeCompare(b.criadoEm ?? '') || a.id.localeCompare(b.id))
+  const usados = new Set<number>()
+  const novos = new Map<string, number>()
+  const faltam: string[] = []
+  for (const c of ordem) { if (c.numero && !usados.has(c.numero)) usados.add(c.numero); else faltam.push(c.id) }
+  let n = Math.max(0, ...usados)
+  for (const id of faltam) novos.set(id, ++n)
+  return novos.size ? comandas.map((c) => (novos.has(c.id) ? { ...c, numero: novos.get(c.id)! } : c)) : comandas
+}
+/** Busca da tela Comanda: número exato ou parte do nome do cliente. Sem busca, as mais recentes. */
+export function buscarComandas(d: Dados, busca: string, limite = 30): Comanda[] {
+  const q = busca.trim().toLowerCase()
+  const num = /^(?:n[ºo°]?\s*|#)?(\d+)$/.exec(q)?.[1]
+  const nomes = new Map(d.clientes.map((c) => [c.id, c.nome.toLowerCase()]))
+  return d.comandas
+    .filter((c) => (num ? c.numero === Number(num) : !q || (nomes.get(c.clienteId) ?? '').includes(q)))
+    .sort((a, b) => (b.numero ?? 0) - (a.numero ?? 0))
+    .slice(0, limite)
 }
 
 /** Primeiro dia do mês seguinte (fim exclusivo). */
