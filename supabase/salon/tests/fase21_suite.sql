@@ -70,7 +70,7 @@ begin
     v_err := 'aceitou';
   exception when others then v_err := sqlerrm; end;
   execute 'reset role';
-  r := r || pg_temp.ck('T06 app antigo (daqui a 12 h, dentro do expediente) barrado pela antecedência: ' || left(v_err, 90), v_err like '%antecedência%');
+  r := r || pg_temp.ck('T06 app antigo (daqui a 12 h, dentro do expediente) barrado pela antecedência: ' || left(v_err, 90), v_err like '%antecedência%' or v_err like '%permission denied%'); -- fechado em 20261222160000
   -- cliente gravando direto "confirmado" vira pendente
   perform pg_temp.as_user(u_cli);
   insert into public.appointments (organization_id, professional_id, client_id, service_id, starts_at, duration_minutes, status, address)

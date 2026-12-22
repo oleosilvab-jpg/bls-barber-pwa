@@ -611,6 +611,36 @@ await passo('Gestão ligada ao app: horários, clientes e agenda do app aparecem
   assert.equal(await area.getByText('Bruno da Gestão').count(), 1)
 })
 
+await passo('Nenhum horário fica só na Gestão: telefone do cliente novo é exigido, a duração vai para o app e o que ficou de fora aparece com aviso', async () => {
+  const app = () => page.evaluate(() => JSON.parse(localStorage.getItem('bls-app-teste')))
+  await nav('Agenda')
+  await area.locator('button.g-slot.free', { hasText: '16:00' }).click()
+  await dlg().getByLabel('Cliente').selectOption({ label: '+ Cliente novo' })
+  await dlg().getByLabel('Nome do cliente').fill('Caio Novo')
+  await dlg().getByLabel('Serviço').selectOption({ label: 'Corte' })
+  await dlg().getByLabel('Duração (min)').fill('90')
+  await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+  await dlg().getByText('Informe o WhatsApp do cliente com DDD').waitFor()
+  await dlg().getByLabel('WhatsApp').fill('11955556666')
+  await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.some((a) => a.hora === '16:00' && a.duracao === 90))
+  assert.equal((await app()).clientes.filter((c) => c.nome === 'Caio Novo').length, 1, 'a tentativa recusada não cadastra o cliente')
+  // horário antigo, salvo antes desta regra: cliente sem telefone, nunca chegou ao app
+  await page.waitForTimeout(800)
+  await page.evaluate(() => {
+    const k = 'bls-nuvem-teste', linhas = JSON.parse(localStorage.getItem(k))
+    const a = linhas.findLast((l) => l.entity === 'agenda').data, b = { criadoEm: a.criadoEm, atualizadoEm: a.atualizadoEm, sync: 'sincronizado' }
+    linhas.push({ entity: 'clientes', record_id: 'cli-antigo', data: { ...b, id: 'cli-antigo', nome: 'Davi Antigo', telefone: '', ativo: true } })
+    linhas.push({ entity: 'agenda', record_id: 'ag-antigo', data: { ...b, id: 'ag-antigo', data: a.data, hora: '09:00', clienteId: 'cli-antigo', barbeiroId: a.barbeiroId, servicos: a.servicos, duracaoMin: 30, status: 'Agendado', origem: 'gestão' } })
+    localStorage.setItem(k, JSON.stringify(linhas))
+  })
+  await page.reload()
+  await nav('Agenda')
+  await area.getByText('Fora da agenda do app: o cliente está sem WhatsApp com DDD').waitFor()
+  assert.equal(await area.getByText('Fora da agenda do app').count(), 1)
+  await shot('fora-do-app')
+})
+
 assert.deepEqual(erros, [], 'erros no console: ' + erros.join(' | '))
 await browser.close()
 console.log(process.exitCode ? 'Houve falhas.' : 'Todos os passos passaram.')
