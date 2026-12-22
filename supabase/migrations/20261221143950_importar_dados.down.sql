@@ -1,4 +1,4 @@
--- Desfaz 20261219180000_importar_dados (os clientes e serviços importados continuam; só perdem o vínculo com a importação).
+-- Desfaz 20261221143950_importar_dados (os clientes e serviços importados continuam; só perdem o vínculo com a importação).
 drop function if exists public.undo_import_v1(uuid);
 drop function if exists public.import_rows_v1(uuid, jsonb);
 drop function if exists public.start_import_v1(uuid, text, text);

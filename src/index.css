@@ -112,6 +112,11 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--gold); }
 .appt .time { font-size: 1.2rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .hours { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.hours-list { border: 0; margin: 0; padding: 0; min-width: 0; }
+.hours:not(.off) { flex-direction: column; align-items: stretch; }
+.turnos, .turno { display: flex; flex-direction: column; gap: 6px; }
+.turnos .times input { flex: 1; width: auto; min-width: 0; }
+.turnos .link { align-self: flex-start; padding: 6px 0; }
 .times { display: flex; align-items: center; gap: 6px; }
 .times input { width: 104px; padding: 8px; }
 .link-box { display: block; background: var(--surface2); padding: 10px; border-radius: 8px; font-size: .8rem; word-break: break-all; }
@@ -185,3 +190,6 @@ table.small th { color: var(--muted); font-weight: 600; }
 .logo-box img { width: 100%; height: 100%; object-fit: cover; }
 .brand .brand-name { color: var(--gold); font-weight: 700; font-size: 1.15rem; }
 .brand .brand-name span { color: var(--text); font-weight: 400; font-size: .95rem; }
+
+/* Intervalo entre dois turnos na agenda do dia: linhas fora do expediente que têm expediente antes e depois. */
+.slot-row:not(.out) ~ .slot-row.out:has(~ .slot-row:not(.out))::after { content: 'Intervalo'; color: var(--muted); font-size: .85rem; padding: 4px 12px 0 0; }

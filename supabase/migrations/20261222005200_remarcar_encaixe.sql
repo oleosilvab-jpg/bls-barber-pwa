@@ -1,7 +1,7 @@
 -- Encaixe pode ser remarcado para qualquer horário: ocupado, bloqueado, fora do expediente ou já passado,
 -- como já acontece ao lançar (create_manual_appointment_v2 com p_fit_in, que marca a observação com "Encaixe").
 -- O agendamento normal continua com todas as travas. Só gestor (dono/admin) remarca, como antes.
--- Desfazer: 20261222010000_remarcar_encaixe.down.sql
+-- Desfazer: 20261222005200_remarcar_encaixe.down.sql
 do $$
 declare
   v_def text := pg_get_functiondef('private.guard_appointment_management()'::regprocedure);

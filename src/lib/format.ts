@@ -72,3 +72,27 @@ export function whatsappLink(phone: string, text: string): string {
   if (d.length <= 11) d = '55' + d
   return `https://wa.me/${d}?text=${encodeURIComponent(text)}`
 }
+
+/** Link curto do app do cliente (BLS Barber), onde ele confirma e acompanha o horário. */
+export const CLIENT_APP_URL = 'https://bls-barber-pro.vercel.app/conta'
+
+/** Data por extenso com hora, no fuso da barbearia: "sábado, 21/12 às 14:30". */
+export function fmtDateAt(ts: string): string {
+  const d = new Date(ts).toLocaleDateString('pt-BR', { timeZone: TIMEZONE, weekday: 'long', day: '2-digit', month: '2-digit' })
+  return `${d} às ${fmtTime(ts)}`
+}
+
+/** Mensagem de WhatsApp para o cliente sobre o agendamento. */
+export function appointmentMessage(a: { clientName?: string | null; orgName?: string | null; proName?: string | null; startsAt: string; service?: string | null }): string {
+  const first = a.clientName?.trim().split(' ')[0]
+  return [
+    `Olá${first ? `, ${first}` : ''}! Aqui é da ${a.orgName || 'barbearia'}. Seu horário está agendado:`,
+    '',
+    a.proName ? `👤 Profissional: ${a.proName}` : null,
+    `📅 Data: ${fmtDateAt(a.startsAt)}`,
+    a.service ? `✂️ Serviço: ${a.service}` : null,
+    '',
+    'Confirme e acompanhe pelo app BLS Barber:',
+    CLIENT_APP_URL,
+  ].filter((l): l is string => typeof l === 'string').join('\n')
+}

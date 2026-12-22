@@ -1,6 +1,8 @@
 // Modelo de dados da gestão. Os nomes seguem as abas e colunas do "Modelo de gestão BLS".
 // Datas são AAAA-MM-DD (data local da barbearia); valores em reais.
 
+import type { Turno } from '../lib/turnos.ts'
+
 export type SyncStatus = 'pendente' | 'sincronizado' | 'erro'
 
 export type ItemTipo = 'Serviço' | 'Produto' | 'Gorjeta'
@@ -12,7 +14,13 @@ export type Pagamento = string
 /** Formas que entram no caixa como dinheiro recebido (aba Entradas), quando a barbearia não cadastrou outras. */
 export const PAGAMENTOS_CAIXA: Pagamento[] = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito']
 export const PAGAMENTOS_ESPECIAIS = ['Fiado', 'Pacote', 'Parceria', 'Presente']
-export type FormaPagamento = { nome: string; ativa: boolean }
+/** Tipo da forma: dá o nome da taxa na saída ("Taxa de cartão de crédito"), mesmo que a forma se chame "Stone crédito". */
+export const TIPOS_FORMA = ['Dinheiro', 'Pix', 'Cartão de débito', 'Cartão de crédito', 'Outro'] as const
+export type TipoForma = (typeof TIPOS_FORMA)[number]
+/** taxa: fração cobrada pela maquininha (0,035 = 3,5%). dias: prazo, em dias corridos, até o dinheiro cair na conta. */
+export type FormaPagamento = { nome: string; ativa: boolean; tipo?: TipoForma; taxa?: number; dias?: number }
+/** Condição da forma gravada na comanda ao finalizar, para que mudar a Config não recalcule comandas antigas. */
+export type TaxaForma = { forma: string; tipo: TipoForma; taxa: number; dias: number }
 /** Perfil da barbearia escolhido no cadastro. */
 export type Perfil = 'dono_barbeiro' | 'equipe' | 'domicilio'
 export const PERFIS: { v: Perfil; titulo: string; desc: string }[] = [
@@ -20,7 +28,8 @@ export const PERFIS: { v: Perfil; titulo: string; desc: string }[] = [
   { v: 'equipe', titulo: 'Dono com equipe', desc: 'Barbearia com outros profissionais, cada um com sua comissão.' },
   { v: 'domicilio', titulo: 'Atendimento a domicílio', desc: 'Você vai até o cliente; a agenda guarda o endereço.' },
 ]
-export type HorarioDia = { dia: number; aberto: boolean; inicio: string; fim: string }
+/** turnos: só quando o dia tem intervalo no meio (ex.: manhã e tarde); inicio e fim continuam sendo os do dia todo. */
+export type HorarioDia = { dia: number; aberto: boolean; inicio: string; fim: string; turnos?: Turno[] }
 /** Formas que permitem comanda com total zero (página de referência). */
 export const PAGAMENTOS_SEM_VALOR: Pagamento[] = ['Pacote', 'Parceria', 'Presente']
 
@@ -75,6 +84,9 @@ export type ComandaItem = {
 /** aberta: salva na agenda, ainda sem pagamento; não entra no caixa nem nos relatórios até ser finalizada. */
 export type ComandaStatus = 'aberta' | 'finalizada' | 'cancelada'
 export type Comanda = Base & {
+  /** Número sequencial da barbearia (1, 2, 3…), usado para encontrar a comanda. */
+  numero?: number
+  taxaForma?: TaxaForma
   agendamentoId: string | null
   data: string // data do atendimento (Diário A)
   hora: string
@@ -113,6 +125,8 @@ export type Despesa = Base & {
   valor: number
   pagamento: Pagamento
   status: 'ativa' | 'cancelada'
+  /** Taxa lançada sozinha ao finalizar esta comanda. */
+  comandaId?: string
 }
 
 export type Pacote = Base & {

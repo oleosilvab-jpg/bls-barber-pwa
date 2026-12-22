@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { displayName, useCatalog } from '../lib/catalog'
 import { setOrg, useOrg } from '../lib/org'
 import { brl } from '../lib/format'
+import { ShowcasePreview } from './Showcase'
 
 type BIPEvent = Event & { prompt: () => Promise<void> }
 
@@ -33,6 +34,8 @@ export default function Home() {
       </section>
 
       {error && !catalog && <p className="alert">{error}</p>}
+
+      {org && <ShowcasePreview slug={org.slug} />}
 
       <section>
         <h2>Serviços</h2>

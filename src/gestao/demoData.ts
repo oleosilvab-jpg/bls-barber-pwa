@@ -43,7 +43,7 @@ export function dadosDemo(): Dados {
     ],
     comandas: [
       {
-        ...b('demo-c1'), agendamentoId: 'demo-a1', data: '2030-05-15', hora: '09:00', clienteId: 'cli-a', barbeiroId: 'bar-a',
+        ...b('demo-c1'), numero: 1, agendamentoId: 'demo-a1', data: '2030-05-15', hora: '09:00', clienteId: 'cli-a', barbeiroId: 'bar-a',
         itens: [
           { id: 'demo-c1-1', itemId: 'it-corte', nome: 'Corte exemplo', tipo: 'Serviço', valor: 76, taxaHistorica: null },
           { id: 'demo-c1-2', itemId: 'it-prod', nome: 'Produto exemplo', tipo: 'Produto', valor: 18, taxaHistorica: null },
@@ -52,7 +52,7 @@ export function dadosDemo(): Dados {
         pagamento: 'Pix', pago: 106, recebidoEm: '2030-05-15', pacoteId: null, status: 'finalizada',
       },
       {
-        ...b('demo-c2'), agendamentoId: 'demo-a2', data: '2030-05-15', hora: '12:00', clienteId: 'cli-b', barbeiroId: 'bar-a',
+        ...b('demo-c2'), numero: 2, agendamentoId: 'demo-a2', data: '2030-05-15', hora: '12:00', clienteId: 'cli-b', barbeiroId: 'bar-a',
         itens: [{ id: 'demo-c2-1', itemId: 'it-barba', nome: 'Barba exemplo', tipo: 'Serviço', valor: 48, taxaHistorica: 0.6 }],
         pagamento: 'Fiado', pago: 0, recebidoEm: null, pacoteId: null, status: 'finalizada',
       },

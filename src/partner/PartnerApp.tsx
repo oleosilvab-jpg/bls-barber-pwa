@@ -21,7 +21,8 @@ import Plans from './Plans'
 import { APP_NAME, MODE } from './mode'
 import Blocks from '../pages/admin/Blocks'
 import Hours from '../pages/admin/Hours'
-import { appOfUser, goToApp, type AppKind } from '../lib/homeApp'
+import MyShowcase from '../pages/admin/MyShowcase'
+import { appOfUser, goToApp, PRODUCT_LABEL, type AppKind } from '../lib/homeApp'
 import { logoPublicUrl, useOrgLogo } from '../lib/orgLogo'
 import { Ico, ICO, Selo } from '../lib/icones'
 
@@ -66,7 +67,7 @@ export default function PartnerApp() {
     let alive = true
     appOfUser().then((k) => {
       if (!alive) return
-      if (k && k !== MODE) goToApp(k); else setHome(k)
+      if (k && k !== MODE && k !== 'salon') goToApp(k); else setHome(k)
     })
     return () => { alive = false }
   }, [session, membership?.organization_id])
@@ -105,6 +106,7 @@ export default function PartnerApp() {
       </Shell>
     )
     if (!blsAdminReady || routing) return <Shell><div className="card skeleton" /></Shell>
+    if (home === 'salon') return <WrongProduct product={PRODUCT_LABEL.salon} />
     if (!blsAdmin) return <Shell><p className="alert">Esta conta não tem acesso ao BLS Barber ADM.</p></Shell>
     return (
       <Shell tabs={<AdmTabs />}>
@@ -153,6 +155,9 @@ export default function PartnerApp() {
 
   if (!membershipReady || routing) return <Shell><div className="card skeleton" /></Shell>
 
+  // E-mail do BLS Salon PRO: cada e-mail profissional pertence a um produto só (regra do banco).
+  if (home === 'salon') return <WrongProduct product={PRODUCT_LABEL.salon} />
+
   const adminTab = blsAdmin && MODE === 'pro' && <NavLink to="/bls"><Ico i={ICO.admin} />Admin BLS</NavLink>
 
   if (!membership) {
@@ -189,9 +194,11 @@ export default function PartnerApp() {
     // Barbeiro da equipe: app reduzido com a própria agenda e o que o gestor liberou.
     const perms = permsOf(myOrg)
     const pro = myOrg?.professional_id ?? null
-    const tabs = (perms.block_own_hours || perms.edit_own_hours) ? <>
+    const ownHours = perms.block_own_hours || perms.edit_own_hours
+    const tabs = (ownHours || pro) ? <>
       <NavLink to="/" end><Ico i={ICO.agenda} />Agenda</NavLink>
-      <NavLink to="/horarios"><Ico i={ICO.horarios} />Horários</NavLink>
+      {ownHours && <NavLink to="/horarios"><Ico i={ICO.horarios} />Horários</NavLink>}
+      {pro && <NavLink to="/trabalhos"><Ico i={ICO.trabalhos} />Trabalhos</NavLink>}
     </> : undefined
     return (
       <Shell tabs={tabs}>
@@ -205,6 +212,7 @@ export default function PartnerApp() {
               {perms.block_own_hours && <Blocks org={membership.organization_id} professionalId={pro} />}
             </div>
           } />}
+          {pro && <Route path="/trabalhos" element={<MyShowcase org={membership.organization_id} professionalId={pro} />} />}
           <Route path="/folgas" element={<Navigate to="/horarios" replace />} />
           <Route path="*" element={
             <div className="stack">
@@ -242,6 +250,19 @@ export default function PartnerApp() {
         {inviteRoute}
         <Route path="*" element={<Navigate to="/painel" replace />} />
       </Routes>
+    </Shell>
+  )
+}
+
+/** Conta de outro produto BLS que não tem app neste endereço. */
+function WrongProduct({ product }: { product: string }) {
+  const { signOut } = useAuth()
+  return (
+    <Shell>
+      <div className="stack">
+        <p className="alert">Este e-mail está cadastrado no {product}. Para usar o BLS {APP_NAME[MODE]}, entre com outro e-mail.</p>
+        <div className="actions"><button className="btn" onClick={signOut}>Sair e entrar com outro e-mail</button></div>
+      </div>
     </Shell>
   )
 }
