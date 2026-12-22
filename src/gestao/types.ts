@@ -114,6 +114,7 @@ export type MovimentoSaldo = Base & {
   pagamento: Pagamento | null
   motivo: string
   status: 'ativo' | 'cancelado'
+  taxaForma?: TaxaForma
 }
 
 export type DespesaTipo = 'Fixa' | 'Variável'
@@ -125,8 +126,10 @@ export type Despesa = Base & {
   valor: number
   pagamento: Pagamento
   status: 'ativa' | 'cancelada'
-  /** Taxa lançada sozinha ao finalizar esta comanda. */
+  /** Taxa lançada sozinha: a comanda, a venda de pacote ou a entrada de saldo (pagamento de fiado) que a gerou. */
   comandaId?: string
+  pacoteId?: string
+  saldoId?: string
 }
 
 export type Pacote = Base & {
@@ -140,6 +143,7 @@ export type Pacote = Base & {
   pagamento: Pagamento
   /** Taxa de comissão gravada na venda (Diário P). Vazia = regra atual da Config, como no modelo. */
   taxaHistorica?: number | null
+  taxaForma?: TaxaForma
   status: 'Ativo' | 'Encerrado' | 'Cancelado'
 }
 export type UsoPacote = Base & { pacoteId: string; comandaId: string | null; data: string; tipo: 'cabelo' | 'barba'; status: 'ativo' | 'cancelado' }
