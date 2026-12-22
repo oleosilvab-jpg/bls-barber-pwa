@@ -434,6 +434,32 @@ await passo('Gestão real salva na nuvem, recarrega de lá e tenta de novo após
   await page.getByText('☁ Salvo').waitFor()
 })
 
+await passo('Dois turnos no app: a Gestão mostra o intervalo e só aceita encaixe nele', async () => {
+  await page.goto(URL.replace('demo-gestao', 'demo-gestao-vazia?nuvem=teste&app=teste'))
+  await page.evaluate(() => {
+    localStorage.clear()
+    localStorage.setItem('bls-app-teste', JSON.stringify({
+      profissionais: [{ id: 'p1', nome: 'Léo', ativo: true }], servicos: [{ id: 's1', nome: 'Corte', preco: 50, duracao: 30, ativo: true }],
+      clientes: [{ id: 'c1', nome: 'Ana do App', telefone: '11911112222', email: '', endereco: '', observacoes: '' }], agenda: [],
+      disponibilidade: [0, 1, 2, 3, 4, 5, 6].flatMap((dia) => [{ dia, inicio: '13:15', fim: '18:00' }, { dia, inicio: '09:00', fim: '12:00' }]),
+    }))
+  })
+  await page.reload()
+  await nav('Agenda')
+  await area.getByText('Intervalo até 13:15').waitFor()
+  assert.equal(await area.locator('button.g-slot.free', { hasText: '12:' }).count(), 0)
+  assert.equal(await area.locator('button.g-slot.free', { hasText: '13:15' }).count(), 1, 'a tarde começa no horário dela')
+  await area.locator('button.g-slot.free', { hasText: '11:30' }).click()
+  await dlg().getByLabel('Hora').fill('11:45')
+  await dlg().getByLabel('Cliente').selectOption({ label: 'Ana do App' })
+  await dlg().getByLabel('Serviço').selectOption({ label: 'Corte' })
+  await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+  await dlg().getByText('cai no intervalo').waitFor()
+  await dlg().getByRole('button', { name: 'Fazer como encaixe' }).waitFor()
+  await nav('Config').catch(async () => { await page.keyboard.press('Escape'); await nav('Config') })
+  await area.getByText('09:00 às 12:00 e 13:15 às 18:00').first().waitFor()
+})
+
 await passo('Gestão ligada ao app: horários, clientes e agenda do app aparecem, e o que é criado na Gestão vai para o app', async () => {
   const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
   await page.goto(URL.replace('demo-gestao', 'demo-gestao-vazia?nuvem=teste&app=teste'))

@@ -195,15 +195,18 @@ function Agenda({ ctx }: { ctx: Ctx }) {
   const [cancelar, setCancelar] = useState<string | null>(null)
   const cfg = d.config
   const hd = st.horarioDoDia(day, d)
-  const ini = minutos(hd.inicio), fim = hd.aberto ? minutos(hd.fim) : ini
+  const ini = minutos(hd.inicio), turnos = st.turnosDoDia(hd).map((t) => ({ ini: minutos(t.inicio), fim: minutos(t.fim) }))
+  // Intervalo entre turnos: aparece como uma linha só, no lugar dos horários livres.
+  const intervalos = new Map(turnos.slice(1).map((t, i) => [turnos[i].fim, t.ini]))
   const ativos = d.barbeiros.filter((b) => b.ativo)
   if (!ativos.some((b) => b.id === barb) && ativos[0] && papel !== 'barber') setBarb(ativos[0].id)
   const doDia = d.agenda.filter((x) => x.data === day && x.barbeiroId === barb && x.status !== 'Cancelado')
   const tempos = new Set<number>(doDia.flatMap((x) => [minutos(x.hora), minutos(x.hora) + x.duracaoMin]))
-  for (let i = ini; i < fim; i += cfg.agendaIntervalo) tempos.add(i)
+  for (const n of intervalos.keys()) tempos.add(n)
+  for (const t of turnos) for (let i = t.ini; i < t.fim; i += cfg.agendaIntervalo) tempos.add(i)
   // Encaixe pode começar fora do expediente: o início de todo agendamento sempre aparece.
   const inicios = new Set(doDia.map((x) => minutos(x.hora)))
-  const lista = [...tempos].filter((x) => (x >= ini && x < fim) || inicios.has(x)).sort((a, b) => a - b)
+  const lista = [...tempos].filter((x) => turnos.some((t) => x >= t.ini && x < t.fim) || intervalos.has(x) || inicios.has(x)).sort((a, b) => a - b)
 
   return (
     <>
@@ -254,6 +257,8 @@ function Agenda({ ctx }: { ctx: Ctx }) {
         })
         const hold = doDia.find((x) => n > minutos(x.hora) && n < minutos(x.hora) + x.duracaoMin)
         if (hold) return <div key={n} className="g-slot held"><time>{hh(n)}</time><small>Ocupado até {hh(minutos(hold.hora) + hold.duracaoMin)}</small></div>
+        const volta = intervalos.get(n)
+        if (volta !== undefined) return <div key={n} className="g-slot held"><time>{hh(n)}</time><span>Intervalo até {hh(volta)}</span></div>
         return ro
           ? <div key={n} className="g-slot held"><time>{hh(n)}</time><span>Livre</span></div>
           : <button key={n} className="g-slot free" onClick={() => setBook({ hora: hh(n) })}><time>{hh(n)}</time><span>Livre</span><b>+</b></button>
@@ -735,7 +740,7 @@ function Config({ ctx }: { ctx: Ctx }) {
         <Field label="Intervalo da agenda"><select disabled={ro} value={c.agendaIntervalo} onChange={(e) => st.salvarConfig({ agendaIntervalo: Number(e.target.value) })}>{options(['15', '30', '60'].map((v) => ({ v, l: v + ' min' })))}</select></Field>
         {c.horariosDoApp && <small style={{ display: 'block' }}>Os horários vêm do app (menu Horários). Para mudar, ajuste lá.</small>}
         {c.horarios.map((h) => c.horariosDoApp ? (
-          <div className="g-horario" key={h.dia}><span>{WD[h.dia]}</span><span>{h.aberto ? `${h.inicio} às ${h.fim}` : 'Fechado'}</span></div>
+          <div className="g-horario" key={h.dia}><span>{WD[h.dia]}</span><span>{h.aberto ? st.turnosDoDia(h).map((t) => `${t.inicio} às ${t.fim}`).join(' e ') : 'Fechado'}</span></div>
         ) : (
           <div className="g-horario" key={h.dia}>
             <label className="g-label"><input type="checkbox" disabled={ro} checked={h.aberto} onChange={(e) => tentar(ctx, () => st.salvarHorario({ ...h, aberto: e.target.checked }), 'Horário salvo.')} />{WD[h.dia]}</label>

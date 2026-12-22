@@ -1,6 +1,8 @@
 // Modelo de dados da gestão. Os nomes seguem as abas e colunas do "Modelo de gestão BLS".
 // Datas são AAAA-MM-DD (data local da barbearia); valores em reais.
 
+import type { Turno } from '../lib/turnos.ts'
+
 export type SyncStatus = 'pendente' | 'sincronizado' | 'erro'
 
 export type ItemTipo = 'Serviço' | 'Produto' | 'Gorjeta'
@@ -20,7 +22,8 @@ export const PERFIS: { v: Perfil; titulo: string; desc: string }[] = [
   { v: 'equipe', titulo: 'Dono com equipe', desc: 'Barbearia com outros profissionais, cada um com sua comissão.' },
   { v: 'domicilio', titulo: 'Atendimento a domicílio', desc: 'Você vai até o cliente; a agenda guarda o endereço.' },
 ]
-export type HorarioDia = { dia: number; aberto: boolean; inicio: string; fim: string }
+/** turnos: só quando o dia tem intervalo no meio (ex.: manhã e tarde); inicio e fim continuam sendo os do dia todo. */
+export type HorarioDia = { dia: number; aberto: boolean; inicio: string; fim: string; turnos?: Turno[] }
 /** Formas que permitem comanda com total zero (página de referência). */
 export const PAGAMENTOS_SEM_VALOR: Pagamento[] = ['Pacote', 'Parceria', 'Presente']
 
