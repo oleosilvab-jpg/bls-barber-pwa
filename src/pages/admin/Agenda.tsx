@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { spToIso, addDays, brl, fmtDateTime, fmtPhone, fmtTime, localDateOf, longDate, STATUS_LABEL, todayISO, whatsappLink } from '../../lib/format'
+import { appointmentMessage, spToIso, addDays, brl, fmtPhone, fmtTime, localDateOf, longDate, STATUS_LABEL, todayISO, whatsappLink } from '../../lib/format'
 import { errorMessage, supabase } from '../../lib/supabase'
 
 type Appt = {
-  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; created_at: string
+  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; created_at: string; professional_id: string
   clients: { name: string; phone: string; email: string | null; number: string | null; neighborhood: string | null; city: string | null } | null
   services: { name: string; price: number } | null
 }
@@ -30,12 +30,19 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
   const [busy, setBusy] = useState<string | null>(null)
   const [pendingCount, setPendingCount] = useState(0)
   const [moving, setMoving] = useState<{ id: string; date: string; time: string } | null>(null)
+  const [proNames, setProNames] = useState<Record<string, string>>({})
+
+  // Nome do profissional vai na mensagem de WhatsApp.
+  useEffect(() => {
+    supabase.from('professionals').select('id, display_name').eq('organization_id', org)
+      .then(({ data }) => setProNames(Object.fromEntries(((data ?? []) as { id: string; display_name: string }[]).map((p) => [p.id, p.display_name]))))
+  }, [org])
 
   const load = useCallback(async () => {
     setError(null)
     const nowIso = new Date().toISOString()
     let q = supabase.from('appointments')
-      .select('id, starts_at, duration_minutes, status, address, notes, created_at, clients!appointments_client_id_fkey(name, phone, email, number, neighborhood, city), services!appointments_service_id_fkey(name, price)')
+      .select('id, starts_at, duration_minutes, status, address, notes, created_at, professional_id, clients!appointments_client_id_fkey(name, phone, email, number, neighborhood, city), services!appointments_service_id_fkey(name, price)')
       .eq('organization_id', org)
     if (view === 'pending') q = q.eq('status', 'pending').gte('starts_at', nowIso).order('starts_at')
     if (view === 'upcoming') q = q.in('status', ['pending', 'approved']).gte('starts_at', nowIso).order('starts_at').limit(100)
@@ -111,7 +118,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
           {list.map((a) => {
             const c = a.clients
             const addr = [a.address, c?.number, c?.neighborhood, c?.city].filter(Boolean).join(', ')
-            const msg = `Olá ${c?.name?.split(' ')[0] ?? ''}! Aqui é da ${orgName || 'barbearia'}, sobre o seu horário de ${fmtDateTime(a.starts_at)} (${a.services?.name ?? ''}).`
+            const msg = appointmentMessage({ clientName: c?.name, orgName, proName: proNames[a.professional_id], startsAt: a.starts_at, service: a.services?.name })
             return (
               <div key={a.id} className={'card appt ' + a.status}>
                 <div className="row">
