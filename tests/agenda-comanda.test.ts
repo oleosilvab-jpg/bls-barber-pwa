@@ -13,7 +13,7 @@ let envios: { ids: string[]; itens: ItemAgenda[]; duracao: number }[]
 let recusar = false
 const ponte: Ponte = {
   ler: async () => structuredClone(app),
-  criarCliente: async () => 'x', salvarServico: async (s) => s.appId ?? 'x',
+  criarCliente: async (c) => { if (recusar) throw new Error('Telefone já cadastrado'); app.clientes.push({ id: 'cn', ...c }); return 'cn' }, salvarServico: async (s) => s.appId ?? 'x',
   agendar: async (p) => p.servicoIds.map((s, k) => { app.agenda.push(linha(`n${k}`, p.hora, s)); return `n${k}` }),
   atualizarAgendamento: async (id, p) => { Object.assign(app.agenda.find((a) => a.id === id)!, p) },
   sincronizarItens: async (ids, itens, duracao) => {
@@ -129,4 +129,69 @@ test('serviço novo na Gestão com o nome de um excluído não se junta ao exclu
   const barbas = st.getEstado().dados.catalogo.filter((c) => c.nome === 'Barba')
   assert.equal(barbas.length, 2)
   assert.equal(barbas.find((c) => !c.excluido)!.appId, 'x')
+})
+
+// ---------- Duração mudada à mão e horários que não chegam ao app ----------
+const novo = (p: Partial<Parameters<typeof st.salvarAgendamento>[0]> = {}) => ({ data: DIA, hora: '10:00', clienteId: 'c1', barbeiroId: ag().barbeiroId, servicos: ['s1'], duracaoMin: 60, ...p })
+
+test('duração mudada ao agendar vai para o app, uma vez só', async () => {
+  const id = st.salvarAgendamento(novo({ duracaoMin: 90 }))
+  await st.enviarAgora()
+  assert.deepEqual(envios.map((e) => [e.ids, e.duracao]), [[['n0'], 90]])
+  await st.enviarAgora(); await st.conectarApp(ponte)
+  assert.equal(envios.length, 1)
+  assert.equal(ag(id).duracaoMin, 90)
+})
+
+test('duração mudada num horário que já está no app também vai, junto com a hora nova', async () => {
+  st.salvarAgendamento(novo({ id: 'a1', hora: '15:00', duracaoMin: 120 }))
+  await st.enviarAgora()
+  assert.deepEqual([app.agenda[0].duracao, app.agenda[0].hora], [120, '15:00'])
+})
+
+test('duração mudada enquanto o app relê a agenda não se perde', async () => {
+  st.salvarAgendamento(novo({ id: 'a1', hora: '16:00', duracaoMin: 45 }))
+  await st.conectarApp(ponte)
+  assert.deepEqual([ag().duracaoMin, app.agenda[0].duracao], [45, 45])
+})
+
+test('duração mudada em outro aparelho entra aqui e não é desfeita', async () => {
+  app.agenda[0].duracao = 90
+  await st.conectarApp(ponte)
+  assert.equal(ag().duracaoMin, 90)
+  assert.equal(envios.length, 0)
+})
+
+test('com o app ligado, agendar exige serviço e telefone de quem ainda não está no app', async () => {
+  assert.throws(() => st.salvarAgendamento(novo({ servicos: [] })), /Escolha o serviço/)
+  const c = st.salvarCliente({ nome: 'Sem Telefone', telefone: '' })
+  assert.throws(() => st.salvarAgendamento(novo({ clienteId: c })), /WhatsApp do cliente com DDD/)
+  assert.throws(() => st.conferirAgendamento(novo({ clienteId: '__novo' }), '9999-0000'), /WhatsApp do cliente com DDD/)
+  st.conferirAgendamento(novo({ clienteId: '__novo' }), '(11) 99999-0000')
+  assert.equal(st.getEstado().dados.agenda.length, 1)
+})
+
+test('cliente que já está no app sem telefone pode ser agendado', async () => {
+  app.clientes[0].telefone = ''
+  await st.conectarApp(ponte)
+  const id = st.salvarAgendamento(novo())
+  await st.enviarAgora()
+  assert.deepEqual(ag(id).appIds, ['n0'])
+})
+
+test('horário antigo que ficou só na Gestão aparece com o motivo e entra depois de corrigir o cliente', async () => {
+  st.desconectarApp()
+  const c = st.salvarCliente({ nome: 'Bia', telefone: '' })
+  const id = st.salvarAgendamento(novo({ clienteId: c }))
+  await st.conectarApp(ponte)
+  assert.match(st.motivoForaDoApp(ag(id))!, /sem WhatsApp com DDD/)
+  recusar = true
+  st.salvarCliente({ id: c, nome: 'Bia', telefone: '11999990000' })
+  await st.enviarAgora()
+  assert.match(st.motivoForaDoApp(ag(id))!, /Telefone já cadastrado/)
+  recusar = false
+  st.salvarCliente({ id: c, nome: 'Bia', telefone: '11999990001' }) // corrigir faz tentar de novo
+  await st.enviarAgora()
+  assert.deepEqual(ag(id).appIds, ['n0'])
+  assert.equal(st.motivoForaDoApp(ag(id)), null)
 })
