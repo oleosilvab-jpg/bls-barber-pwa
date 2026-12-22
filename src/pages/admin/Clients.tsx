@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import { fmtPhone, whatsappLink } from '../../lib/format'
+import { linkPosComanda } from '../../lib/whatsapp'
 import SheetButtons from '../../partner/adm/SheetButtons'
 import ClientForm, { type ClientData } from './ClientForm'
 import { avisoExcluir } from './avisoExcluir.ts'
@@ -74,6 +75,8 @@ export default function Clients({ org }: { org: string }) {
       <div className="list">
         {shown.map((c) => {
           const i = info(c)
+          // Já foi atendido: a conversa abre com a mensagem de depois da comanda.
+          const pos = i.done > 0 ? linkPosComanda({ nome: c.name, telefone: c.phone }) : null
           return (
             <div key={c.id} className="card stack tight selectable" onClick={() => { setMsg(null); setEdit(c) }}>
               <div className="row"><strong>{c.name}</strong><span className="badge">{i.total} agendamento(s)</span></div>
@@ -82,7 +85,7 @@ export default function Clients({ org }: { org: string }) {
                 {(c.neighborhood || c.city) && <><br />{[c.neighborhood, c.city].filter(Boolean).join(', ')}</>}
                 <br />Cliente desde {dateBR(c.created_at)} · último horário {dateBR(i.last)} · {i.done} concluído(s)
               </div>
-              <div className="actions"><button className="btn small ghost" aria-label={`Editar ${c.name}`}>{c.phone ? 'Editar' : 'Editar e pôr telefone'}</button>{c.phone && <a onClick={(e) => e.stopPropagation()} className="btn small ghost" href={whatsappLink(c.phone, `Olá, ${c.name.split(' ')[0]}!`)} target="_blank" rel="noreferrer">WhatsApp</a>}</div>
+              <div className="actions"><button className="btn small ghost" aria-label={`Editar ${c.name}`}>{c.phone ? 'Editar' : 'Editar e pôr telefone'}</button>{c.phone && <a onClick={(e) => e.stopPropagation()} className="btn small ghost" href={pos ?? whatsappLink(c.phone, `Olá, ${c.name.split(' ')[0]}!`)} target="_blank" rel="noreferrer">{pos ? 'Enviar WhatsApp' : 'WhatsApp'}</a>}</div>
             </div>
           )
         })}

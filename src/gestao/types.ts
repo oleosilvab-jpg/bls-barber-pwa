@@ -249,6 +249,8 @@ export type AppLeitura = {
 export type Ponte = {
   ler: () => Promise<AppLeitura>
   criarCliente: (c: { nome: string; telefone: string; email: string; endereco: string; observacoes: string }) => Promise<string>
+  /** Põe ou troca só o telefone do cliente no cadastro do app. */
+  salvarTelefone: (clienteId: string, telefone: string) => Promise<void>
   salvarServico: (s: { appId?: string; nome: string; preco: number; duracao: number; ativo: boolean }) => Promise<string>
   agendar: (p: { profissionalId: string; clienteId: string; data: string; hora: string; servicoIds: string[]; encaixe?: boolean }) => Promise<string[]>
   atualizarAgendamento: (id: string, p: { status?: string; data?: string; hora?: string }) => Promise<void>

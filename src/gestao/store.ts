@@ -6,6 +6,7 @@ import type { Auditoria, Base, Comanda, ComandaItem, Dados, FormaPagamento, Item
 import { PAGAMENTOS_ESPECIAIS, PAGAMENTOS_SEM_VALOR } from './types.ts'
 import { dadosDemo, dadosVazios, HOJE_DEMO } from './demoData.ts'
 import { juntarTurnos, type Turno } from '../lib/turnos.ts'
+import { numeroWhatsapp } from '../lib/whatsapp.ts'
 import { CATEGORIAS_POR_PERFIL, type AgendaStatus, type AppLeitura, type HorarioDia, type ItemAgenda, type Perfil, type Ponte } from './types.ts'
 import { fiadoComanda, ehTaxa, nomeTaxa, numerarComandas, pagoEfetivo, proximoNumero, round2, saldoPacote, semDinheiro, taxaDaForma, taxaParaGravar, totalComanda, valorTaxa } from './calc.ts'
 
@@ -425,6 +426,17 @@ export function salvarCliente(p: { id?: string; nome: string; telefone: string; 
   gravar('clientes', { ...(atual ?? { criadoEm: agora(), ativo: true }), id, nome, telefone: p.telefone.trim(), email: p.email?.trim() ?? '', endereco: p.endereco?.trim() ?? '', observacoes: p.observacoes?.trim() ?? '' } as Dados['clientes'][number], atual ? 'editar' : 'criar')
   emitir()
   return id
+}
+/** Cadastra o WhatsApp do cliente. Quem já está no app é gravado lá primeiro, porque o telefone do app vale sobre o da Gestão. */
+export async function salvarWhatsapp(id: string, telefone: string) {
+  const achar = () => estado.dados.clientes.find((x) => x.id === id) ?? falha('Cliente não encontrado.')
+  const numero = numeroWhatsapp(telefone) ?? falha('Informe o WhatsApp com DDD.')
+  const outro = estado.dados.clientes.find((x) => x.id !== id && x.ativo && numeroWhatsapp(x.telefone) === numero)
+  if (outro) falha(`Este telefone já é de outro cliente: ${outro.nome}.`)
+  const { appId } = achar()
+  if (appId) await (ponte ?? falha('Sem conexão com o app. Tente de novo.')).salvarTelefone(appId, telefone.trim())
+  gravar('clientes', { ...achar(), telefone: telefone.trim(), appErro: undefined }, 'editar')
+  emitir()
 }
 export function movimentarSaldo(p: { clienteId: string; data: string; tipo: 'Entrada' | 'Saída'; valor: number; pagamento: Pagamento | null; motivo: string }) {
   if (!(p.valor > 0)) falha('Informe um valor maior que zero.')

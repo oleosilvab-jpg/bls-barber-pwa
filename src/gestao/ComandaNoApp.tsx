@@ -5,6 +5,7 @@ import './gestao.css'
 import * as st from './store.ts'
 import { ponteSupabase, remotoSupabase } from './conta.ts'
 import { ComandaTela, formDaComanda, type CtxGestao } from './GestaoApp.tsx'
+import { PosComanda } from './EnviarWhatsApp.tsx'
 import type { Papel } from './types.ts'
 
 type Props = {
@@ -25,6 +26,7 @@ export default function ComandaNoApp({ orgId, appointmentId, papel = 'owner', on
   const [form, setForm] = useState<st.FormComanda | null>(null)
   const [msg, setMsg] = useState<{ s: string; erro: boolean }>({ s: '', erro: false })
   const iniciado = useRef(false)
+  const [posComanda, setPosComanda] = useState<string | null>(null) // cliente da comanda finalizada
 
   // Carrega a Gestão (nuvem) e depois o app por cima, como a tela da Gestão faz.
   useEffect(() => {
@@ -51,24 +53,27 @@ export default function ComandaNoApp({ orgId, appointmentId, papel = 'owner', on
     setForm(formDaComanda(st.getEstado().dados, a, c, a.data, eu))
   }, [pronto, d, appointmentId])
 
+  const appAceitou = () => {
+    const a = st.getEstado().dados.agenda.find((x) => x.id === form?.agendamentoId)
+    if (a?.appErro) setMsg({ s: 'A comanda foi salva, mas o app não aceitou a mudança no agendamento: ' + a.appErro, erro: true })
+    return !a?.appErro
+  }
   const ctx: CtxGestao = {
     d, day: form?.data ?? hoje, setDay: () => {}, hoje, ro: false, papel, eu: d.barbeiros[0]?.id ?? '',
     say: (s, erro = false) => setMsg({ s, erro }),
     go: () => onClose(true), // depois de cancelar a comanda
     abrirComanda: () => {},
     // Se o app recusou a mudança (ex.: horário ou status), avisa em vez de fechar como se estivesse salvo.
-    voltarApp: () => {
-      const a = st.getEstado().dados.agenda.find((x) => x.id === form?.agendamentoId)
-      if (a?.appErro) { setMsg({ s: 'A comanda foi salva, mas o app não aceitou a mudança no agendamento: ' + a.appErro, erro: true }); return }
-      onClose(true)
-    },
+    voltarApp: () => { if (appAceitou()) onClose(true) },
+    finalizou: (clienteId) => { if (appAceitou()) { setMsg({ s: '', erro: false }); setPosComanda(clienteId) } },
   }
 
   return (
     <div className="gestao g-embed">
       {msg.s && <p className={`g-status${msg.erro ? ' err' : ''}`} role="status">{msg.s}</p>}
       {!form && !msg.erro && <p className="g-sub">Carregando a comanda…</p>}
-      {form && <ComandaTela ctx={ctx} form={form} setForm={(f) => { if (f) setForm(f); else onClose(false) }} />}
+      {posComanda && <PosComanda clienteId={posComanda} fechar="Voltar à agenda" onClose={() => onClose(true)} />}
+      {form && !posComanda && <ComandaTela ctx={ctx} form={form} setForm={(f) => { if (f) setForm(f); else onClose(false) }} />}
     </div>
   )
 }
