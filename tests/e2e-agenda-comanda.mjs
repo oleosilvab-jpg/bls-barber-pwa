@@ -1,0 +1,85 @@
+// Comanda aberta pela agenda do app: ao salvar, a agenda mostra os mesmos serviços e o mesmo total. Supabase simulado: nada vai para o banco real.
+//   npx vite --port 5179 & node tests/e2e-agenda-comanda.mjs
+import { createRequire } from 'node:module'
+const { chromium } = createRequire(import.meta.url)('playwright')
+import assert from 'node:assert/strict'
+
+const BASE = process.env.APP_URL ?? 'http://localhost:5179'
+const shots = process.env.SHOTS
+const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() + 86400000))
+const ts = (h) => `${dia}T${h}:00-03:00`
+const servicos = [
+  { id: 's1', name: 'Corte + barba', price: 200, duration_minutes: 60, active: true }, { id: 's2', name: 'Corte masculino', price: 100, duration_minutes: 60, active: true },
+  { id: 's3', name: 'Sobrancelha', price: 50, duration_minutes: 15, active: true },
+]
+const ap = (id, h, client_id, service_id) => ({ id, starts_at: ts(h), duration_minutes: 60, status: 'approved', address: '', notes: null, professional_id: 'p1', client_id, service_id, items: null })
+const clientes = [{ id: 'c1', name: 'Cliente Um', phone: '11999990001' }, { id: 'c2', name: 'Cliente Dois', phone: '11999990002' }]
+const db = { appts: [ap('a1', '16:00', 'c1', 's1'), ap('a2', '18:00', 'c2', 's1')], mgmt: new Map() }
+const comJuncao = (a) => ({ ...a, clients: clientes.find((c) => c.id === a.client_id), services: servicos.find((s) => s.id === a.service_id) })
+
+const browser = await chromium.launch()
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, serviceWorkers: 'block' })
+const user = { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'teste@example.com', app_metadata: {}, user_metadata: {}, created_at: ts('00:00') }
+await ctx.route(/supabase\.co/, async (route) => {
+  const r = route.request(), u = new URL(r.url()), alvo = u.pathname.split('/').pop(), m = r.method()
+  const json = (b) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'content-range': '0-0/1' }, contentType: 'application/json', body: JSON.stringify(b) })
+  if (m === 'OPTIONS') return json({})
+  if (alvo === 'user') return json(user)
+  if (alvo === 'organization_members') return json([{ organization_id: 'o1', role: 'owner' }])
+  if (alvo === 'get_my_organizations_v2') return json([{ organization_id: 'o1', name: 'Barbearia Teste', slug: 't', organization_type: 'solo', account_kind: 'exclusive', role: 'owner', professional_id: 'p1', approval_status: 'approved', listed: true, status: 'active', barbers_manage_own_appointments: true }])
+  if (alvo === 'am_i_bls_admin') return json(false)
+  if (alvo === 'professionals') return json([{ id: 'p1', display_name: 'Profissional Teste', active: true }])
+  if (alvo === 'availability') return json([0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start_time: '15:00:00', end_time: '20:00:00' })))
+  if (alvo === 'clients') return json(clientes)
+  if (alvo === 'services') return json(servicos)
+  if (alvo === 'mgmt_records') {
+    if (m === 'POST') { for (const l of r.postDataJSON()) db.mgmt.set(l.entity + l.record_id, l); return json([]) }
+    return json([...db.mgmt.values()])
+  }
+  if (alvo === 'appointments') {
+    if (m === 'PATCH') { Object.assign(db.appts.find((a) => a.id === u.searchParams.get('id').replace('eq.', '')), r.postDataJSON()); return json([]) }
+    return json(db.appts.map(comJuncao))
+  }
+  if (alvo === 'sync_appointment_items_v1') {
+    const b = r.postDataJSON()
+    Object.assign(db.appts.find((a) => a.id === b.p_appointment_ids[0]), { items: b.p_items, duration_minutes: b.p_duration_minutes, service_id: b.p_items[0].service_id })
+    return json(null)
+  }
+  return json(r.headers().accept?.includes('vnd.pgrst.object') ? null : [])
+})
+await ctx.addInitScript((s) => localStorage.setItem('sb-hpvpbjzennemulfusphg-auth-token', s), JSON.stringify({
+  access_token: 'x.y.z', refresh_token: 'r', token_type: 'bearer', expires_in: 864000, expires_at: Math.floor(Date.now() / 1000) + 864000, user }))
+const page = await ctx.newPage()
+page.setDefaultTimeout(8000)
+const erros = []
+page.on('pageerror', (e) => erros.push(e.message))
+const passo = async (nome, f) => { try { await f(); console.log('ok  ', nome) } catch (e) { console.log('FALHOU', nome, '\n   ', e.message.split('\n').slice(0, 6).join(' | ')); process.exitCode = 1 } }
+const appt = (n) => page.locator('.slot-appt', { hasText: n })
+const dlg = () => page.getByRole('dialog').last()
+const abrir = async (n) => { await appt(n).click(); await dlg().getByRole('button', { name: /(Abrir|Reabrir) comanda/ }).click(); await dlg().getByRole('button', { name: 'Finalizar comanda' }).waitFor() }
+
+await page.goto(BASE + '/exclusive/#/painel')
+await page.getByRole('button', { name: 'Próximo dia' }).click()
+
+await passo('Trocar o serviço na comanda e salvar na agenda troca o serviço e o total da agenda', async () => {
+  await page.getByText('2 atendimento(s) · R$ 400,00').waitFor()
+  await abrir('Cliente Um')
+  await dlg().getByRole('combobox', { name: 'Serviço', exact: true }).selectOption({ label: 'Corte masculino' })
+  await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+  await appt('Cliente Um').getByText('Corte masculino').waitFor()
+  await page.getByText('2 atendimento(s) · R$ 300,00').waitFor()
+})
+
+await passo('Adicionar serviço e finalizar: a agenda mostra os dois, o total e a duração', async () => {
+  await abrir('Cliente Dois')
+  await dlg().getByRole('button', { name: '+ serviço' }).click()
+  await dlg().getByRole('combobox', { name: 'Serviço', exact: true }).nth(1).selectOption({ label: 'Sobrancelha' })
+  await dlg().getByLabel('Forma de pagamento').selectOption({ label: 'Pix' })
+  await dlg().getByRole('button', { name: 'Finalizar comanda' }).click()
+  await appt('Cliente Dois').getByText('Corte + barba, Sobrancelha · 75 min').waitFor()
+  await page.getByText('2 atendimento(s) · R$ 350,00').waitFor()
+  if (shots) { await page.setViewportSize({ width: 390, height: 1250 }); await page.waitForTimeout(200); await page.screenshot({ path: `${shots}/agenda-igual-comanda.png` }) }
+})
+
+await passo('Sem erros na página', async () => assert.deepEqual(erros, []))
+await browser.close()

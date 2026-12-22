@@ -227,12 +227,14 @@ export const perfilDaConta = (k?: AccountKind | null): Perfil | null => (k === '
 export type PermissoesBarbeiro = Partial<Record<'manage_own_appointments' | 'block_own_hours' | 'edit_own_hours' | 'view_own_commissions' | 'view_own_sales' | 'view_clients', boolean>>
 
 /** Dados do app principal lidos pela Gestão (o app é a fonte da agenda, clientes, serviços, profissionais e horários). */
+/** Item da comanda gravado no agendamento do app. */
+export type ItemAgenda = { servicoId: string | null; nome: string; tipo: ItemTipo; valor: number }
 export type AppLeitura = {
   profissionais: { id: string; nome: string; ativo: boolean }[]
   servicos: { id: string; nome: string; preco: number; duracao: number; ativo: boolean }[]
   clientes: { id: string; nome: string; telefone: string; email: string; endereco: string; observacoes: string }[]
   disponibilidade: { dia: number; inicio: string; fim: string }[]
-  agenda: { id: string; data: string; hora: string; duracao: number; servicoId: string | null; clienteId: string | null; profissionalId: string | null; status: string; endereco: string; encaixe?: boolean }[]
+  agenda: { id: string; data: string; hora: string; duracao: number; servicoId: string | null; clienteId: string | null; profissionalId: string | null; status: string; endereco: string; encaixe?: boolean; itens?: ItemAgenda[] | null }[]
 }
 export type Ponte = {
   ler: () => Promise<AppLeitura>
@@ -240,4 +242,6 @@ export type Ponte = {
   salvarServico: (s: { appId?: string; nome: string; preco: number; duracao: number; ativo: boolean }) => Promise<string>
   agendar: (p: { profissionalId: string; clienteId: string; data: string; hora: string; servicoIds: string[]; encaixe?: boolean }) => Promise<string[]>
   atualizarAgendamento: (id: string, p: { status?: string; data?: string; hora?: string }) => Promise<void>
+  /** Deixa o agendamento igual à comanda. ids: as linhas do mesmo atendimento, a principal primeiro (fica com tudo). */
+  sincronizarItens: (ids: string[], itens: ItemAgenda[], duracao: number) => Promise<void>
 }

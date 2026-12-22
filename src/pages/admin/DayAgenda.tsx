@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { addDays, appointmentMessage, brl, ehEncaixe, fmtPhone, fmtTime, localDateOf, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
+import { apptMerged, apptPrice, apptServices, type ApptItem } from '../../lib/apptItems'
 import { errorMessage, supabase } from '../../lib/supabase'
 import BlockModal, { type Block } from './BlockModal'
 import ClientForm from './ClientForm'
@@ -11,7 +12,7 @@ const ComandaNoApp = lazy(() => import('../../gestao/ComandaNoApp'))
 
 type Pro = { id: string; display_name: string }
 type Appt = {
-  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; professional_id: string
+  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; professional_id: string; items: ApptItem[] | null
   clients: { name: string; phone: string } | null; services: { name: string; price: number } | null
 }
 type Svc = { id: string; name: string; price: number; duration_minutes: number }
@@ -59,14 +60,14 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
     const from = spToIso(date, '00:00'), to = spToIso(addDays(date, 1), '00:00')
     const [av, ap, bl] = await Promise.all([
       supabase.from('availability').select('start_time, end_time').eq('organization_id', org).eq('professional_id', pro).eq('weekday', weekdayOf(date)).eq('active', true),
-      supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, professional_id, clients!appointments_client_id_fkey(name, phone), services!appointments_service_id_fkey(name, price)')
+      supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, professional_id, items, clients!appointments_client_id_fkey(name, phone), services!appointments_service_id_fkey(name, price)')
         .eq('organization_id', org).eq('professional_id', pro).gte('starts_at', from).lt('starts_at', to).in('status', ['pending', 'approved', 'completed']).order('starts_at'),
       supabase.from('blocked_dates').select('id, starts_at, ends_at, professional_id, reason').eq('organization_id', org).lt('starts_at', to).gt('ends_at', from),
     ])
     const err = av.error || ap.error || bl.error
     if (err) setError(errorMessage(err))
     setHours(((av.data ?? []) as { start_time: string; end_time: string }[]).map((h) => ({ start: toMin(h.start_time), end: toMin(h.end_time) })))
-    setAppts((ap.data ?? []) as unknown as Appt[])
+    setAppts(((ap.data ?? []) as unknown as Appt[]).filter((a) => !apptMerged(a)))
     setBlocks(((bl.data ?? []) as Block[]).filter((b) => !b.professional_id || b.professional_id === pro))
   }, [org, pro, date])
   useEffect(() => { load() }, [load])
@@ -128,7 +129,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
     if (isToday) { const d = new Date(); const m = Math.ceil((d.getHours() * 60 + d.getMinutes()) / 5) * 5; return toHM(Math.min(m, 23 * 60 + 55)) }
     return toHM(rows[0]?.m ?? 9 * 60)
   }
-  const total = appts.filter((a) => a.status !== 'pending').reduce((s, a) => s + Number(a.services?.price ?? 0), 0)
+  const total = appts.filter((a) => a.status !== 'pending').reduce((s, a) => s + apptPrice(a), 0)
 
   return (
     <div className="stack">
@@ -190,7 +191,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
                   style={{ top, height, left: `calc(${base} + (100% - ${base}) * ${col / cols})`, width: `calc((100% - ${base}) / ${cols} - ${VAO}px)` }}
                   onClick={() => setOpen(a)}>
                   <strong><span className="slot-nome">{fmtTime(a.starts_at)} · {a.clients?.name ?? 'Cliente'}</span>{!estreito && tag}</strong>
-                  <span className="small">{estreito && tag}{a.services?.name} · {a.duration_minutes} min · {STATUS_LABEL[a.status]}</span>
+                  <span className="small">{estreito && tag}{apptServices(a)} · {a.duration_minutes} min · {STATUS_LABEL[a.status]}</span>
                   {end - start >= 45 && <span className="small">até {toHM(end)}</span>}
                 </button>
               )
@@ -209,7 +210,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
       {open && (
         <Modal title={`${fmtTime(open.starts_at)} · ${open.clients?.name ?? 'Cliente'}`} onClose={() => setOpen(null)}>
           <div className="muted small">
-            {open.services?.name} · {open.duration_minutes} min · {brl(Number(open.services?.price ?? 0))}<br />
+            {apptServices(open)} · {open.duration_minutes} min · {brl(apptPrice(open))}<br />
             {fmtTime(open.starts_at)} até {toHM(minOf(open.starts_at) + open.duration_minutes)} · {STATUS_LABEL[open.status]}
             {open.address && <><br />📍 {open.address}</>}
             {open.notes && <><br />“{open.notes}”</>}
@@ -240,7 +241,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
           )}
           {open.clients?.phone && (
             <div className="actions">
-              <a className="btn small" target="_blank" rel="noreferrer" href={whatsappLink(open.clients.phone, appointmentMessage({ clientName: open.clients.name, orgName, proName: pros.find((p) => p.id === open.professional_id)?.display_name, startsAt: open.starts_at, service: open.services?.name }))}>WhatsApp {fmtPhone(open.clients.phone)}</a>
+              <a className="btn small" target="_blank" rel="noreferrer" href={whatsappLink(open.clients.phone, appointmentMessage({ clientName: open.clients.name, orgName, proName: pros.find((p) => p.id === open.professional_id)?.display_name, startsAt: open.starts_at, service: apptServices(open) }))}>WhatsApp {fmtPhone(open.clients.phone)}</a>
             </div>
           )}
         </Modal>
