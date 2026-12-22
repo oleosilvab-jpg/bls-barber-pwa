@@ -21,9 +21,11 @@ type Props = {
   canChangeStatus?: boolean
   /** Barbeiro só conclui (finaliza a comanda) se o dono liberou em Parâmetros. */
   canComplete?: boolean
+  /** Barbeiro só reabre a comanda se o dono liberou em Parâmetros (dono e gestor reabrem pela agenda do dia). */
+  canReopen?: boolean
 }
 
-export default function Agenda({ org, initialView = 'pending', orgName, canReschedule = true, canChangeStatus = true, canComplete = true }: Props) {
+export default function Agenda({ org, initialView = 'pending', orgName, canReschedule = true, canChangeStatus = true, canComplete = true, canReopen = false }: Props) {
   const [view, setView] = useState<View>(initialView)
   const [rows, setRows] = useState<Appt[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -69,8 +71,10 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
   }, [load])
 
   async function setStatus(a: Appt, status: string) {
-    const verbs: Record<string, string> = { rejected: 'recusar', cancelled: 'cancelar' }
-    if (verbs[status] && !confirm(`Deseja ${verbs[status]} o horário de ${a.clients?.name ?? 'cliente'}?`)) return
+    const verbs: Record<string, string> = { rejected: 'recusar o horário', cancelled: 'cancelar o horário' }
+    const verb = a.status === 'completed' ? 'reabrir a comanda' : verbs[status]
+    if (verb && !confirm(`Deseja ${verb} de ${a.clients?.name ?? 'cliente'}?`)) return
+    setError(null)
     setBusy(a.id)
     const { error } = await supabase.from('appointments').update({ status }).eq('id', a.id)
     setBusy(null)
@@ -138,6 +142,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
                     {canComplete && <button className="btn small primary" disabled={busy === a.id} onClick={() => setStatus(a, 'completed')}>Concluir</button>}
                     <button className="btn small danger" disabled={busy === a.id} onClick={() => setStatus(a, 'cancelled')}>Cancelar</button>
                   </>}
+                  {canChangeStatus && canReopen && a.status === 'completed' && <button className="btn small" disabled={busy === a.id} onClick={() => setStatus(a, 'approved')}>Reabrir comanda</button>}
                   {canReschedule && ['pending', 'approved'].includes(a.status) && moving?.id !== a.id && (
                     <button className="btn small ghost" onClick={() => setMoving({ id: a.id, date: localDateOf(a.starts_at), time: fmtTime(a.starts_at) })}>Remarcar</button>
                   )}
