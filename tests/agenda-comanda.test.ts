@@ -108,3 +108,25 @@ test('texto e valor na agenda: comanda quando existe, serviço agendado quando n
   assert.equal(apptServices({ items: null, services }), 'Corte + barba'); assert.equal(apptPrice({ items: null, services }), 200)
   assert.equal(apptMerged({ items: [] }), true); assert.equal(apptMerged({ items: null }), false)
 })
+
+test('serviço excluído no app sai da Gestão, mas o horário já marcado continua e a comanda finaliza', async () => {
+  Object.assign(app.servicos[0], { ativo: false, excluido: true })
+  await st.conectarApp(ponte)
+  const s1 = st.getEstado().dados.catalogo.find((c) => c.appId === 's1')!
+  assert.deepEqual([s1.ativo, s1.excluido, s1.nome], [false, true, 'Corte + barba'])
+  assert.deepEqual(ag().servicos, ['s1'])
+  st.finalizarComanda(form([['s1', 200]], { pagamento: 'Pix' }))
+  await st.enviarAgora()
+  assert.equal(app.agenda[0].status, 'completed')
+  assert.equal(st.getEstado().dados.comandas[0].itens[0].nome, 'Corte + barba')
+})
+
+test('serviço novo na Gestão com o nome de um excluído não se junta ao excluído', async () => {
+  app.servicos.push({ id: 's9', nome: 'Barba', preco: 40, duracao: 30, ativo: false, excluido: true })
+  st.desconectarApp()
+  st.salvarItemCatalogo({ nome: 'Barba', tipo: 'Serviço', preco: 60, duracaoMin: 30, comissaoItem: null, ativo: true })
+  await st.conectarApp(ponte)
+  const barbas = st.getEstado().dados.catalogo.filter((c) => c.nome === 'Barba')
+  assert.equal(barbas.length, 2)
+  assert.equal(barbas.find((c) => !c.excluido)!.appId, 'x')
+})

@@ -842,7 +842,7 @@ function Config({ ctx }: { ctx: Ctx }) {
           <h3>{k === 'Serviço' ? 'Serviços' : k === 'Produto' ? 'Produtos' : 'Gorjeta / Outros'}</h3>
           <div className="g-box">
             <small>Sem comissão no item: {geral(k)}. Mudar a regra não recalcula comandas já lançadas.</small>
-            {d.catalogo.filter((x) => x.tipo === k).map((x) => (
+            {d.catalogo.filter((x) => x.tipo === k && !x.excluido).map((x) => (
               <div className="g-record" key={x.id}>
                 <span>{x.nome}<small>{money(x.preco)}{x.duracaoMin ? ` · ${x.duracaoMin} min` : ''}{x.comissaoItem != null ? ` · ${pct(x.comissaoItem)}` : ''}{x.ativo ? '' : ' · inativo'}</small></span>
                 {!ro && <button onClick={() => setEdit(x.id)}>Editar</button>}
