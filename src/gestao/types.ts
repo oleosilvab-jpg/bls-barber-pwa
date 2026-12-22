@@ -94,7 +94,7 @@ export type Comanda = Base & {
   barbeiroId: string
   itens: ComandaItem[]
   pagamento: Pagamento
-  /** Valor pago efetivo (Diário K somado). Fiado = 0. */
+  /** Valor pago efetivo (Diário K somado). Fiado = 0. Menor que o total = a diferença fica no fiado do cliente. */
   pago: number
   /** Recebido em (Diário L). Vazio no fiado. */
   recebidoEm: string | null
@@ -202,6 +202,10 @@ export type LinhaDiario = {
   liquido: number // I
   taxa: number // J
   pago: number // K
+  /** O que conta como faturamento: cada venda uma vez só (pacote na venda, fiado quando o cliente paga). */
+  faturado: number
+  /** Parte que ficou devendo na conta do cliente. */
+  fiado: number
   recebidoEm: string | null // L
   comandaId: string // M
   agendaId: string // N

@@ -31,10 +31,11 @@ test('Diário J: produto sem regra = 0; taxa histórica prevalece sobre mudança
 })
 
 // Valores esperados = planilha recalculada no LibreOffice (Resumo!C9:J9, Caixa!C5:H6, Base, Clientes, A receber, Metas).
-test('Resumo de maio/2030 bate com a planilha', () => {
+// O faturamento difere da planilha de propósito: ela somava o fiado (48) na comanda e de novo no pagamento.
+test('Resumo de maio/2030 bate com a planilha, sem o fiado ainda não pago', () => {
   const r = c.resumoMes(dadosDemo(), 5)
-  assert.deepEqual([r.bruto, r.comissoes, r.fixas, r.variaveis, r.despesas, r.resultado, r.recebido], [265, 144, 9, 22, 31, 90, 217])
-  assert.equal(r.margem, 90 / 265)
+  assert.deepEqual([r.bruto, r.comissoes, r.fixas, r.variaveis, r.despesas, r.resultado, r.recebido], [217, 144, 9, 22, 31, 42, 217])
+  assert.equal(r.margem, 42 / 217)
   assert.equal(r.atendimentos, 2)
 })
 
@@ -44,7 +45,7 @@ test('Entradas e Caixa batem com a planilha', () => {
   assert.equal(e.porForma.find((x) => x.forma === 'Pix')!.valor, 106)
   assert.equal(e.total, 106)
   const k = c.caixaDia(d, '2030-05-15')
-  assert.deepEqual([k.atendimentos, k.bruto, k.recebido, k.saidas, k.saldo, k.fiado], [2, 154, 106, 22, 84, 48])
+  assert.deepEqual([k.atendimentos, k.bruto, k.recebido, k.saidas, k.saldo, k.fiado], [2, 106, 106, 22, 84, 48])
   const k2 = c.caixaDia(d, '2030-05-16')
   assert.deepEqual([k2.atendimentos, k2.recebido, k2.saidas, k2.saldo], [0, 111, 9, 102])
 })
@@ -71,7 +72,7 @@ test('Entrada de saldo quita o fiado e entra no recebido do dia', () => {
 test('Data do atendimento × data do recebimento', () => {
   const d = dadosDemo()
   d.comandas[0].recebidoEm = '2030-06-02'
-  assert.equal(c.resumoMes(d, 5).bruto, 265)
+  assert.equal(c.resumoMes(d, 5).bruto, 217)
   assert.equal(c.resumoMes(d, 5).recebido, 111)
   assert.equal(c.resumoMes(d, 6).recebido, 106)
 })
@@ -79,10 +80,10 @@ test('Data do atendimento × data do recebimento', () => {
 test('Metas: falta e projeção', () => {
   const m = c.metas(dadosDemo())
   const maio = m.meses[4]
-  assert.equal(maio.realizado, 265)
-  assert.equal(maio.falta, 85)
-  assert.equal(maio.proxima, 278.25) // Metas E5 = C5*(1+5%)
-  assert.equal(m.meses[5].projecao, 278.25)
+  assert.equal(maio.realizado, 217)
+  assert.equal(maio.falta, 133)
+  assert.equal(maio.proxima, 227.85) // Metas E5 = C5*(1+5%)
+  assert.equal(m.meses[5].projecao, 227.85)
 })
 
 test('Metas: mesma projeção da planilha do Wellington (nov = 2.995, dez = 3.144,75)', () => {
@@ -90,7 +91,7 @@ test('Metas: mesma projeção da planilha do Wellington (nov = 2.995, dez = 3.14
   d.pacotes = []
   d.saldos = []
   d.despesas = []
-  d.comandas = [{ ...d.comandas[0], data: '2030-11-10', recebidoEm: '2030-11-10', itens: [{ id: 'x', itemId: 'it-corte', nome: 'Corte', tipo: 'Serviço', valor: 2995, taxaHistorica: null }] }]
+  d.comandas = [{ ...d.comandas[0], data: '2030-11-10', recebidoEm: '2030-11-10', pago: 2995, itens: [{ id: 'x', itemId: 'it-corte', nome: 'Corte', tipo: 'Serviço', valor: 2995, taxaHistorica: null }] }]
   const m = c.metas(d)
   assert.equal(m.meses[11].projecao, 3144.75)
   assert.equal(m.projecaoAno, 6139.75)
@@ -110,7 +111,7 @@ test('Comanda C16: valor pago efetivo', () => {
 
 test('Dashboard do mês', () => {
   const x = c.dashboard(dadosDemo(), '2030-05-01', '2030-06-01')
-  assert.deepEqual([x.faturamento, x.recebido, x.aReceber, x.despesas, x.comissoes, x.lucro, x.atendimentos, x.ticket], [265, 217, 33, 31, 144, 90, 2, 132.5])
+  assert.deepEqual([x.faturamento, x.recebido, x.aReceber, x.despesas, x.comissoes, x.lucro, x.atendimentos, x.ticket], [217, 217, 33, 31, 144, 42, 2, 108.5])
 })
 
 test('Entrada avulsa (sem cliente) entra no recebido do dia, com a descrição, e não mexe no saldo de ninguém', () => {

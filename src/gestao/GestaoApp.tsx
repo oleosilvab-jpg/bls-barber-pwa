@@ -322,15 +322,17 @@ function BookForm({ ctx, hora, id, barbeiroId, encaixe, onEncaixe, onDone }: { c
 // ---------------- Comanda ----------------
 /** Formulário da comanda a partir da comanda já gravada ou, sem ela, do agendamento. */
 export function formDaComanda(d: Dados, a: Dados['agenda'][number] | undefined, c: Dados['comandas'][number] | undefined, day: string, barbeiroPadrao: string): st.FormComanda {
-  const uso = c ? d.usosPacote.find((u) => u.comandaId === c.id && u.status === 'ativo') : undefined
+  const usos = c ? d.usosPacote.filter((u) => u.comandaId === c.id && u.status === 'ativo') : []
+  // pagou só uma parte: mantém o valor pago (em branco = pagou tudo)
+  const parcial = !!c && !calc.semDinheiro(c.pagamento) && c.pago > 0 && c.pago < calc.totalComanda(c)
   return {
     id: c?.id ?? null, agendamentoId: c?.agendamentoId ?? a?.id ?? null, data: c?.data ?? a?.data ?? day, hora: c?.hora ?? a?.hora ?? '',
     clienteId: c?.clienteId ?? a?.clienteId ?? '', barbeiroId: c?.barbeiroId ?? a?.barbeiroId ?? barbeiroPadrao,
-    itens: c ? c.itens.map((i) => ({ id: i.id, itemId: i.itemId, valor: i.valor }))
+    itens: c ? c.itens.map((i) => ({ id: i.id, itemId: i.itemId, valor: c.pagamento === 'Pacote' && i.tipo === 'Serviço' ? 0 : i.valor }))
       : a?.servicos.length ? a.servicos.map((s) => ({ id: st.novoId('ci'), itemId: s, valor: d.catalogo.find((x) => x.id === s)?.preco ?? 0 }))
         : [{ ...st.novoItemForm(), tipo: 'Serviço' }],
-    pagamento: c?.pagamento ?? '', pagoInformado: '', recebidoEm: c?.recebidoEm ?? a?.data ?? day,
-    pacoteId: c?.pacoteId ?? null, usoPacote: uso?.tipo ?? 'cabelo',
+    pagamento: c?.pagamento ?? '', pagoInformado: parcial ? c!.pago : '', recebidoEm: c?.recebidoEm ?? a?.data ?? day,
+    pacoteId: c?.pacoteId ?? null, usoPacote: usos.length > 1 ? 'ambos' : usos[0]?.tipo ?? 'cabelo',
   }
 }
 
@@ -374,6 +376,14 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
   const [cancel, setCancel] = useState(false)
   const [motivo, setMotivo] = useState('')
   const tipoDe = (itemId: string) => d.catalogo.find((c) => c.id === itemId)?.tipo
+  const pacote = form.pagamento === 'Pacote'
+  // Dentro do pacote o serviço fica zerado; ao sair do Pacote, volta o preço do catálogo.
+  const precoDe = (itemId: string, noPacote: boolean) => { const c = d.catalogo.find((x) => x.id === itemId); return noPacote && c?.tipo === 'Serviço' ? 0 : c?.preco ?? 0 }
+  const mudarForma = (p: Pagamento) => set({
+    pagamento: p, ...(calc.semDinheiro(p) ? { pagoInformado: '' as const } : {}),
+    itens: (p === 'Pacote') === pacote ? form.itens : form.itens.map((i) => (i.itemId && tipoDe(i.itemId) === 'Serviço' ? { ...i, valor: precoDe(i.itemId, p === 'Pacote') } : i)),
+  })
+  const noFiado = semDinheiro ? (form.pagamento === 'Fiado' ? total : 0) : Math.max(0, calc.round2(total - pagoEf))
   const add = (tipo: 'Serviço' | 'Produto' | 'Gorjeta') => set({ itens: [...form.itens, { ...st.novoItemForm(), tipo }] })
 
   return (
@@ -394,20 +404,20 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
           return (
             <div className="g-item" key={it.id}>
               <Field label={tipo}>
-                <select aria-label={tipo} value={it.itemId} onChange={(e) => { const c = d.catalogo.find((x) => x.id === e.target.value); const itens = [...form.itens]; itens[i] = { ...it, itemId: e.target.value, valor: c?.preco ?? 0 }; set({ itens }) }}>
+                <select aria-label={tipo} value={it.itemId} onChange={(e) => { const itens = [...form.itens]; itens[i] = { ...it, itemId: e.target.value, valor: precoDe(e.target.value, pacote) }; set({ itens }) }}>
                   {options(d.catalogo.filter((c) => c.tipo === tipo && (c.ativo || c.id === it.itemId)).map((c) => ({ v: c.id, l: c.nome })), '')}
                 </select>
               </Field>
-              <Field label="Valor (R$)"><input type="number" min={0} step=".01" value={it.valor} onChange={(e) => { const itens = [...form.itens]; itens[i] = { ...it, valor: e.target.value === '' ? '' : Number(e.target.value) }; set({ itens }) }} /></Field>
+              <Field label="Valor (R$)"><input type="number" min={0} step=".01" disabled={pacote && tipo === 'Serviço'} value={pacote && tipo === 'Serviço' ? 0 : it.valor} onChange={(e) => { const itens = [...form.itens]; itens[i] = { ...it, valor: e.target.value === '' ? '' : Number(e.target.value) }; set({ itens }) }} /></Field>
               <button aria-label="Remover item" onClick={() => set({ itens: form.itens.filter((_, j) => j !== i) })}>×</button>
             </div>
           )
         })}
       </div>
       <div className="g-actions"><button onClick={() => add('Serviço')}>+ serviço</button><button onClick={() => add('Produto')}>+ produto</button><button onClick={() => add('Gorjeta')}>+ gorjeta</button></div>
-      <Metrics items={[['Total', total], ['Pago efetivo', pagoEf], ['Diferença pago − itens', semDinheiro && form.pagamento !== 'Fiado' ? 0 : calc.round2(pagoEf - total)]]} />
+      <Metrics items={[['Total', total], ['Pago efetivo', pagoEf], ['Fica no fiado', noFiado]]} />
       <div className="g-grid2">
-        <Field label="Forma de pagamento"><select value={form.pagamento} onChange={(e) => set({ pagamento: e.target.value as Pagamento })}>{options(formas(d, 'todas', form.pagamento).map((p) => ({ v: p, l: p })), '')}</select></Field>
+        <Field label="Forma de pagamento"><select value={form.pagamento} onChange={(e) => mudarForma(e.target.value as Pagamento)}>{options(formas(d, 'todas', form.pagamento).map((p) => ({ v: p, l: p })), '')}</select></Field>
         <Field label="Valor pago (R$)"><input type="number" min={0} step=".01" placeholder="Em branco = total" disabled={semDinheiro} value={form.pagoInformado} onChange={(e) => set({ pagoInformado: e.target.value === '' ? '' : Number(e.target.value) })} /></Field>
       </div>
       {form.pagamento === 'Pacote' && (
@@ -415,13 +425,14 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
           <Field label="Pacote do cliente"><select value={form.pacoteId ?? ''} onChange={(e) => set({ pacoteId: e.target.value || null })}>
             {options(pacotes.map((p) => { const s = calc.saldoPacote(d, p.id); return { v: p.id, l: `${p.nome} · restam ${s.restamCabelo} cabelo / ${s.restamBarba} barba` } }), pacotes.length ? 'Selecionar' : 'Cliente sem pacote ativo')}
           </select></Field>
-          <Field label="Crédito usado"><select value={form.usoPacote} onChange={(e) => set({ usoPacote: e.target.value as 'cabelo' | 'barba' })}><option value="cabelo">Cabelo</option><option value="barba">Barba</option></select></Field>
+          <Field label="Desconta do pacote"><select value={form.usoPacote} onChange={(e) => set({ usoPacote: e.target.value as st.UsoCredito })}><option value="cabelo">Cabelo</option><option value="barba">Barba</option><option value="ambos">Cabelo e barba</option></select></Field>
         </div>
       )}
       {!semDinheiro && <DateField label="Recebido em" value={form.recebidoEm} onChange={(v) => set({ recebidoEm: v })} />}
       <PreviaTaxa valor={pagoEf} data={form.recebidoEm} taxa={calc.taxaDaForma(d, form.pagamento, atual)} />
-      {form.pagamento === 'Fiado' && <p className="g-sub">Fiado não entra no caixa: fica em A receber até a entrada de saldo do cliente.</p>}
-      {semDinheiro && form.pagamento !== 'Fiado' && <p className="g-sub">{form.pagamento} não entra no caixa como dinheiro{form.pagamento === 'Pacote' ? ': usa um crédito do pacote, que já foi pago na venda' : ''}.</p>}
+      {form.pagamento === 'Fiado' && <p className="g-sub">Fiado não entra no caixa: fica em A receber até a entrada de saldo do cliente. Se ele pagou uma parte, escolha a forma dessa parte e informe o valor pago.</p>}
+      {!semDinheiro && form.pagamento && noFiado > 0 && <p className="g-evidence">{pagoEf > 0 ? `${money(pagoEf)} em ${form.pagamento} e ${money(noFiado)} no fiado` : `${money(noFiado)} no fiado`}: o saldo do cliente fica negativo até ele pagar.</p>}
+      {semDinheiro && form.pagamento !== 'Fiado' && <p className="g-sub">{form.pagamento} não entra no caixa como dinheiro{form.pagamento === 'Pacote' ? ': o serviço fica zerado e só desconta a quantidade, porque o pacote já foi pago na venda' : ''}.</p>}
       {falta.length > 0 && <p className="g-status err" role="alert">Para finalizar, falta: {falta.join('; ')}.</p>}
       <div className="g-actions">
         {form.agendamentoId && <button className="g-primary" disabled={salvando} onClick={async () => {
@@ -507,7 +518,7 @@ function FichaCliente({ ctx, id, podeMovimentar, podeEditar }: { ctx: Ctx; id: s
   const [forma, setForma] = useState<Pagamento>(formas(d, 'caixa')[0] ?? '')
   const [motivo, setMotivo] = useState('')
   const hist = [
-    ...d.comandas.filter((x) => x.clienteId === id).map((x) => ({ id: x.id, data: x.data, t: `${x.itens.map((i) => i.nome).join(' + ')}${x.pagamento ? ' · ' + x.pagamento : ''}${x.status === 'cancelada' ? ' · cancelada' : x.status === 'aberta' ? ' · comanda aberta' : ''}`, v: calc.totalComanda(x), off: x.status !== 'finalizada' })),
+    ...d.comandas.filter((x) => x.clienteId === id).map((x) => ({ id: x.id, data: x.data, t: `${x.itens.map((i) => i.nome).join(' + ')}${x.pagamento ? ' · ' + x.pagamento : ''}${x.status === 'finalizada' && x.pagamento !== 'Fiado' && calc.fiadoComanda(x) > 0 ? ` · ${money(calc.fiadoComanda(x))} no fiado` : ''}${x.status === 'cancelada' ? ' · cancelada' : x.status === 'aberta' ? ' · comanda aberta' : ''}`, v: calc.totalComanda(x), off: x.status !== 'finalizada' })),
     ...d.saldos.filter((x) => x.clienteId === id).map((x) => ({ id: x.id, data: x.data, t: `${x.tipo} de saldo${x.motivo ? ' · ' + x.motivo : ''}`, v: x.tipo === 'Entrada' ? x.valor : -x.valor, off: x.status !== 'ativo' })),
   ].sort((a, b) => b.data.localeCompare(a.data))
   if (editar) return <ClienteForm ctx={ctx} id={id} onDone={() => setEditar(false)} />
@@ -566,7 +577,7 @@ export function Caixa({ ctx, app = false }: { ctx: Ctx; app?: boolean }) {
       {app && <h3>Entradas</h3>}
       {recebidas.map((c) => (
         <div className="g-record" key={c.id}>
-          <button disabled={ro} onClick={() => ctx.abrirComanda({ comandaId: c.id })}>{nome(d.clientes, c.clienteId)}<small>{numCmd(c)} · {c.pagamento} · atendimento {br(c.data)} · {nome(d.barbeiros, c.barbeiroId)} · <SyncBadge s={c.sync} erro={c.syncErro} /></small></button>
+          <button disabled={ro} onClick={() => ctx.abrirComanda({ comandaId: c.id })}>{nome(d.clientes, c.clienteId)}<small>{numCmd(c)} · {c.pagamento}{calc.fiadoComanda(c) > 0 ? ` · ${money(calc.fiadoComanda(c))} no fiado` : ''} · atendimento {br(c.data)} · {nome(d.barbeiros, c.barbeiroId)} · <SyncBadge s={c.sync} erro={c.syncErro} /></small></button>
           <b className="g-money">{money(c.pago)}</b>
         </div>
       ))}
@@ -699,7 +710,7 @@ function Resumo({ ctx }: { ctx: Ctx }) {
   const ini = range === 'dia' ? day : range === 'mês' ? calc.inicioMes(ano, mes) : `${ano}-01-01`
   const fim = range === 'dia' ? somaDias(day, 1) : range === 'mês' ? calc.proximoMes(ano, mes) : `${ano + 1}-01-01`
   const x = calc.dashboard(d, ini, fim)
-  const fiadoPeriodo = calc.diario(d).filter((l) => l.pagamento === 'Fiado' && l.data >= ini && l.data < fim).reduce((a, l) => a + l.valor, 0)
+  const fiadoPeriodo = calc.diario(d).filter((l) => l.data >= ini && l.data < fim).reduce((a, l) => a + l.fiado, 0)
   const r = calc.resumoAno(d, ano)
   return (
     <>
@@ -716,7 +727,7 @@ function Resumo({ ctx }: { ctx: Ctx }) {
       {x.porForma.map((p) => <div className="g-record" key={p.forma}><span>{p.forma}</span><b className="g-money">{money(p.valor)}</b></div>)}
       {!x.porForma.length && <p className="g-sub">Não há valores neste período.</p>}
       {range === 'ano' && <TabelaResumo r={r} />}
-      <p className="g-sub">Faturamento usa a data do atendimento; recebido usa a data do pagamento. O fechamento do caixa não conta como nova entrada.</p>
+      <p className="g-sub">Faturamento usa a data do atendimento; recebido usa a data do pagamento. Cada venda conta uma vez: o pacote na venda, e o fiado quando o cliente paga. O fechamento do caixa não conta como nova entrada.</p>
     </>
   )
 }
@@ -977,7 +988,7 @@ function Dashboard({ ctx }: { ctx: Ctx }) {
       <h3>Recebido por forma de pagamento</h3>
       {x.porForma.map((p) => <div className="g-record" key={p.forma}><span>{p.forma}</span><b className="g-money">{money(p.valor)}</b></div>)}
       {!x.porForma.length && <p className="g-sub">Nada recebido no mês.</p>}
-      <p className="g-sub">Faturamento, comissões e atendimentos pela data do atendimento; recebido pela data do pagamento. Lucro = faturamento − comissões − despesas.</p>
+      <p className="g-sub">Faturamento, comissões e atendimentos pela data do atendimento; recebido pela data do pagamento. Cada venda conta uma vez no faturamento: o pacote na venda, e o fiado quando o cliente paga. Lucro = faturamento − comissões − despesas.</p>
     </>
   )
 }
@@ -1076,41 +1087,52 @@ function AReceber({ ctx }: { ctx: Ctx }) {
 function Pacotes({ ctx }: { ctx: Ctx }) {
   const { d, ro } = ctx
   const [novo, setNovo] = useState(false)
+  const [editar, setEditar] = useState<string | null>(null)
   return (
     <>
       <h2>Pacotes</h2>
       {!ro && <button className="g-primary" onClick={() => setNovo(true)}>Vender pacote</button>}
-      <p className="g-sub">Compra e consumo são fatos distintos. A reserva na agenda não baixa crédito; o uso é registrado na comanda paga com "Pacote".</p>
+      <p className="g-sub">A venda conta no faturamento uma vez, pelo valor do pacote. No uso, a comanda paga com "Pacote" fica com o serviço zerado e só desconta a quantidade. A reserva na agenda não desconta.</p>
       {d.pacotes.map((p) => {
         const s = calc.saldoPacote(d, p.id)
         return (
           <div className={`g-record${p.status === 'Cancelado' ? ' off' : ''}`} key={p.id}>
             <span>{nome(d.clientes, p.clienteId)} · {p.nome}<small>Cabelo {s.restamCabelo}/{p.creditosCabelo} · Barba {s.restamBarba}/{p.creditosBarba} · vendido {br(p.vendidoEm)} · {money(p.valor)} · {p.status} · <SyncBadge s={p.sync} /></small></span>
-            {!ro && p.status === 'Ativo' && <span className="g-row"><button onClick={() => tentar(ctx, () => st.mudarStatusPacote(p.id, 'Encerrado'), 'Pacote encerrado.')}>Encerrar</button><button className="g-danger" onClick={() => tentar(ctx, () => st.mudarStatusPacote(p.id, 'Cancelado'), 'Pacote cancelado.')}>Cancelar</button></span>}
+            {!ro && p.status === 'Ativo' && <span className="g-row"><button onClick={() => setEditar(p.id)}>Editar</button><button onClick={() => tentar(ctx, () => st.mudarStatusPacote(p.id, 'Encerrado'), 'Pacote encerrado.')}>Encerrar</button><button className="g-danger" onClick={() => tentar(ctx, () => st.mudarStatusPacote(p.id, 'Cancelado'), 'Pacote cancelado.')}>Cancelar</button></span>}
           </div>
         )
       })}
       <Modal title="Vender pacote" open={novo} onClose={() => setNovo(false)}>{novo && <PacoteForm ctx={ctx} onDone={() => setNovo(false)} />}</Modal>
+      <Modal title="Editar pacote" open={!!editar} onClose={() => setEditar(null)}>{editar && <PacoteForm ctx={ctx} id={editar} onDone={() => setEditar(null)} />}</Modal>
     </>
   )
 }
-function PacoteForm({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
+function PacoteForm({ ctx, id, onDone }: { ctx: Ctx; id?: string; onDone: () => void }) {
   const { d } = ctx
-  const [f, setF] = useState({ clienteId: '', barbeiroId: d.barbeiros[0]?.id ?? '', nome: 'Pacote', creditosCabelo: '4', creditosBarba: '0', valor: '', pagamento: (formas(d, 'caixa')[0] ?? '') as Pagamento, vendidoEm: ctx.day })
+  const { naJanela, aviso } = useErroNaJanela(ctx)
+  const atual = d.pacotes.find((p) => p.id === id)
+  const [f, setF] = useState(atual ? {
+    clienteId: atual.clienteId, barbeiroId: atual.barbeiroId, nome: atual.nome, creditosCabelo: String(atual.creditosCabelo), creditosBarba: String(atual.creditosBarba),
+    valor: String(atual.valor), pagamento: atual.pagamento, vendidoEm: atual.vendidoEm,
+  } : { clienteId: '', barbeiroId: d.barbeiros[0]?.id ?? '', nome: 'Pacote', creditosCabelo: '4', creditosBarba: '0', valor: '', pagamento: (formas(d, 'caixa')[0] ?? '') as Pagamento, vendidoEm: ctx.day })
   return (
     <>
       <Field label="Cliente"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
       <Field label="Barbeiro (comissão da venda)"><select value={f.barbeiroId} onChange={(e) => setF({ ...f, barbeiroId: e.target.value })}>{options(d.barbeiros.map((b) => ({ v: b.id, l: b.nome })))}</select></Field>
       <Field label="Nome do pacote"><input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></Field>
       <div className="g-grid2">
-        <Field label="Créditos cabelo"><input type="number" min={0} value={f.creditosCabelo} onChange={(e) => setF({ ...f, creditosCabelo: e.target.value })} /></Field>
-        <Field label="Créditos barba"><input type="number" min={0} value={f.creditosBarba} onChange={(e) => setF({ ...f, creditosBarba: e.target.value })} /></Field>
+        <Field label="Quantidade de cabelo"><input type="number" min={0} value={f.creditosCabelo} onChange={(e) => setF({ ...f, creditosCabelo: e.target.value })} /></Field>
+        <Field label="Quantidade de barba"><input type="number" min={0} value={f.creditosBarba} onChange={(e) => setF({ ...f, creditosBarba: e.target.value })} /></Field>
         <Field label="Valor (R$)"><input type="number" min={0} step=".01" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></Field>
-        <Field label="Pagamento"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options([...formas(d, 'caixa'), ...(formas(d, 'todas').includes('Fiado') ? ['Fiado'] : [])].map((p) => ({ v: p, l: p })))}</select></Field>
+        <Field label="Pagamento"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options([...new Set([...formas(d, 'caixa', atual && atual.pagamento !== 'Fiado' ? atual.pagamento : undefined), ...(formas(d, 'todas', atual?.pagamento).includes('Fiado') ? ['Fiado'] : [])])].map((p) => ({ v: p, l: p })))}</select></Field>
       </div>
       <DateField label="Vendido em" value={f.vendidoEm} onChange={(v) => setF({ ...f, vendidoEm: v })} />
-      <PreviaTaxa valor={Number(f.valor) || 0} data={f.vendidoEm} taxa={calc.taxaDaForma(d, f.pagamento)} />
-      <button className="g-primary" onClick={() => { if (tentar(ctx, () => st.venderPacote({ ...f, creditosCabelo: Number(f.creditosCabelo), creditosBarba: Number(f.creditosBarba), valor: Number(f.valor) }), 'Pacote vendido.')) onDone() }}>Salvar venda</button>
+      <PreviaTaxa valor={Number(f.valor) || 0} data={f.vendidoEm} taxa={calc.taxaDaForma(d, f.pagamento, atual)} />
+      {aviso}
+      <button className="g-primary" onClick={() => {
+        const p = { ...f, creditosCabelo: Number(f.creditosCabelo), creditosBarba: Number(f.creditosBarba), valor: Number(f.valor) }
+        if (tentar(naJanela, () => (id ? st.editarPacote(id, p) : st.venderPacote(p)), id ? 'Pacote atualizado.' : 'Pacote vendido.')) onDone()
+      }}>{id ? 'Salvar pacote' : 'Salvar venda'}</button>
     </>
   )
 }
@@ -1239,8 +1261,8 @@ function Sincronizacao({ ctx }: { ctx: Ctx }) {
       )}
       <h3>Exportar</h3>
       <div className="g-actions">
-        <button onClick={() => baixar(`diario-${ano}.csv`, csv([['ID', 'Data', 'Cliente', 'Barbeiro', 'Serviço / Produto', 'Tipo', 'Valor (R$)', 'Forma de pagamento', 'Comissão (R$)', 'Líquido p/ barbearia (R$)', '% Comissão', 'Pago (R$)', 'Recebido em', 'ID da comanda', 'ID agenda', 'Operação', 'Taxa histórica'],
-          ...calc.diario(ctx.d).map((l) => [l.id, br(l.data), l.cliente, l.barbeiro, l.item, l.tipo, l.valor, l.pagamento, l.comissao, l.liquido, l.taxa, l.pago, l.recebidoEm ? br(l.recebidoEm) : '', l.comandaId, l.agendaId, l.operacao, l.taxaHistorica])]))}>Diário (CSV)</button>
+        <button onClick={() => baixar(`diario-${ano}.csv`, csv([['ID', 'Data', 'Cliente', 'Barbeiro', 'Serviço / Produto', 'Tipo', 'Valor (R$)', 'Forma de pagamento', 'Comissão (R$)', 'Líquido p/ barbearia (R$)', '% Comissão', 'Pago (R$)', 'Recebido em', 'ID da comanda', 'ID agenda', 'Operação', 'Taxa histórica', 'Faturado (R$)', 'Fiado (R$)'],
+          ...calc.diario(ctx.d).map((l) => [l.id, br(l.data), l.cliente, l.barbeiro, l.item, l.tipo, l.valor, l.pagamento, l.comissao, l.liquido, l.taxa, l.pago, l.recebidoEm ? br(l.recebidoEm) : '', l.comandaId, l.agendaId, l.operacao, l.taxaHistorica, l.faturado, l.fiado])]))}>Diário (CSV)</button>
         <button onClick={() => { const r = calc.resumoAno(ctx.d, ano); baixar(`resumo-${ano}.csv`, csv([['Mês', 'Bruto', 'Comissões', 'Despesas fixas', 'Despesas variáveis', 'Total despesas', 'Resultado', 'Margem', 'Recebido'], ...r.meses.map((m) => [MESES[m.mes - 1], m.bruto, m.comissoes, m.fixas, m.variaveis, m.despesas, m.resultado, calc.round2(m.margem * 100) + '%', m.recebido])])) }}>Resumo (CSV)</button>
         <button onClick={() => baixar(`despesas-${ano}.csv`, csv([['ID', 'Data', 'Categoria', 'Tipo', 'Descrição', 'Valor (R$)', 'Pagamento', 'Status', 'Nº da comanda'], ...ctx.d.despesas.map((x) => [x.id, br(x.data), x.categoria, x.tipo, x.descricao, x.valor, x.pagamento, x.status, ctx.d.comandas.find((c) => c.id === x.comandaId)?.numero ?? ''])]))}>Despesas (CSV)</button>
       </div>
