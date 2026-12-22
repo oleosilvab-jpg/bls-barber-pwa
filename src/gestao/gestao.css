@@ -157,3 +157,10 @@
 .g-slot.booked.feito .g-badge{color:#245b3c;border-color:#245b3c}
 .g-tag-encaixe{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:5px;background:#7d2436;color:#fff;font-size:.72rem;font-weight:700}
 .gestao .g-encaixe{background:#7d2436;color:#fff;border-color:#a8475b}
+/* Videoaulas dos assinantes */
+.g-aulas{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.gestao .g-aula{display:flex;flex-direction:column;gap:6px;padding:0 0 10px;text-align:left;border-color:var(--g-line);background:var(--g-row);color:var(--g-ink);overflow:hidden;font-weight:400}
+.g-aula img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
+.g-aula strong,.g-aula small{padding:0 10px;overflow-wrap:anywhere}
+.g-aula strong{color:var(--g-gold)}
+.g-aula small{color:var(--g-soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
