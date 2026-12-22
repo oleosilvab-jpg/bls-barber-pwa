@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import { deletePost, publishPost, showcaseUrl, type ShowcasePost } from '../../lib/showcase'
 import Modal from './Modal'
+import ProfileCard from './ProfileCard'
 
 type Pro = { id: string; display_name: string; user_id: string | null }
 
@@ -77,6 +78,7 @@ export default function MyShowcase({ org, professionalId }: { org: string; profe
       {error && !draft && !open && <p className="alert">{error}</p>}
       {pros?.length === 0 && !professionalId && !error && <p className="muted">Nenhum profissional ativo. Cadastre quem atende para publicar os trabalhos.</p>}
 
+      {chosen && (professionalId || pros!.length > 1) && <ProfileCard key={chosen} org={org} professionalId={chosen} />}
       {chosen && (
         <>
           <label className="btn primary">
