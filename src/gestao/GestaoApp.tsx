@@ -9,15 +9,16 @@ import { CATEGORIAS_POR_PERFIL, PAGAMENTOS_ESPECIAIS, PERFIS, TIPOS_FORMA } from
 import Parametros from './Parametros.tsx'
 import { HistoricoVisagismo, VisagismoComanda, useVisagismo } from './Visagismo.tsx'
 import { errorMessage } from '../lib/supabase'
+import Videoaulas from './Videoaulas.tsx'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
 import { Selo } from '../lib/icones'
 
-const PRINCIPAIS = ['Dashboard', 'Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config', 'Parâmetros'] as const
+const PRINCIPAIS = ['Dashboard', 'Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config', 'Parâmetros', 'Videoaulas'] as const
 const FINANCEIRO = ['Despesas', 'Entradas', 'Taxas', 'A receber', 'Pacotes', 'Estoque', 'Comissões', 'Metas', 'Dias do mês', 'Sincronização'] as const
 type Tela = (typeof PRINCIPAIS)[number] | (typeof FINANCEIRO)[number]
 const TELAS_BARBEIRO: Tela[] = ['Agenda', 'Comanda', 'Clientes', 'Comissões']
 const ICONES: Record<Tela, string> = {
-  Agenda: '📅', Comanda: '🧾', Clientes: '👥', Caixa: '💰', Resumo: '📋', Config: '⚙️', Parâmetros: '🎛️', Dashboard: '📊', Despesas: '💸', Entradas: '📥', Taxas: '💳',
+  Agenda: '📅', Comanda: '🧾', Clientes: '👥', Caixa: '💰', Resumo: '📋', Config: '⚙️', Parâmetros: '🎛️', Videoaulas: '🎬', Dashboard: '📊', Despesas: '💸', Entradas: '📥', Taxas: '💳',
   'A receber': '⏳', Pacotes: '🎟️', Estoque: '📦', Comissões: '✂️', Metas: '🎯', 'Dias do mês': '🗓️', Sincronização: '🔄',
 }
 
@@ -88,7 +89,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   // Parâmetros gravam no Supabase: só para o dono ou gestor de uma barbearia real (id do cadastro).
   const contaReal = !!orgId && /^[0-9a-f-]{36}$/i.test(orgId)
   const telasBarbeiro = TELAS_BARBEIRO.filter((t) => !permissoes || (t === 'Comissões' ? permissoes.view_own_commissions !== false : t === 'Clientes' ? permissoes.view_clients !== false : t === 'Comanda' ? permissoes.view_own_sales !== false : true))
-  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização') && (t !== 'Parâmetros' || (contaReal && papel !== 'barber' && !ro)))
+  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização') && (t !== 'Parâmetros' || (contaReal && papel !== 'barber' && !ro)) && (t !== 'Videoaulas' || (contaReal && papel !== 'barber')))
 
   const ctx: Ctx = {
     d, day, setDay, hoje, ro, papel, eu, orgId: contaReal ? orgId : undefined, voltarApp: abrirAgendamento && voltar ? () => { location.href = voltar } : undefined,
@@ -126,6 +127,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
     Resumo: () => <Resumo ctx={ctx} />,
     Config: () => <Config ctx={ctx} />,
     Parâmetros: () => (contaReal ? <Parametros orgId={orgId!} domicilio={d.config.perfil === 'domicilio'} say={ctx.say} /> : null),
+    Videoaulas: () => (contaReal ? <Videoaulas orgId={orgId!} /> : null),
     Dashboard: () => <Dashboard ctx={ctx} />,
     Despesas: () => <Despesas ctx={ctx} />,
     Entradas: () => <Entradas ctx={ctx} />,
