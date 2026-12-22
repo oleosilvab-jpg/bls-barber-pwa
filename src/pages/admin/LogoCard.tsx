@@ -46,7 +46,7 @@ export default function LogoCard({ org }: { org: string }) {
       <div className="row logo-row">
         <div className="logo-box">{url ? <img src={url} alt="Logo" /> : <span className="muted small">Sem logo</span>}</div>
         <div className="stack tight">
-          <p className="muted small">Aparece no canto superior do app, antes do nome. Use uma imagem quadrada (PNG, JPG ou WEBP, até 1 MB).</p>
+          <p className="muted small">Aparece no canto superior do app e para o cliente, ao lado do nome. Use uma imagem quadrada (PNG, JPG ou WEBP, até 1 MB).</p>
           <div className="actions">
             <label className={'btn small' + (busy ? ' disabled' : '')}>
               {busy ? 'Enviando…' : url ? 'Trocar logo' : 'Enviar logo'}

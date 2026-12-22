@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { addDays, brl, ehEncaixe, fmtPhone, fmtTime, localDateOf, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
+import { addDays, appointmentMessage, brl, ehEncaixe, fmtPhone, fmtTime, localDateOf, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
 import { errorMessage, supabase } from '../../lib/supabase'
+import BlockModal, { type Block } from './BlockModal'
 import ClientForm from './ClientForm'
+import { colunas, MIN_VISIVEL, trechoNoDia } from './dayLayout'
 import Modal from './Modal'
 
 // A comanda usa os dados da Gestão; carrega só quando abre.
@@ -12,11 +14,15 @@ type Appt = {
   id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; professional_id: string
   clients: { name: string; phone: string } | null; services: { name: string; price: number } | null
 }
-type Block = { starts_at: string; ends_at: string; professional_id: string | null; reason?: string | null }
 type Svc = { id: string; name: string; price: number; duration_minutes: number }
 type Client = { id: string; name: string; phone: string }
 
 const STEP = 30
+/** Altura de cada linha de 30 minutos (a mesma do .slot-row): o campo ocupa na tela o tempo que dura. */
+const ROW_PX = 64
+const px = (min: number) => (min / STEP) * ROW_PX
+/** Respiro entre um campo e o seguinte. */
+const VAO = 2
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
 const toHM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const minOf = (ts: string) => toMin(fmtTime(ts))
@@ -24,7 +30,8 @@ const minOf = (ts: string) => toMin(fmtTime(ts))
 /** comanda: a comanda abre numa janela da própria agenda; sem ela (onde não há Gestão), o agendamento é concluído direto. */
 type Props = { org: string; orgName?: string; professionalId?: string | null; canBook?: boolean; canChangeStatus?: boolean; comanda?: boolean }
 
-/** Agenda do dia em linhas de horário, conforme os horários de atendimento. Toque numa linha livre para agendar. */
+/** Agenda do dia em linhas de horário, conforme os horários de atendimento. Agendamentos e bloqueios preenchem do início ao fim.
+    Toque numa linha livre para agendar; no bloqueio, para desbloquear, editar ou encaixar. */
 export default function DayAgenda({ org, orgName, professionalId, canBook = true, canChangeStatus = true, comanda = false }: Props) {
   const [date, setDate] = useState(todayISO())
   const [pros, setPros] = useState<Pro[]>([])
@@ -36,6 +43,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
   const [booking, setBooking] = useState<{ time: string; fit: boolean } | null>(null)
   const [open, setOpenBruto] = useState<Appt | null>(null)
   const [moving, setMoving] = useState<{ date: string; time: string } | null>(null)
+  const [blockOpen, setBlockOpen] = useState<{ block: Block; time: string } | null>(null)
   const [comandaDe, setComandaDe] = useState<Appt | null>(null)
   const setOpen = (a: Appt | null) => { setOpenBruto(a); setMoving(null); setError(null) }
 
@@ -53,7 +61,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
       supabase.from('availability').select('start_time, end_time').eq('organization_id', org).eq('professional_id', pro).eq('weekday', weekdayOf(date)).eq('active', true),
       supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, professional_id, clients!appointments_client_id_fkey(name, phone), services!appointments_service_id_fkey(name, price)')
         .eq('organization_id', org).eq('professional_id', pro).gte('starts_at', from).lt('starts_at', to).in('status', ['pending', 'approved', 'completed']).order('starts_at'),
-      supabase.from('blocked_dates').select('starts_at, ends_at, professional_id').eq('organization_id', org).lt('starts_at', to).gt('ends_at', from),
+      supabase.from('blocked_dates').select('id, starts_at, ends_at, professional_id, reason').eq('organization_id', org).lt('starts_at', to).gt('ends_at', from),
     ])
     const err = av.error || ap.error || bl.error
     if (err) setError(errorMessage(err))
@@ -63,25 +71,38 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
   }, [org, pro, date])
   useEffect(() => { load() }, [load])
 
-  const rows = useMemo(() => {
-    if (!hours) return []
-    const starts = appts.map((a) => minOf(a.starts_at))
-    const lo = Math.min(...hours.map((h) => h.start), ...starts.map((m) => m - (m % STEP)))
-    const hi = Math.max(...hours.map((h) => h.end), ...appts.map((a) => minOf(a.starts_at) + a.duration_minutes))
-    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return []
+  const { rows, campos, faixas } = useMemo(() => {
+    const vazio = { rows: [], campos: [], faixas: [] }
+    if (!hours) return vazio
+    const itens = appts.map((a) => { const start = minOf(a.starts_at); return { a, start, end: start + a.duration_minutes } })
+    const lo = Math.min(...hours.map((h) => h.start), ...itens.map((x) => x.start - (x.start % STEP)))
+    const hi = Math.max(...hours.map((h) => h.end), ...itens.map((x) => x.end))
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return vazio
     const dayStart = new Date(spToIso(date, '00:00')).getTime()
-    const out = []
+    const rows: { m: number; inHours: boolean; past: boolean }[] = []
     for (let m = lo; m < hi; m += STEP) {
-      const here = appts.filter((a) => { const s = minOf(a.starts_at); return s >= m && s < m + STEP })
-      const busy = appts.some((a) => { const s = minOf(a.starts_at); return s < m && s + a.duration_minutes > m })
-      const t0 = dayStart + m * 60000, t1 = t0 + STEP * 60000
-      const blocked = blocks.some((b) => new Date(b.starts_at).getTime() < t1 && new Date(b.ends_at).getTime() > t0)
-      const inHours = hours.some((h) => m >= h.start && m < h.end)
-      const past = t1 <= Date.now()
-      out.push({ m, here, busy, blocked, inHours, past })
+      rows.push({ m, inHours: hours.some((h) => m >= h.start && m < h.end), past: dayStart + (m + STEP) * 60000 <= Date.now() })
     }
-    return out
+    const fimGrade = lo + rows.length * STEP
+
+    const trechos = blocks.map((b) => ({ b, ...trechoNoDia(b, dayStart) })).filter((t) => t.start < fimGrade && t.end > lo)
+    const colB = colunas(trechos), colA = colunas(itens)
+    const cruza = (x: { start: number; end: number }, t: { start: number; end: number }) => x.start < t.end && x.end > t.start
+    // Quem está em cima de um bloqueio (e quem divide o espaço com ele) deixa livre a lateral onde se lê "Bloqueado".
+    const sobreBloqueio = new Set(itens.flatMap((x, i) => trechos.some((t) => cruza(x, t)) ? [colA[i].grupo] : []))
+    const faixas = trechos.map((t, i) => {
+      const de = Math.max(t.start, lo), ate = Math.min(t.end, fimGrade)
+      return { ...t, ...colB[i], top: px(de - lo), height: px(ate - de) - VAO, estreito: itens.some((x) => cruza(x, t)) }
+    })
+    const campos = itens.map((x, i) => ({
+      ...x, ...colA[i], top: px(x.start - lo), height: px(Math.max(x.end - x.start, MIN_VISIVEL)) - VAO, recuo: sobreBloqueio.has(colA[i].grupo),
+    }))
+    return { rows, campos, faixas }
   }, [hours, appts, blocks, date])
+
+  const periodo = (t: { start: number; end: number; inteiro: boolean }) => t.inteiro ? 'dia inteiro' : `${toHM(t.start)} às ${t.end === 1440 ? '23:59' : toHM(t.end)}`
+  const abrirBloqueio = (t: { b: Block; start: number }, m: number) => setBlockOpen({ block: t.b, time: toHM(Math.max(m, t.start)) })
+  const blocoAberto = blockOpen && faixas.find((t) => t.b.id === blockOpen.block.id)
 
   async function setStatus(a: Appt, status: string) {
     const verbs: Record<string, string> = { rejected: 'recusar', cancelled: 'cancelar' }
@@ -134,27 +155,56 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
 
       <div className="slots-day">
         {rows.map((r) => {
-          // Toda linha abre o agendamento (inclusive horário passado, para controle da agenda).
-          const book = canBook ? () => setBooking({ time: toHM(r.m), fit: false }) : undefined
+          // Toda linha abre o agendamento (inclusive horário passado, para controle da agenda); linha bloqueada abre o bloqueio.
+          const bloqueio = faixas.find((t) => r.m >= t.start && r.m < t.end)
+          const book = bloqueio ? () => abrirBloqueio(bloqueio, r.m) : canBook ? () => setBooking({ time: toHM(r.m), fit: false }) : undefined
           return (
-            <div key={r.m} className={'slot-row' + (r.inHours ? '' : ' out') + (r.past ? ' past' : '') + (canBook ? ' bookable' : '')}
-              onClick={book} role={canBook ? 'button' : undefined} tabIndex={canBook ? 0 : undefined}
+            <div key={r.m} className={'slot-row' + (r.inHours ? '' : ' out') + (r.past ? ' past' : '') + (book ? ' bookable' : '')}
+              onClick={book} role={book ? 'button' : undefined} tabIndex={book ? 0 : undefined}
               onKeyDown={(e) => { if (book && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); book() } }}>
               <span className="slot-time">{toHM(r.m)}</span>
-              <div className="slot-body">
-                {r.here.map((a) => (
-                  <button key={a.id} className={'slot-appt ' + a.status + (ehEncaixe(a.notes) ? ' encaixe' : '')} onClick={(e) => { e.stopPropagation(); setOpen(a) }}>
-                    <strong>{fmtTime(a.starts_at)} · {a.clients?.name ?? 'Cliente'}{ehEncaixe(a.notes) && <span className="tag-encaixe">Encaixe</span>}</strong>
-                    <span className="small">{a.services?.name} · {a.duration_minutes} min · {STATUS_LABEL[a.status]}</span>
-                  </button>
-                ))}
-                {!r.here.length && r.busy && <span className="slot-busy">em atendimento</span>}
-                {!r.here.length && !r.busy && r.blocked && <span className="slot-busy">Folga / bloqueado</span>}
-              </div>
             </div>
           )
         })}
+        {rows.length > 0 && (
+          <div className="slot-layer">
+            {faixas.map((t) => (
+              <button key={t.b.id} className={'slot-block' + (t.estreito ? ' estreito' : '')} aria-label={`Bloqueado, ${periodo(t)}`}
+                style={{ top: t.top, height: t.height, left: `${(t.col / t.cols) * 100}%`, width: `calc(${100 / t.cols}% - ${VAO}px)` }}
+                onClick={(e) => {
+                  // O horário tocado vira a sugestão do encaixe (pelo teclado não há posição: usa o início do bloqueio).
+                  const y = e.detail ? e.clientY - e.currentTarget.getBoundingClientRect().top + t.top : t.top
+                  abrirBloqueio(t, rows[Math.min(rows.length - 1, Math.max(0, Math.floor(y / ROW_PX)))].m)
+                }}>
+                <strong>Bloqueado</strong>
+                <span className="small">{periodo(t)}{t.b.reason ? ` · ${t.b.reason}` : ''}</span>
+              </button>
+            ))}
+            {campos.map(({ a, start, end, top, height, col, cols, recuo }) => {
+              const base = recuo ? 'var(--slot-recuo)' : '0px'
+              // Campo estreito: a etiqueta desce para a segunda linha e a primeira fica toda para o nome.
+              const estreito = recuo || cols > 1
+              const tag = ehEncaixe(a.notes) && <span className="tag-encaixe">Encaixe</span>
+              return (
+                <button key={a.id} className={'slot-appt ' + a.status + (ehEncaixe(a.notes) ? ' encaixe' : '') + (end - start < STEP ? ' curto' : '') + (estreito ? ' estreito' : '')}
+                  style={{ top, height, left: `calc(${base} + (100% - ${base}) * ${col / cols})`, width: `calc((100% - ${base}) / ${cols} - ${VAO}px)` }}
+                  onClick={() => setOpen(a)}>
+                  <strong><span className="slot-nome">{fmtTime(a.starts_at)} · {a.clients?.name ?? 'Cliente'}</span>{!estreito && tag}</strong>
+                  <span className="small">{estreito && tag}{a.services?.name} · {a.duration_minutes} min · {STATUS_LABEL[a.status]}</span>
+                  {end - start >= 45 && <span className="small">até {toHM(end)}</span>}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
+
+      {blockOpen && (
+        <BlockModal block={blockOpen.block} title={`Bloqueado${blocoAberto ? ` · ${periodo(blocoAberto)}` : ''}`} time={blockOpen.time}
+          shared={!blockOpen.block.professional_id && pros.length > 1}
+          onFit={canBook ? () => { setBooking({ time: blockOpen.time, fit: true }); setBlockOpen(null) } : undefined}
+          onClose={() => setBlockOpen(null)} onSaved={() => { setBlockOpen(null); load() }} />
+      )}
 
       {open && (
         <Modal title={`${fmtTime(open.starts_at)} · ${open.clients?.name ?? 'Cliente'}`} onClose={() => setOpen(null)}>
@@ -190,7 +240,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
           )}
           {open.clients?.phone && (
             <div className="actions">
-              <a className="btn small" target="_blank" rel="noreferrer" href={whatsappLink(open.clients.phone, `Olá ${open.clients.name.split(' ')[0]}! Aqui é da ${orgName || 'barbearia'}, sobre o seu horário das ${fmtTime(open.starts_at)}.`)}>WhatsApp {fmtPhone(open.clients.phone)}</a>
+              <a className="btn small" target="_blank" rel="noreferrer" href={whatsappLink(open.clients.phone, appointmentMessage({ clientName: open.clients.name, orgName, proName: pros.find((p) => p.id === open.professional_id)?.display_name, startsAt: open.starts_at, service: open.services?.name }))}>WhatsApp {fmtPhone(open.clients.phone)}</a>
             </div>
           )}
         </Modal>

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { NavLink, Route, Routes, Link, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, NavLink, Route, Routes, Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth'
 import Home from './pages/Home'
 import Book from './pages/Book'
@@ -12,7 +12,7 @@ import Shops from './pages/Shops'
 import Showcase from './pages/Showcase'
 import ReviewForm from './pages/ReviewForm'
 import { postpone, postponed, useMyReviews, type MyReview } from './lib/reviews'
-import { resolveHostOrg, useOrg } from './lib/org'
+import { resolveHostOrg, useOrg, useOwnHost } from './lib/org'
 import { supabase } from './lib/supabase'
 import { displayName, logoUrl, useCatalog } from './lib/catalog'
 import { appOfUser, goToApp } from './lib/homeApp'
@@ -24,7 +24,10 @@ export default function App() {
   const nav = useNavigate()
   const org = useOrg()
   const { catalog } = useCatalog(org?.slug)
-  const brand = catalog?.branding ?? null
+  const ownHost = useOwnHost()
+  const { pathname } = useLocation()
+  // A lista de barbearias é da BLS: não usa as cores nem a marca da última barbearia aberta.
+  const brand = pathname === '/' && !ownHost ? null : catalog?.branding ?? null
   useEffect(() => {
     resolveHostOrg(async (host) => (await supabase.rpc('resolve_organization_host_v1', { p_hostname: host })).data as string | null)
   }, [])
@@ -47,12 +50,11 @@ export default function App() {
     if (session && back) { sessionStorage.removeItem(RETURN_KEY); nav(back, { replace: true }) }
   }, [session, nav])
   // Comanda finalizada: pede a avaliação ao cliente ao abrir o app (nunca no meio de um agendamento).
-  const { pathname } = useLocation()
   const reviews = useMyReviews(checked ? session?.user.id : undefined)
   const toReview = reviews.filter((r) => r.rating === null)
   const [asking, setAsking] = useState<MyReview | null>(null)
   useEffect(() => {
-    if (asking || !['/', '/conta'].includes(pathname)) return
+    if (asking || !['/', '/perfil', '/conta'].includes(pathname)) return
     const later = postponed()
     const next = reviews.find((r) => r.rating === null && !r.appointment_ids.some((id) => later.includes(id)))
     if (next) setAsking(next)
@@ -82,14 +84,15 @@ export default function App() {
       </header>
       <main className="content">
         <Routes>
-          <Route path="/" element={org ? <Home /> : <Shops />} />
+          <Route path="/" element={org && ownHost ? <Home /> : <Shops />} />
+          <Route path="/perfil" element={org ? <Home /> : <Navigate to="/" replace />} />
           <Route path="/barbearias" element={<Shops />} />
           <Route path="/agendar" element={org ? <Book /> : <Shops />} />
           <Route path="/vitrine" element={org ? <Showcase /> : <Shops />} />
           <Route path="/entrar" element={<Login />} />
           <Route path="/conta" element={<MyBookings reviews={reviews} onReview={setAsking} />} />
           <Route path="/painel/*" element={<Admin />} />
-          <Route path="*" element={<Home />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
       <nav className="tabbar">

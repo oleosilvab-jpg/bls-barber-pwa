@@ -59,7 +59,7 @@ export type ExpenseRow = { id: string; spent_on: string; category: string; kind:
 export function linhasComanda(o: OrderRow, c: Ctx): Linha[] {
   if (o.status !== 'finalizada') return []
   const primeiro = o.items.find((i) => i.kind === 'Serviço')?.id
-  const fiado = o.payment_method === 'Fiado'
+  const fiado = ['Fiado', 'Pacote', 'Parceria', 'Presente'].includes(o.payment_method) // não são entrada de dinheiro
   return o.items.map((it) => ({
     id: it.id,
     valores: (r) => [dataCel(o.attended_on), c.cliente(o.client_id), c.barbeiro(o.professional_id), it.name, it.kind, Number(it.amount), o.payment_method,
