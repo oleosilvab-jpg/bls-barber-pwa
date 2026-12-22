@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { NavLink, Route, Routes, Link, useNavigate } from 'react-router-dom'
+import { NavLink, Route, Routes, Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth'
 import Home from './pages/Home'
 import Book from './pages/Book'
@@ -9,6 +9,8 @@ import Admin from './pages/admin/Admin'
 import NewPassword from './pages/NewPassword'
 import { RETURN_KEY } from './pages/Login'
 import Shops from './pages/Shops'
+import ReviewForm from './pages/ReviewForm'
+import { postpone, postponed, useMyReviews, type MyReview } from './lib/reviews'
 import { resolveHostOrg, useOrg } from './lib/org'
 import { supabase } from './lib/supabase'
 import { displayName, logoUrl, useCatalog } from './lib/catalog'
@@ -44,6 +46,17 @@ export default function App() {
     const back = sessionStorage.getItem(RETURN_KEY)
     if (session && back) { sessionStorage.removeItem(RETURN_KEY); nav(back, { replace: true }) }
   }, [session, nav])
+  // Comanda finalizada: pede a avaliação ao cliente ao abrir o app (nunca no meio de um agendamento).
+  const { pathname } = useLocation()
+  const reviews = useMyReviews(checked ? session?.user.id : undefined)
+  const toReview = reviews.filter((r) => r.rating === null)
+  const [asking, setAsking] = useState<MyReview | null>(null)
+  useEffect(() => {
+    if (asking || !['/', '/conta'].includes(pathname)) return
+    const later = postponed()
+    const next = reviews.find((r) => r.rating === null && !r.appointment_ids.some((id) => later.includes(id)))
+    if (next) setAsking(next)
+  }, [reviews, pathname, asking])
   if (recovering) return <NewPassword />
   if (!ready) return <div className="app" />
   if (session && !checked) return <div className="app"><header className="topbar"><span className="brand"><Selo />BLS <span>Barber</span></span></header><main className="content"><div className="card skeleton" /></main></div>
@@ -73,7 +86,7 @@ export default function App() {
           <Route path="/barbearias" element={<Shops />} />
           <Route path="/agendar" element={org ? <Book /> : <Shops />} />
           <Route path="/entrar" element={<Login />} />
-          <Route path="/conta" element={<MyBookings />} />
+          <Route path="/conta" element={<MyBookings reviews={reviews} onReview={setAsking} />} />
           <Route path="/painel/*" element={<Admin />} />
           <Route path="*" element={<Home />} />
         </Routes>
@@ -81,9 +94,11 @@ export default function App() {
       <nav className="tabbar">
         <NavLink to="/" end><Ico i={ICO.inicio} />Início</NavLink>
         <NavLink to="/agendar"><Ico i={ICO.agendar} />Agendar</NavLink>
-        <NavLink to="/conta"><Ico i={ICO.meusHorarios} />Meus horários</NavLink>
+        <NavLink to="/conta"><Ico i={ICO.meusHorarios} />Meus horários{toReview.length > 0 && <span className="count" aria-label={`${toReview.length} para avaliar`}>{toReview.length}</span>}</NavLink>
         {isManager && <NavLink to="/painel"><Ico i={ICO.painel} />Painel</NavLink>}
       </nav>
+      {asking && <ReviewForm key={asking.appointment_ids[0]} visit={asking} onClose={() => setAsking(null)}
+        onLater={asking.rating === null ? () => { postpone(asking); setAsking(null) } : undefined} />}
     </div>
   )
 }

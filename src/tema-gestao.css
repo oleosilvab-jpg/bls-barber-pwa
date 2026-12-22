@@ -86,3 +86,20 @@ label.check { color: var(--text); }
 .badge.rejected, .badge.cancelled { background: transparent; }
 .modal { border-color: var(--gold); background: #14110b; border-radius: 8px; }
 .ico-big { font-size: 1.5rem; width: 1.6em; }
+
+/* Avaliações: estrelas do pedido ao cliente e da vitrine */
+.stars { white-space: nowrap; color: var(--line); letter-spacing: 1px; }
+.stars .on { color: var(--gold); }
+.stars-input { display: flex; justify-content: center; }
+.stars-input label { position: relative; padding: 2px 7px; font-size: 2.5rem; line-height: 1; color: #5a4e2e; cursor: pointer; border-radius: 6px; }
+.stars-input label.on { color: var(--gold); }
+.stars-input label:focus-within { outline: 2px solid #92dfc6; }
+.stars-input input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.stars-label { text-align: center; margin-top: 4px; }
+.reviews-total { display: flex; align-items: center; gap: 10px; }
+.reviews-total strong { font-size: 1.7rem; color: var(--gold); }
+.review-text { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-line { margin-top: 8px; }
+.card.to-review { border-color: var(--gold); }
+.tabbar a { position: relative; }
+.tabbar .count { position: absolute; top: 3px; left: calc(50% + 8px); background: var(--bad); color: #2b0f0b; }
