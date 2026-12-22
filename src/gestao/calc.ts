@@ -1,6 +1,6 @@
 // Motor de cálculo. Cada função reproduz uma fórmula do "Modelo de gestão BLS" (aba e célula indicadas).
 // Regra geral do modelo: Bruto usa a data do atendimento (Diário A); Recebido usa a data de pagamento (Diário L).
-import type { Dados, LinhaDiario, Comanda, FormaPagamento, ItemTipo, Pagamento, TaxaForma, TipoForma } from './types.ts'
+import type { Dados, Despesa, LinhaDiario, Comanda, FormaPagamento, ItemTipo, Pagamento, TaxaForma, TipoForma } from './types.ts'
 import { PAGAMENTOS_CAIXA, PAGAMENTOS_ESPECIAIS } from './types.ts'
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -28,9 +28,12 @@ export function taxaParaGravar(d: Dados, itemId: string, tipo: ItemTipo, barbeir
 
 export const totalComanda = (c: Pick<Comanda, 'itens'>) => sum(c.itens, (i) => Number(i.valor) || 0)
 
-/** Comanda C16: valor pago efetivo = 0 no fiado; em branco = total; senão o informado. */
+/** Fiado, Pacote, Parceria e Presente não são entrada de dinheiro (o pacote já entrou no caixa quando foi vendido). */
+export const semDinheiro = (pagamento: Pagamento | '') => PAGAMENTOS_ESPECIAIS.includes(pagamento)
+
+/** Comanda C16: valor pago efetivo = 0 no fiado e nas outras formas sem dinheiro; em branco = total; senão o informado. */
 export function pagoEfetivo(pagamento: Pagamento | '', informado: number | '' | null, total: number): number {
-  if (pagamento === 'Fiado') return 0
+  if (semDinheiro(pagamento)) return 0
   if (informado === '' || informado == null) return total
   return Number(informado)
 }
@@ -48,11 +51,11 @@ export function diario(d: Dados): LinhaDiario[] {
       const valor = round2(Number(it.valor) || 0)
       const taxa = taxaComissao(d, { itemId: it.itemId, tipo: it.tipo, barbeiroId: c.barbeiroId, operacao, taxaHistorica: it.taxaHistorica })
       const comissao = valor ? round2(valor * taxa) : 0 // H
-      const pago = c.pagamento === 'Fiado' ? 0 : valor // K: a comanda só fecha com pago = total, então cada item é pago integralmente
+      const pago = semDinheiro(c.pagamento) ? 0 : valor // K: a comanda só fecha com pago = total, então cada item é pago integralmente
       rows.push({
         id: it.id, data: c.data, cliente: nomeCli(c.clienteId), barbeiro: nomeBar(c.barbeiroId), item: it.nome, tipo: it.tipo,
         valor, pagamento: c.pagamento, comissao, liquido: round2(valor - comissao), taxa: valor ? taxa : 0, pago,
-        recebidoEm: c.pagamento === 'Fiado' ? null : c.recebidoEm, comandaId: c.id, agendaId: c.agendamentoId ?? '',
+        recebidoEm: semDinheiro(c.pagamento) ? null : c.recebidoEm, comandaId: c.id, agendaId: c.agendamentoId ?? '',
         operacao, taxaHistorica: it.taxaHistorica, barbeiroId: c.barbeiroId, clienteId: c.clienteId,
       })
     }
@@ -287,16 +290,36 @@ export function previsaoRecebimento(recebidoEm: string, dias: number) {
   return x.toISOString().slice(0, 10)
 }
 
-/** Relatório de taxas: comandas finalizadas no período (data de recebimento) em formas com taxa ou prazo. */
+/** Despesa que é taxa de forma de pagamento: só muda pelo lançamento que a gerou. */
+export const ehTaxa = (x: Pick<Despesa, 'comandaId' | 'pacoteId' | 'saldoId'>) => !!(x.comandaId || x.pacoteId || x.saldoId)
+export const nomeEntrada = (clienteId: string) => (clienteId ? 'Entrada de saldo' : 'Entrada avulsa')
+
+/** De onde veio a taxa, para mostrar na saída. */
+export function origemTaxa(d: Dados, x: Pick<Despesa, 'comandaId' | 'pacoteId' | 'saldoId'>) {
+  const c = d.comandas.find((i) => i.id === x.comandaId)
+  if (c) return { nome: c.numero ? `Comanda nº ${c.numero}` : 'Comanda', clienteId: c.clienteId, valor: c.pago, taxa: c.taxaForma?.taxa ?? 0 }
+  const p = d.pacotes.find((i) => i.id === x.pacoteId)
+  if (p) return { nome: 'Venda de pacote', clienteId: p.clienteId, valor: p.valor, taxa: p.taxaForma?.taxa ?? 0 }
+  const s = d.saldos.find((i) => i.id === x.saldoId)
+  if (s) return { nome: nomeEntrada(s.clienteId), clienteId: s.clienteId, valor: s.valor, taxa: s.taxaForma?.taxa ?? 0 }
+  return undefined
+}
+
+/** Relatório de taxas do período (data de recebimento): comandas, vendas de pacote e entradas de saldo em formas com taxa ou prazo. */
 export function relatorioTaxas(d: Dados, ini: string, fimExclusivo: string) {
-  const linhas = d.comandas
-    .filter((c) => c.status === 'finalizada' && c.taxaForma && between(c.recebidoEm, ini, fimExclusivo))
-    .map((c) => {
-      const t = c.taxaForma!
-      const taxa = valorTaxa(c.pago, t)
-      return { comanda: c, forma: t.forma, pct: t.taxa, dias: t.dias, valor: c.pago, taxa, liquido: round2(c.pago - taxa), previsao: previsaoRecebimento(c.recebidoEm!, t.dias) }
+  type Origem = { id: string; origem: string; numero?: number; comandaId?: string; clienteId: string; data: string | null; valor: number; t?: TaxaForma }
+  const origens: Origem[] = [
+    ...d.comandas.filter((c) => c.status === 'finalizada').map((c) => ({ id: c.id, origem: 'Comanda', numero: c.numero, comandaId: c.id, clienteId: c.clienteId, data: c.recebidoEm, valor: c.pago, t: c.taxaForma })),
+    ...d.pacotes.filter((p) => p.status !== 'Cancelado').map((p) => ({ id: p.id, origem: 'Venda de pacote', clienteId: p.clienteId, data: p.vendidoEm, valor: p.valor, t: p.taxaForma })),
+    ...d.saldos.filter((s) => s.status === 'ativo' && s.tipo === 'Entrada').map((s) => ({ id: s.id, origem: nomeEntrada(s.clienteId), clienteId: s.clienteId, data: s.data, valor: s.valor, t: s.taxaForma })),
+  ]
+  const linhas = origens
+    .filter((o) => o.t && between(o.data, ini, fimExclusivo))
+    .map(({ t, data, ...o }) => {
+      const taxa = valorTaxa(o.valor, t)
+      return { ...o, data: data!, forma: t!.forma, pct: t!.taxa, dias: t!.dias, taxa, liquido: round2(o.valor - taxa), previsao: previsaoRecebimento(data!, t!.dias) }
     })
-    .sort((a, b) => a.comanda.recebidoEm!.localeCompare(b.comanda.recebidoEm!) || (a.comanda.numero ?? 0) - (b.comanda.numero ?? 0))
+    .sort((a, b) => a.data.localeCompare(b.data) || (a.numero ?? 0) - (b.numero ?? 0))
   const soma = (xs: typeof linhas) => ({ vendas: xs.length, valor: sum(xs, (x) => x.valor), taxa: sum(xs, (x) => x.taxa), liquido: sum(xs, (x) => x.liquido) })
   const porForma = [...new Set(linhas.map((l) => l.forma))].map((forma) => ({ forma, ...soma(linhas.filter((l) => l.forma === forma)) }))
   return { linhas, porForma, total: soma(linhas) }

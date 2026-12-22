@@ -97,3 +97,51 @@ test('numeração: antigas pela ordem de criação, repetidas corrigidas, busca 
   assert.equal(c.buscarComandas(y, 'exemplo a').length, 12)
   assert.equal(c.buscarComandas(y, '99').length, 0)
 })
+
+test('comanda no fiado ou no pacote: sem entrada de dinheiro e sem taxa', () => {
+  st.salvarCondicaoForma('Pix', { taxa: 0.01 })
+  for (const p of [{ pagamento: 'Fiado' }, { pagamento: 'Pacote', clienteId: 'cli-c', pacoteId: 'demo-p1' }, { pagamento: 'Presente' }]) {
+    const id = st.finalizarComanda(form(p))
+    assert.equal(taxas(id).length, 0)
+    assert.equal(comanda(id).pago, 0)
+  }
+  assert.equal(c.saldoPacote(d(), 'demo-p1').restamCabelo, 3)
+  const k = c.caixaDia(d(), DIA)
+  assert.deepEqual([k.recebido, k.saidas, k.fiado], [0, 0, 76])
+})
+
+test('comanda antiga paga com pacote e gravada como recebida também sai do caixa', () => {
+  const y = dadosDemo()
+  y.comandas.push({ ...y.comandas[0], id: 'velha', numero: 9, pagamento: 'Pacote', data: DIA, recebidoEm: DIA })
+  assert.equal(c.caixaDia(y, DIA).recebido, 0)
+})
+
+test('venda de pacote no cartão entra no caixa com taxa; cancelar tira a taxa', () => {
+  st.venderPacote({ clienteId: 'cli-a', barbeiroId: 'bar-a', nome: 'Pacote', creditosCabelo: 4, creditosBarba: 0, vendidoEm: DIA, valor: 200, pagamento: CREDITO })
+  const p = d().pacotes.at(-1)!
+  const t = () => d().despesas.find((x) => x.pacoteId === p.id)!
+  assert.deepEqual([t().valor, t().descricao, t().status], [7, 'Taxa de cartão de crédito', 'ativa'])
+  assert.deepEqual([c.caixaDia(d(), DIA).recebido, c.caixaDia(d(), DIA).saidas], [200, 7])
+  assert.equal(c.origemTaxa(d(), t())?.nome, 'Venda de pacote')
+  assert.throws(() => st.cancelarDespesa(t().id), /outro lançamento/)
+  st.mudarStatusPacote(p.id, 'Encerrado')
+  assert.equal(t().status, 'ativa')
+  st.mudarStatusPacote(p.id, 'Cancelado')
+  assert.equal(t().status, 'cancelada')
+})
+
+test('pagamento de fiado no cartão entra no caixa com taxa; estornar tira a taxa; saída de saldo não tem taxa', () => {
+  st.finalizarComanda(form({ pagamento: 'Fiado' }))
+  st.movimentarSaldo({ clienteId: 'cli-a', data: DIA, tipo: 'Entrada', valor: 76, pagamento: CREDITO, motivo: '' })
+  const m = d().saldos.at(-1)!
+  const t = () => d().despesas.find((x) => x.saldoId === m.id)!
+  assert.deepEqual([t().valor, t().status], [2.66, 'ativa'])
+  assert.equal(c.saldoCliente(d(), 'cli-a'), 0) // o cliente quita o valor cheio
+  const r = c.relatorioTaxas(d(), '2030-05-01', '2030-06-01')
+  assert.deepEqual([r.linhas[0].origem, r.total.taxa], ['Entrada de saldo', 2.66])
+  st.cancelarMovimentoSaldo(m.id)
+  assert.equal(t().status, 'cancelada')
+  const n = d().despesas.length
+  st.movimentarSaldo({ clienteId: 'cli-a', data: DIA, tipo: 'Saída', valor: 5, pagamento: null, motivo: 'uso' })
+  assert.equal(d().despesas.length, n)
+})

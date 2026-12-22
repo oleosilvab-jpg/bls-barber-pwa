@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import './gestao.css'
 import * as calc from './calc.ts'
 import * as st from './store.ts'
-import type { Dados, FormaPagamento, Pagamento, Papel, Perfil, PermissoesBarbeiro, Ponte, TipoForma } from './types.ts'
+import type { Dados, FormaPagamento, Pagamento, Papel, Perfil, PermissoesBarbeiro, Ponte, TaxaForma, TipoForma } from './types.ts'
 import { CATEGORIAS_POR_PERFIL, PAGAMENTOS_ESPECIAIS, PERFIS, TIPOS_FORMA } from './types.ts'
 import Parametros from './Parametros.tsx'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
@@ -370,8 +370,7 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
   const atual = d.comandas.find((c) => c.id === form.id)
   const [salvando, setSalvando] = useState(false)
   const falta = st.faltaParaFinalizar(form)
-  const taxa = calc.taxaDaForma(d, form.pagamento, atual)
-  const vTaxa = calc.valorTaxa(pagoEf, taxa)
+  const semDinheiro = calc.semDinheiro(form.pagamento)
   const [cancel, setCancel] = useState(false)
   const [motivo, setMotivo] = useState('')
   const tipoDe = (itemId: string) => d.catalogo.find((c) => c.id === itemId)?.tipo
@@ -406,10 +405,10 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
         })}
       </div>
       <div className="g-actions"><button onClick={() => add('Serviço')}>+ serviço</button><button onClick={() => add('Produto')}>+ produto</button><button onClick={() => add('Gorjeta')}>+ gorjeta</button></div>
-      <Metrics items={[['Total', total], ['Pago efetivo', pagoEf], ['Diferença pago − itens', calc.round2(pagoEf - total)]]} />
+      <Metrics items={[['Total', total], ['Pago efetivo', pagoEf], ['Diferença pago − itens', semDinheiro && form.pagamento !== 'Fiado' ? 0 : calc.round2(pagoEf - total)]]} />
       <div className="g-grid2">
         <Field label="Forma de pagamento"><select value={form.pagamento} onChange={(e) => set({ pagamento: e.target.value as Pagamento })}>{options(formas(d, 'todas', form.pagamento).map((p) => ({ v: p, l: p })), '')}</select></Field>
-        <Field label="Valor pago (R$)"><input type="number" min={0} step=".01" placeholder="Em branco = total" disabled={form.pagamento === 'Fiado'} value={form.pagoInformado} onChange={(e) => set({ pagoInformado: e.target.value === '' ? '' : Number(e.target.value) })} /></Field>
+        <Field label="Valor pago (R$)"><input type="number" min={0} step=".01" placeholder="Em branco = total" disabled={semDinheiro} value={form.pagoInformado} onChange={(e) => set({ pagoInformado: e.target.value === '' ? '' : Number(e.target.value) })} /></Field>
       </div>
       {form.pagamento === 'Pacote' && (
         <div className="g-grid2">
@@ -419,9 +418,10 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
           <Field label="Crédito usado"><select value={form.usoPacote} onChange={(e) => set({ usoPacote: e.target.value as 'cabelo' | 'barba' })}><option value="cabelo">Cabelo</option><option value="barba">Barba</option></select></Field>
         </div>
       )}
-      {form.pagamento !== 'Fiado' && <DateField label="Recebido em" value={form.recebidoEm} onChange={(v) => set({ recebidoEm: v })} />}
-      {taxa && <p className="g-evidence">{taxa.taxa > 0 ? `${calc.nomeTaxa(taxa)}: ${pctTaxa(taxa.taxa)} = ${money(vTaxa)} · líquido ${money(calc.round2(pagoEf - vTaxa))} · ` : ''}{form.recebidoEm ? `cai na conta em ${br(calc.previsaoRecebimento(form.recebidoEm, taxa.dias))}` : ''}</p>}
+      {!semDinheiro && <DateField label="Recebido em" value={form.recebidoEm} onChange={(v) => set({ recebidoEm: v })} />}
+      <PreviaTaxa valor={pagoEf} data={form.recebidoEm} taxa={calc.taxaDaForma(d, form.pagamento, atual)} />
       {form.pagamento === 'Fiado' && <p className="g-sub">Fiado não entra no caixa: fica em A receber até a entrada de saldo do cliente.</p>}
+      {semDinheiro && form.pagamento !== 'Fiado' && <p className="g-sub">{form.pagamento} não entra no caixa como dinheiro{form.pagamento === 'Pacote' ? ': usa um crédito do pacote, que já foi pago na venda' : ''}.</p>}
       {falta.length > 0 && <p className="g-status err" role="alert">Para finalizar, falta: {falta.join('; ')}.</p>}
       <div className="g-actions">
         {form.agendamentoId && <button className="g-primary" disabled={salvando} onClick={async () => {
@@ -523,6 +523,7 @@ function FichaCliente({ ctx, id, podeMovimentar, podeEditar }: { ctx: Ctx; id: s
           {mov === 'Entrada'
             ? <Field label="Forma"><select value={forma} onChange={(e) => setForma(e.target.value as Pagamento)}>{options(formas(d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
             : <Field label="Motivo"><input value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Field>}
+          {mov === 'Entrada' && <PreviaTaxa valor={Number(v) || 0} data={ctx.day} taxa={calc.taxaDaForma(d, forma)} />}
           <p className="g-sub">Data: {br(ctx.day)}. {mov === 'Entrada' ? 'Entra no caixa do dia e abate o fiado.' : 'Reduz o saldo do cliente.'}</p>
           <button className="g-primary" onClick={() => { if (tentar(ctx, () => st.movimentarSaldo({ clienteId: id, data: ctx.day, tipo: mov, valor: Number(v), pagamento: mov === 'Entrada' ? forma : null, motivo }), 'Saldo atualizado.')) { setMov(null); setV(''); setMotivo('') } }}>Confirmar</button>
         </div>
@@ -541,12 +542,12 @@ export function Caixa({ ctx, app = false }: { ctx: Ctx; app?: boolean }) {
   const k = calc.caixaDia(d, day)
   const [lancar, setLancar] = useState<'entrada' | 'saida' | 'despesa' | null>(null)
   const [conf, setConf] = useState(false)
-  const recebidas = d.comandas.filter((c) => c.status === 'finalizada' && c.recebidoEm === day)
-  const fiados = d.comandas.filter((c) => c.status === 'finalizada' && c.pagamento === 'Fiado' && c.data === day)
+  const recebidas = d.comandas.filter((c) => c.status === 'finalizada' && c.recebidoEm === day && !calc.semDinheiro(c.pagamento))
+  const fiados = d.comandas.filter((c) => c.status === 'finalizada' && calc.semDinheiro(c.pagamento) && c.data === day) // e pacote, parceria e presente
   const canceladas = d.comandas.filter((c) => c.status === 'cancelada' && c.data === day)
   const entradas = d.saldos.filter((s) => s.tipo === 'Entrada' && s.data === day)
   const pacotes = d.pacotes.filter((p) => p.vendidoEm === day && p.status !== 'Cancelado' && p.pagamento !== 'Fiado')
-  const desp = d.despesas.filter((x) => x.data === day && !(x.comandaId && x.status === 'cancelada')) // a taxa estornada segue a comanda
+  const desp = d.despesas.filter((x) => x.data === day && !(calc.ehTaxa(x) && x.status === 'cancelada')) // a taxa estornada segue o lançamento
   const semEntradas = !recebidas.length && !entradas.length && !fiados.length && !pacotes.length
   return (
     <>
@@ -578,16 +579,16 @@ export function Caixa({ ctx, app = false }: { ctx: Ctx; app?: boolean }) {
       {pacotes.map((p) => <div className="g-record" key={p.id}><span>{nome(d.clientes, p.clienteId)}<small>Venda de pacote · {p.pagamento} · <SyncBadge s={p.sync} /></small></span><b className="g-money">{money(p.valor)}</b></div>)}
       {fiados.map((c) => (
         <div className="g-record" key={c.id}>
-          <button disabled={ro} onClick={() => ctx.abrirComanda({ comandaId: c.id })}>{nome(d.clientes, c.clienteId)}<small>{numCmd(c)} · Fiado · não entra no recebido · <SyncBadge s={c.sync} /></small></button>
-          <b className="g-money g-neg">{money(calc.totalComanda(c))}</b>
+          <button disabled={ro} onClick={() => ctx.abrirComanda({ comandaId: c.id })}>{nome(d.clientes, c.clienteId)}<small>{numCmd(c)} · {c.pagamento} · não entra no recebido · <SyncBadge s={c.sync} /></small></button>
+          <b className={`g-money${c.pagamento === 'Fiado' ? ' g-neg' : ''}`}>{money(calc.totalComanda(c))}</b>
         </div>
       ))}
       {app && semEntradas && <p className="g-sub">Nenhuma entrada neste dia.</p>}
       {app && <h3>Saídas</h3>}
       {desp.map((x) => (
         <div className={`g-record${x.status !== 'ativa' ? ' off' : ''}`} key={x.id}>
-          <span>{x.descricao}<small>{x.comandaId ? <ObsTaxa ctx={ctx} comandaId={x.comandaId} /> : <>{x.categoria} · {x.pagamento}</>} · <SyncBadge s={x.sync} /></small></span>
-          <span className="g-row"><b className="g-money">−{money(x.valor)}</b>{x.comandaId && !ro && <button onClick={() => ctx.abrirComanda({ comandaId: x.comandaId })}>Ver comanda</button>}{app && !ro && !x.comandaId && x.status === 'ativa' && <button className="g-danger" onClick={() => tentar(ctx, () => st.cancelarDespesa(x.id), 'Saída estornada.')}>Estornar</button>}</span>
+          <span>{x.descricao}<small>{calc.ehTaxa(x) ? <ObsTaxa ctx={ctx} x={x} /> : <>{x.categoria} · {x.pagamento}</>} · <SyncBadge s={x.sync} /></small></span>
+          <span className="g-row"><b className="g-money">−{money(x.valor)}</b>{x.comandaId && !ro && <button onClick={() => ctx.abrirComanda({ comandaId: x.comandaId })}>Ver comanda</button>}{app && !ro && !calc.ehTaxa(x) && x.status === 'ativa' && <button className="g-danger" onClick={() => tentar(ctx, () => st.cancelarDespesa(x.id), 'Saída estornada.')}>Estornar</button>}</span>
         </div>
       ))}
       {app && !desp.length && <p className="g-sub">Nenhuma saída neste dia.</p>}
@@ -612,11 +613,17 @@ export function Caixa({ ctx, app = false }: { ctx: Ctx; app?: boolean }) {
 }
 
 /** Dentro de uma janela, o erro aparece nela mesma (a mensagem da tela fica atrás). */
-/** Observação da saída de taxa: número da comanda, cliente e a conta (percentual × valor pago). */
-function ObsTaxa({ ctx, comandaId }: { ctx: Ctx; comandaId: string }) {
-  const c = ctx.d.comandas.find((x) => x.id === comandaId)
-  if (!c) return <>Comanda não encontrada</>
-  return <>{numCmd(c)} · {nome(ctx.d.clientes, c.clienteId)} · {pctTaxa(c.taxaForma?.taxa ?? 0)} de {money(c.pago)}</>
+/** Observação da saída de taxa: de onde veio (número da comanda, pacote ou entrada), cliente e a conta. */
+function ObsTaxa({ ctx, x }: { ctx: Ctx; x: Dados['despesas'][number] }) {
+  const o = calc.origemTaxa(ctx.d, x)
+  if (!o) return <>Lançamento não encontrado</>
+  return <>{o.nome}{o.clienteId ? ` · ${nome(ctx.d.clientes, o.clienteId)}` : ''} · {pctTaxa(o.taxa)} de {money(o.valor)}</>
+}
+/** Prévia da taxa e do dia em que o dinheiro cai na conta, embaixo da forma de pagamento. */
+function PreviaTaxa({ valor, data, taxa }: { valor: number; data: string; taxa?: TaxaForma }) {
+  if (!taxa) return null
+  const v = calc.valorTaxa(valor, taxa)
+  return <p className="g-evidence">{taxa.taxa > 0 ? `${calc.nomeTaxa(taxa)}: ${pctTaxa(taxa.taxa)} = ${money(v)} · líquido ${money(calc.round2(valor - v))} · ` : ''}{data ? `cai na conta em ${br(calc.previsaoRecebimento(data, taxa.dias))}` : ''}</p>
 }
 
 function useErroNaJanela(ctx: Ctx) {
@@ -638,6 +645,7 @@ function EntradaForm({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
         <Field label="Valor (R$)"><input type="number" inputMode="decimal" min=".01" step=".01" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></Field>
         <Field label="Forma"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options(formas(d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
       </div>
+      <PreviaTaxa valor={Number(f.valor) || 0} data={day} taxa={calc.taxaDaForma(d, f.pagamento)} />
       <Field label="Cliente (opcional, abate o fiado)"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), 'Sem cliente')}</select></Field>
       {aviso}
       <button className="g-primary" onClick={() => { if (tentar(naJanela, () => st.movimentarSaldo({ clienteId: f.clienteId, data: day, tipo: 'Entrada', valor: Number(f.valor), pagamento: f.pagamento, motivo: f.motivo.trim() }), 'Entrada registrada.')) onDone() }}>Salvar entrada</button>
@@ -977,7 +985,7 @@ function Dashboard({ ctx }: { ctx: Ctx }) {
 function Despesas({ ctx }: { ctx: Ctx }) {
   const m = useMes(ctx)
   const [novo, setNovo] = useState(false)
-  const lista = ctx.d.despesas.filter((x) => x.data >= m.ini && x.data < m.fim && !(x.comandaId && x.status === 'cancelada')).sort((a, b) => a.data.localeCompare(b.data))
+  const lista = ctx.d.despesas.filter((x) => x.data >= m.ini && x.data < m.fim && !(calc.ehTaxa(x) && x.status === 'cancelada')).sort((a, b) => a.data.localeCompare(b.data))
   const r = calc.resumoMes(ctx.d, m.mes, m.ano)
   return (
     <>
@@ -987,8 +995,8 @@ function Despesas({ ctx }: { ctx: Ctx }) {
       {!ctx.ro && <button className="g-primary" onClick={() => setNovo(true)}>+ despesa</button>}
       {lista.map((x) => (
         <div className={`g-record${x.status !== 'ativa' ? ' off' : ''}`} key={x.id}>
-          <span>{br(x.data)} · {x.descricao}<small>{x.comandaId ? <ObsTaxa ctx={ctx} comandaId={x.comandaId} /> : <>{x.categoria} · {x.tipo} · {x.pagamento}</>} · <SyncBadge s={x.sync} /></small></span>
-          <span className="g-row"><b className="g-money">{money(x.valor)}</b>{x.comandaId && !ctx.ro && <button onClick={() => ctx.abrirComanda({ comandaId: x.comandaId })}>Ver comanda</button>}{!ctx.ro && !x.comandaId && x.status === 'ativa' && <button className="g-danger" onClick={() => tentar(ctx, () => st.cancelarDespesa(x.id), 'Despesa cancelada. O registro fica no histórico.')}>Cancelar</button>}</span>
+          <span>{br(x.data)} · {x.descricao}<small>{calc.ehTaxa(x) ? <ObsTaxa ctx={ctx} x={x} /> : <>{x.categoria} · {x.tipo} · {x.pagamento}</>} · <SyncBadge s={x.sync} /></small></span>
+          <span className="g-row"><b className="g-money">{money(x.valor)}</b>{x.comandaId && !ctx.ro && <button onClick={() => ctx.abrirComanda({ comandaId: x.comandaId })}>Ver comanda</button>}{!ctx.ro && !calc.ehTaxa(x) && x.status === 'ativa' && <button className="g-danger" onClick={() => tentar(ctx, () => st.cancelarDespesa(x.id), 'Despesa cancelada. O registro fica no histórico.')}>Cancelar</button>}</span>
         </div>
       ))}
       {!lista.length && <p className="g-sub">Nenhuma despesa no mês.</p>}
@@ -1010,7 +1018,7 @@ function Entradas({ ctx }: { ctx: Ctx }) {
       <h3>Lançamentos recebidos no dia</h3>
       <div className="g-scroll"><table className="g-table"><thead><tr><th>Cliente</th><th>Barbeiro</th><th>Serviço / Produto</th><th>Pagamento</th><th className="n">Valor</th></tr></thead>
         <tbody>{e.linhas.map((l) => <tr key={l.id}><td>{l.cliente}</td><td>{l.barbeiro}</td><td>{l.item}</td><td>{l.pagamento}</td><td className="n">{money(l.pago)}</td></tr>)}</tbody></table></div>
-      <p className="g-sub">Só somam pagamentos efetivos na data do recebimento. Fiado não entra aqui.</p>
+      <p className="g-sub">Só somam pagamentos efetivos na data do recebimento. Fiado e uso de pacote não entram aqui.</p>
     </>
   )
 }
@@ -1026,22 +1034,22 @@ function Taxas({ ctx }: { ctx: Ctx }) {
       <h2>Taxas de pagamento</h2>
       <MesBar ano={m.ano} mes={m.mes} set={m.set} />
       <Metrics items={[['Vendido', r.total.valor], ['Taxas descontadas', r.total.taxa], ['Líquido', r.total.liquido], ['Ainda vai cair na conta', aCair]]} />
-      {!r.linhas.length && <p className="g-sub">Nenhuma comanda com taxa neste mês. Cadastre a taxa e os dias em Config, Formas de pagamento.</p>}
+      {!r.linhas.length && <p className="g-sub">Nenhum recebimento com taxa neste mês. Cadastre a taxa e os dias em Config, Formas de pagamento.</p>}
       {r.linhas.length > 0 && <>
         <h3>Por forma de pagamento</h3>
-        <div className="g-scroll"><table className="g-table"><thead><tr><th>Forma</th><th className="n">Comandas</th><th className="n">Vendido</th><th className="n">Taxa</th><th className="n">Líquido</th></tr></thead>
+        <div className="g-scroll"><table className="g-table"><thead><tr><th>Forma</th><th className="n">Vendas</th><th className="n">Vendido</th><th className="n">Taxa</th><th className="n">Líquido</th></tr></thead>
           <tbody>
             {r.porForma.map((f) => <tr key={f.forma}><td>{f.forma}</td><td className="n">{f.vendas}</td><td className="n">{money(f.valor)}</td><td className="n">{money(f.taxa)}</td><td className="n">{money(f.liquido)}</td></tr>)}
             <tr className="t"><td>Total</td><td className="n">{r.total.vendas}</td><td className="n">{money(r.total.valor)}</td><td className="n">{money(r.total.taxa)}</td><td className="n">{money(r.total.liquido)}</td></tr>
           </tbody></table></div>
-        <h3>Comanda por comanda</h3>
-        <div className="g-scroll"><table className="g-table"><thead><tr><th>Comanda</th><th>Data</th><th>Cliente</th><th>Forma</th><th className="n">Valor</th><th className="n">%</th><th className="n">Taxa</th><th className="n">Líquido</th><th>Cai na conta</th></tr></thead>
+        <h3>Lançamento por lançamento</h3>
+        <div className="g-scroll"><table className="g-table"><thead><tr><th>Origem</th><th>Data</th><th>Cliente</th><th>Forma</th><th className="n">Valor</th><th className="n">%</th><th className="n">Taxa</th><th className="n">Líquido</th><th>Cai na conta</th></tr></thead>
           <tbody>{r.linhas.map((l) => (
-            <tr key={l.comanda.id}><td><button disabled={ro} aria-label={`Abrir ${numCmd(l.comanda)}`} onClick={() => ctx.abrirComanda({ comandaId: l.comanda.id })}>nº {l.comanda.numero}</button></td><td>{br(l.comanda.recebidoEm)}</td><td>{nome(d.clientes, l.comanda.clienteId)}</td><td>{l.forma}</td>
+            <tr key={l.id}><td>{l.comandaId ? <button disabled={ro} aria-label={`Abrir ${numCmd(l)}`} onClick={() => ctx.abrirComanda({ comandaId: l.comandaId })}>nº {l.numero}</button> : l.origem}</td><td>{br(l.data)}</td><td>{nome(d.clientes, l.clienteId)}</td><td>{l.forma}</td>
               <td className="n">{money(l.valor)}</td><td className="n">{pctTaxa(l.pct)}</td><td className="n">{money(l.taxa)}</td><td className="n">{money(l.liquido)}</td><td>{br(l.previsao)}</td></tr>
           ))}</tbody></table></div>
       </>}
-      <p className="g-sub">Conta as comandas finalizadas pela data de recebimento. A taxa sai nas saídas do mesmo dia; a coluna “Cai na conta” soma os dias corridos cadastrados na forma.</p>
+      <p className="g-sub">Conta comandas finalizadas, vendas de pacote e entradas de saldo (pagamento de fiado), pela data de recebimento. A taxa sai nas saídas do mesmo dia; a coluna “Cai na conta” soma os dias corridos cadastrados na forma.</p>
     </>
   )
 }
@@ -1101,6 +1109,7 @@ function PacoteForm({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
         <Field label="Pagamento"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options([...formas(d, 'caixa'), ...(formas(d, 'todas').includes('Fiado') ? ['Fiado'] : [])].map((p) => ({ v: p, l: p })))}</select></Field>
       </div>
       <DateField label="Vendido em" value={f.vendidoEm} onChange={(v) => setF({ ...f, vendidoEm: v })} />
+      <PreviaTaxa valor={Number(f.valor) || 0} data={f.vendidoEm} taxa={calc.taxaDaForma(d, f.pagamento)} />
       <button className="g-primary" onClick={() => { if (tentar(ctx, () => st.venderPacote({ ...f, creditosCabelo: Number(f.creditosCabelo), creditosBarba: Number(f.creditosBarba), valor: Number(f.valor) }), 'Pacote vendido.')) onDone() }}>Salvar venda</button>
     </>
   )
