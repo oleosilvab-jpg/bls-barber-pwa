@@ -1,8 +1,8 @@
 import { supabase } from './supabase'
 
-/** salon = conta do BLS Salon PRO (o app do salão ainda não tem endereço próprio). */
+/** salon = conta do BLS Salon PRO (app próprio em /salon/). */
 export type AppKind = 'pro' | 'exclusive' | 'adm' | 'salon'
-export const APP_PATH: Record<Exclude<AppKind, 'salon'>, string> = { pro: '/barbearia/', exclusive: '/exclusive/', adm: '/adm/' }
+export const APP_PATH: Record<AppKind, string> = { pro: '/barbearia/', exclusive: '/exclusive/', adm: '/adm/', salon: '/salon/' }
 export const PRODUCT_LABEL: Record<AppKind, string> = { pro: 'BLS Barber PRO', exclusive: 'BLS Barber Exclusive', adm: 'BLS Barber ADM', salon: 'BLS Salon PRO' }
 
 type Product = 'barber_pro' | 'barber_exclusive' | 'salon_pro'
@@ -40,8 +40,7 @@ async function appFromOrgs(): Promise<AppKind | null> {
   return (org.account_kind ? org.account_kind === 'exclusive' : org.organization_type === 'solo') ? 'exclusive' : 'pro'
 }
 
-/** Abre o app certo da conta (troca de endereço, sem recarregar se já estiver nele). O Salon não tem app aqui. */
+/** Abre o app certo da conta (troca de endereço, sem recarregar se já estiver nele). */
 export function goToApp(kind: AppKind) {
-  if (kind === 'salon') return
   if (!location.pathname.startsWith(APP_PATH[kind].replace(/\/$/, ''))) location.replace(location.origin + APP_PATH[kind])
 }

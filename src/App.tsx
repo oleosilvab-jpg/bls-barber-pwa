@@ -39,8 +39,7 @@ export default function App() {
   useEffect(() => {
     if (!session) { setChecked(false); return }
     let alive = true
-    // Conta do Salon PRO não tem app aqui: segue no app do cliente (agendar em barbearia é livre para qualquer conta).
-    appOfUser().then((k) => { if (!alive) return; if (k && k !== 'salon') goToApp(k); else setChecked(true) })
+    appOfUser().then((k) => { if (!alive) return; if (k) goToApp(k); else setChecked(true) })
     return () => { alive = false }
   }, [session])
   useEffect(() => {
