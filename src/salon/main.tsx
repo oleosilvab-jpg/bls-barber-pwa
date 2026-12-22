@@ -4,12 +4,14 @@ import { HashRouter } from 'react-router-dom'
 import './salon.css'
 import SalonApp from './SalonApp'
 import { AuthProvider } from '../auth'
+import AvisoNovaVersao from '../lib/AvisoNovaVersao'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <HashRouter>
       <AuthProvider>
         <SalonApp />
+        <AvisoNovaVersao />
       </AuthProvider>
     </HashRouter>
   </StrictMode>,

@@ -130,3 +130,12 @@ table.s-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 [data-cap]::first-letter { text-transform: uppercase; }
 span[data-cap] { display: inline-block; }
+
+/* Aviso de versão nova (componente comum a todos os apps), nas cores do Salon: acima do menu de baixo e atrás das janelas */
+.nova-versao { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 80px); z-index: 15; max-width: 420px; margin: 0 auto;
+  display: flex; align-items: stretch; background: var(--grafite); color: var(--marfim); border-radius: 12px; box-shadow: 0 8px 24px rgba(31, 29, 27, .25); overflow: hidden; }
+.nova-versao button { background: none; border: 0; color: inherit; cursor: pointer; min-height: 0; }
+.nova-versao-ir { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 11px 16px; text-align: left; }
+.nova-versao-ir strong { color: var(--champagne); }
+.nova-versao-ir span { font-size: .88rem; }
+.nova-versao-x { width: 48px; font-size: 1.4rem; line-height: 1; }
