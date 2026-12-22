@@ -579,10 +579,10 @@ export function mesclarApp(app: AppLeitura) {
   const clientes = [...d.clientes]
   for (const c of app.clientes) {
     let i = clientes.findIndex((x) => x.appId === c.id || x.id === c.id)
-    if (i < 0 && digitos(c.telefone)) i = clientes.findIndex((x) => !x.appId && digitos(x.telefone) === digitos(c.telefone))
-    const novo = { appId: c.id, nome: c.nome, telefone: c.telefone, email: c.email, endereco: c.endereco }
-    if (i >= 0) clientes[i] = { ...clientes[i], ...novo, observacoes: clientes[i].observacoes || c.observacoes }
-    else clientes.push({ ...base, id: c.id, ativo: true, observacoes: c.observacoes, ...novo })
+    if (i < 0 && !c.excluido && digitos(c.telefone)) i = clientes.findIndex((x) => !x.appId && digitos(x.telefone) === digitos(c.telefone))
+    const novo = { appId: c.id, nome: c.nome, telefone: c.telefone, email: c.email, endereco: c.endereco, ativo: !c.excluido, excluido: c.excluido || undefined, obsApp: c.observacoes }
+    if (i >= 0) clientes[i] = { ...clientes[i], ...novo, observacoes: clientes[i].obsApp !== undefined && clientes[i].obsApp !== c.observacoes ? c.observacoes : clientes[i].observacoes || c.observacoes }
+    else clientes.push({ ...base, id: c.id, observacoes: c.observacoes, ...novo })
   }
   const idCli = (appId: string | null) => (appId ? clientes.find((x) => x.appId === appId)?.id ?? appId : '')
   const idBar = (appId: string | null) => (appId ? barbeiros.find((x) => x.appId === appId)?.id ?? appId : '')

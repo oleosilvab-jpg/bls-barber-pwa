@@ -297,7 +297,7 @@ function BookForm({ ctx, hora, id, barbeiroId, encaixe, onEncaixe, onDone }: { c
       {encaixe && <p className="g-evidence">Encaixe: entra na agenda mesmo se o horário já estiver ocupado ou bloqueado.</p>}
       {doApp && <p className="g-sub">Este agendamento está no app: aqui você muda o dia e o horário. Para trocar o cliente ou o serviço, cancele e agende de novo.</p>}
       <div className="g-grid2"><DateField label="Data" value={data} onChange={setData} /><Field label="Hora"><input type="time" value={h} onChange={(e) => setH(e.target.value)} /></Field></div>
-      <Field label="Cliente"><select disabled={doApp} value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome }))], 'Selecionar')}</select></Field>
+      <Field label="Cliente"><select disabled={doApp} value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...opcoesCliente(d, x?.clienteId)], 'Selecionar')}</select></Field>
       {cli === '__novo' && <div className="g-grid2"><Field label="Nome do cliente"><input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} /></Field><Field label="WhatsApp"><input inputMode="tel" value={novo.tel} onChange={(e) => setNovo({ ...novo, tel: e.target.value })} /></Field></div>}
       {d.config.perfil === 'equipe' && d.barbeiros.filter((b) => b.ativo).length > 1 && ctx.papel !== 'barber' && <Field label="Barbeiro"><select value={barb} onChange={(e) => setBarb(e.target.value)}>{options(d.barbeiros.filter((b) => b.ativo).map((b) => ({ v: b.id, l: b.nome })))}</select></Field>}
       {domicilio && <Field label="Endereço do atendimento"><input value={end} onChange={(e) => setEnd(e.target.value)} placeholder="Rua, número, bairro" /></Field>}
@@ -397,7 +397,7 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
           <select value={form.barbeiroId} disabled={papel === 'barber'} onChange={(e) => set({ barbeiroId: e.target.value })}>{options(d.barbeiros.filter((b) => b.ativo).map((b) => ({ v: b.id, l: b.nome })))}</select>
         </Field>}
       </div>
-      <Field label="Cliente"><select value={form.clienteId} onChange={(e) => set({ clienteId: e.target.value, pacoteId: null })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
+      <Field label="Cliente"><select value={form.clienteId} onChange={(e) => set({ clienteId: e.target.value, pacoteId: null })}>{options(opcoesCliente(d, form.clienteId), '')}</select></Field>
       <div>
         {form.itens.map((it, i) => {
           const tipo = tipoDe(it.itemId) ?? it.tipo ?? 'Serviço'
@@ -462,6 +462,11 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
 }
 
 // ---------------- Clientes ----------------
+/** Opções de cliente: os visíveis e o que já está escolhido, mesmo se foi excluído depois. */
+const opcoesCliente = (d: Dados, atual?: string) => {
+  const ids = new Set(calc.clientesVisiveis(d).map((c) => c.id))
+  return d.clientes.filter((c) => ids.has(c.id) || c.id === atual).map((c) => ({ v: c.id, l: c.nome + (c.excluido ? ' (excluído)' : '') }))
+}
 function Clientes({ ctx }: { ctx: Ctx }) {
   const { d, ro, papel } = ctx
   const [q, setQ] = useState('')
@@ -469,7 +474,7 @@ function Clientes({ ctx }: { ctx: Ctx }) {
   const [aberto, setAberto] = useState<string | null>(null)
   const [novo, setNovo] = useState(false)
   const linhas = useMemo(() => calc.diario(d), [d])
-  const lista = d.clientes.filter((c) => c.ativo && c.nome.toLowerCase().includes(q.toLowerCase()))
+  const lista = calc.clientesVisiveis(d, linhas).filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()))
     .map((c) => ({ c, s: calc.saldoCliente(d, c.id, linhas) }))
     .sort((a, b) => (ordem === 'saldo' ? a.s - b.s : a.c.nome.localeCompare(b.c.nome, 'pt-BR')))
   const podeEditar = !ro
@@ -481,7 +486,7 @@ function Clientes({ ctx }: { ctx: Ctx }) {
       <p className="g-sub">{lista.length} clientes</p>
       {lista.map(({ c, s }) => (
         <div className="g-record" key={c.id}>
-          <button onClick={() => setAberto(c.id)}>{c.nome}<small>{c.telefone || 'Sem WhatsApp'} · <SyncBadge s={c.sync} /></small></button>
+          <button onClick={() => setAberto(c.id)}>{c.nome}<small>{c.excluido ? 'Excluído no app, com saldo ou pacote em aberto · ' : ''}{c.telefone || 'Sem WhatsApp'} · <SyncBadge s={c.sync} /></small></button>
           <strong className={`g-money ${s < 0 ? 'g-neg' : s > 0 ? 'g-pos' : ''}`}>{money(s)}</strong>
         </div>
       ))}
@@ -657,7 +662,7 @@ function EntradaForm({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
         <Field label="Forma"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options(formas(d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
       </div>
       <PreviaTaxa valor={Number(f.valor) || 0} data={day} taxa={calc.taxaDaForma(d, f.pagamento)} />
-      <Field label="Cliente (opcional, abate o fiado)"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), 'Sem cliente')}</select></Field>
+      <Field label="Cliente (opcional, abate o fiado)"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(opcoesCliente(d), 'Sem cliente')}</select></Field>
       {aviso}
       <button className="g-primary" onClick={() => { if (tentar(naJanela, () => st.movimentarSaldo({ clienteId: f.clienteId, data: day, tipo: 'Entrada', valor: Number(f.valor), pagamento: f.pagamento, motivo: f.motivo.trim() }), 'Entrada registrada.')) onDone() }}>Salvar entrada</button>
     </>
@@ -1117,7 +1122,7 @@ function PacoteForm({ ctx, id, onDone }: { ctx: Ctx; id?: string; onDone: () => 
   } : { clienteId: '', barbeiroId: d.barbeiros[0]?.id ?? '', nome: 'Pacote', creditosCabelo: '4', creditosBarba: '0', valor: '', pagamento: (formas(d, 'caixa')[0] ?? '') as Pagamento, vendidoEm: ctx.day })
   return (
     <>
-      <Field label="Cliente"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
+      <Field label="Cliente"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(opcoesCliente(d, f.clienteId), '')}</select></Field>
       <Field label="Barbeiro (comissão da venda)"><select value={f.barbeiroId} onChange={(e) => setF({ ...f, barbeiroId: e.target.value })}>{options(d.barbeiros.map((b) => ({ v: b.id, l: b.nome })))}</select></Field>
       <Field label="Nome do pacote"><input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></Field>
       <div className="g-grid2">
