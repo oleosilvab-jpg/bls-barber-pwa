@@ -1,7 +1,7 @@
 -- Equipe na página da barbearia: foto e texto de apresentação de cada barbeiro, no catálogo público.
 -- O arquivo da foto fica no bucket "showcase", na pasta do próprio barbeiro, com as mesmas permissões da vitrine.
 -- Quem edita: o dono/gestor, para qualquer barbeiro; o barbeiro da equipe, só o próprio (private.can_manage_showcase).
--- Desfazer: 20261222030000_perfil_do_barbeiro.down.sql
+-- Desfazer: 20261222023330_perfil_do_barbeiro.down.sql
 alter table public.professionals
   add column if not exists photo_path text check (char_length(photo_path) <= 200),
   add column if not exists bio text check (char_length(bio) <= 200);
