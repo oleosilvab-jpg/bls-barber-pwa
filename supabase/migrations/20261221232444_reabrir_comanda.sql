@@ -1,6 +1,6 @@
 -- Reabrir comanda: um atendimento concluído pode voltar a confirmado (completed -> approved).
 -- Gestor (dono/admin) sempre pode; profissional só com a permissão close_comandas (a mesma de finalizar).
--- Só altera o guard dos agendamentos; nada é apagado. Desfazer: 20261221160000_reabrir_comanda.down.sql
+-- Só altera o guard dos agendamentos; nada é apagado. Desfazer: 20261221232444_reabrir_comanda.down.sql
 do $$
 declare
   v_def text := pg_get_functiondef('private.guard_appointment_management()'::regprocedure);
