@@ -10,7 +10,7 @@ const partnerPage: Plugin = {
   transformIndexHtml: {
     order: 'post',
     handler(html, ctx) {
-      if (!/barbearia|adm|exclusive/.test(ctx.path)) return html
+      if (!/barbearia|adm|exclusive|salon/.test(ctx.path)) return html
       return html
         .replace(/<link rel="manifest" href="\.\/manifest\.webmanifest">(?=<script id="vite-plugin-pwa)/, '')
         .replace(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/, '')
@@ -22,8 +22,8 @@ export default defineConfig({
   base: './',
   build: {
     rollupOptions: {
-      // index.html = app do cliente; barbearia/index.html = app das barbearias (cadastro + painel)
-      input: { main: 'index.html', barbearia: 'barbearia/index.html', adm: 'adm/index.html', exclusive: 'exclusive/index.html' },
+      // index.html = app do cliente; barbearia/index.html = app das barbearias (cadastro + painel); salon/index.html = BLS Salon PRO
+      input: { main: 'index.html', barbearia: 'barbearia/index.html', adm: 'adm/index.html', exclusive: 'exclusive/index.html', salon: 'salon/index.html' },
     },
   },
   plugins: [
@@ -49,7 +49,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        navigateFallbackDenylist: [/^\/auth/, /^\/modelos\//, /^\/(barbearia|adm|exclusive)(\/|$)/],
+        navigateFallbackDenylist: [/^\/auth/, /^\/modelos\//, /^\/(barbearia|adm|exclusive|salon)(\/|$)/],
         runtimeCaching: [],
       },
     }),

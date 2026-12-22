@@ -40,7 +40,7 @@ const telas = (await readdir(join(dist, 'assets'))).map((f) => '/assets/' + f).f
 assert.equal(telas.length, 2)
 const browser = await chromium.launch()
 
-await Promise.all([['cliente', '/'], ['pro', '/barbearia/'], ['exclusive', '/exclusive/'], ['adm', '/adm/'], ['gestao', '/barbearia/#/demo-gestao']].map(async ([app, caminho]) => {
+await Promise.all([['cliente', '/'], ['pro', '/barbearia/'], ['exclusive', '/exclusive/'], ['adm', '/adm/'], ['salon', '/salon/'], ['gestao', '/barbearia/#/demo-gestao']].map(async ([app, caminho]) => {
   const { site, server, base } = await publicar()
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
   await ctx.route(/supabase\.co/, (r) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: [] }))

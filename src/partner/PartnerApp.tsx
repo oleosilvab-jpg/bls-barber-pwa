@@ -67,7 +67,7 @@ export default function PartnerApp() {
     let alive = true
     appOfUser().then((k) => {
       if (!alive) return
-      if (k && k !== MODE && k !== 'salon') goToApp(k); else setHome(k)
+      if (k && k !== MODE) goToApp(k); else setHome(k)
     })
     return () => { alive = false }
   }, [session, membership?.organization_id])
