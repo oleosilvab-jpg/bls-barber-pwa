@@ -31,7 +31,7 @@ begin
   select appointment_id into v from public.submit_authenticated_booking_request_v2(slug, p, 'Pedro Henrique Alves', '+5547988887777', 'pedro@teste.local', srv, dia, 'Rua Nova', '10', 'Centro', 'Itajaí', gen_random_uuid());
   n := n + 1; if (select array_agg(h.appointment_id order by h.appointment_id) from public.get_my_booking_history_v1() h) = (select array_agg(x order by x) from unnest(array[v, antigo, futuro]) x) then ok := ok + 1; else r := r || ' [histórico antigo não aparece]'; end if;
   n := n + 1; if public.get_my_reviews_v1() -> 0 -> 'appointment_ids' ? antigo::text then ok := ok + 1; else r := r || ' [visita antiga recente não pede avaliação]'; end if;
-  n := n + 1; begin perform private.link_client_by_phone(o, u[1], 'x', '47966665555'); r := r || ' [função aberta]'; exception when insufficient_privilege then ok := ok + 1; end;
+  n := n + 1; begin perform private.link_client_by_phone(o, u[1], '47966665555'); r := r || ' [função aberta]'; exception when insufficient_privilege then ok := ok + 1; end;
   reset role;
   select * into c from public.clients where id = pedro;
   n := n + 1; if c.auth_user_id = u[1] and c.name = 'Pedro Henrique Alves' and c.email = 'pedro@teste.local' and c.notes = 'corta baixo' then ok := ok + 1; else r := r || ' [Pedro não ligou]'; end if;
@@ -54,10 +54,10 @@ begin
   perform public.submit_authenticated_booking_request_v2(slug, p, 'Rui Lima', '47987776666', null, srv, dia + interval '3 hours', 'R', '1', 'Centro', 'Itajaí', gen_random_uuid());
   n := n + 1; if (select auth_user_id from public.clients where id = sem9) = u[3] then ok := ok + 1; else r := r || ' [sem o 9]'; end if;
 
-  -- Dois da casa com o mesmo telefone: o primeiro nome decide; se não decidir, não junta.
+  -- Dois da casa com o mesmo telefone: não junta, nem quando o nome é parecido ou igual.
   perform set_config('request.jwt.claims', json_build_object('sub', u[4], 'role', 'authenticated')::text, true);
   perform public.submit_authenticated_booking_request_v2(slug, p, 'ana Paula', '47966665555', null, srv, dia + interval '4 hours', 'R', '1', 'Centro', 'Itajaí', gen_random_uuid());
-  n := n + 1; if (select auth_user_id from public.clients where id = ana) = u[4] and (select auth_user_id from public.clients where id = joao) is null then ok := ok + 1; else r := r || ' [repetido por nome]'; end if;
+  n := n + 1; if not exists (select 1 from public.clients where id in (ana, joao) and auth_user_id is not null) then ok := ok + 1; else r := r || ' [juntou pelo nome]'; end if;
   perform set_config('request.jwt.claims', json_build_object('sub', u[5], 'role', 'authenticated')::text, true);
   perform public.submit_authenticated_booking_request_v2(slug, p, 'Zé', '47955554444', null, srv, dia + interval '5 hours', 'R', '1', 'Centro', 'Itajaí', gen_random_uuid());
   n := n + 1; if not exists (select 1 from public.clients where id in (ze1, ze2) and auth_user_id is not null) then ok := ok + 1; else r := r || ' [ambíguo juntou]'; end if;

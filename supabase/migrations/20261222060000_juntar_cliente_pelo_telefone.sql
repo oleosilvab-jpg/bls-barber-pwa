@@ -32,13 +32,12 @@ $$;
 revoke all on function private.phone_match_key(text) from public, anon, authenticated;
 
 -- Liga a conta ao cadastro da casa que tem o mesmo telefone. Não faz nada se a conta já tem cadastro nesta barbearia,
--- se o cadastro já é de outra conta ou se há mais de um cadastro possível e o primeiro nome não resolve.
-create or replace function private.link_client_by_phone(p_organization_id uuid, p_user_id uuid, p_name text, p_phone text)
+-- se o cadastro já é de outra conta ou se há mais de um cadastro possível: o nome nunca decide quem é a pessoa.
+create or replace function private.link_client_by_phone(p_organization_id uuid, p_user_id uuid, p_phone text)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   v_key text := private.phone_match_key(p_phone);
-  v_first text := lower(split_part(trim(coalesce(p_name, '')), ' ', 1));
-  v_ids uuid[]; v_same uuid[]; v_id uuid;
+  v_ids uuid[]; v_id uuid;
 begin
   if v_key is null or p_user_id is null then return null; end if;
   -- Duas contas com o mesmo telefone ao mesmo tempo: uma espera a outra.
@@ -47,16 +46,14 @@ begin
     return null;
   end if;
   -- Cadastros em uso têm preferência; o excluído só vale quando não há outro (o agendamento o recupera).
-  select array_agg(x.id), array_agg(x.id) filter (where x.first_name = v_first) into v_ids, v_same
+  select array_agg(x.id) into v_ids
   from (
-    select c.id, lower(split_part(trim(c.name), ' ', 1)) as first_name,
-           c.deleted_at is null as em_uso, bool_or(c.deleted_at is null) over () as ha_em_uso
+    select c.id, c.deleted_at is null as em_uso, bool_or(c.deleted_at is null) over () as ha_em_uso
     from public.clients c
     where c.organization_id = p_organization_id and c.auth_user_id is null and private.phone_match_key(c.phone) = v_key
   ) x where x.em_uso or not x.ha_em_uso;
-  if cardinality(v_ids) = 1 then v_id := v_ids[1];
-  elsif cardinality(v_same) = 1 then v_id := v_same[1];
-  else return null; end if;
+  if cardinality(v_ids) is distinct from 1 then return null; end if;
+  v_id := v_ids[1];
 
   insert into private.client_links (client_id, auth_user_id, before)
   select c.id, p_user_id, jsonb_build_object('name', c.name, 'phone', c.phone, 'email', c.email, 'address', c.address,
@@ -65,7 +62,7 @@ begin
   update public.clients set auth_user_id = p_user_id where id = v_id;
   return v_id;
 end $$;
-revoke all on function private.link_client_by_phone(uuid, uuid, text, text) from public, anon, authenticated;
+revoke all on function private.link_client_by_phone(uuid, uuid, text) from public, anon, authenticated;
 
 -- Agendamento pelo link: liga antes de gravar. O INSERT ... ON CONFLICT que já existe atualiza nome, telefone, e-mail e endereço.
 do $$
@@ -77,5 +74,5 @@ begin
   if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
     raise exception 'submit_authenticated_booking_request_v1 mudou: revise esta migração.';
   end if;
-  execute replace(v_def, v_old, '  PERFORM private.link_client_by_phone(v_org_id, v_user_id, p_name, p_phone);' || E'\n\n' || v_old);
+  execute replace(v_def, v_old, '  PERFORM private.link_client_by_phone(v_org_id, v_user_id, p_phone);' || E'\n\n' || v_old);
 end $$;

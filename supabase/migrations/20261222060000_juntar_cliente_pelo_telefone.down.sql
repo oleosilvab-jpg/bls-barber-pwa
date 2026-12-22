@@ -7,8 +7,8 @@ do $$ begin
 end $$;
 do $$ begin
   execute replace(pg_get_functiondef('public.submit_authenticated_booking_request_v1(text,uuid,text,text,text,uuid,timestamptz,text,text,text,text,text)'::regprocedure),
-    '  PERFORM private.link_client_by_phone(v_org_id, v_user_id, p_name, p_phone);' || E'\n\n', '');
+    '  PERFORM private.link_client_by_phone(v_org_id, v_user_id, p_phone);' || E'\n\n', '');
 end $$;
-drop function if exists private.link_client_by_phone(uuid, uuid, text, text);
+drop function if exists private.link_client_by_phone(uuid, uuid, text);
 drop function if exists private.phone_match_key(text);
 drop table if exists private.client_links;
