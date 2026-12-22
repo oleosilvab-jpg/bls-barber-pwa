@@ -193,3 +193,11 @@ table.small th { color: var(--muted); font-weight: 600; }
 
 /* Intervalo entre dois turnos na agenda do dia: linhas fora do expediente que têm expediente antes e depois. */
 .slot-row:not(.out) ~ .slot-row.out:has(~ .slot-row:not(.out))::after { content: 'Intervalo'; color: var(--muted); font-size: .85rem; padding: 4px 12px 0 0; }
+
+/* Aviso de versão nova: acima do menu de baixo e atrás das janelas abertas (z-index 50) */
+.nova-versao { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 84px); z-index: 40; max-width: 420px; margin: 0 auto;
+  display: flex; align-items: stretch; background: var(--gold); color: #151007; border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.55); overflow: hidden; }
+.nova-versao button { background: none; border: 0; color: inherit; cursor: pointer; }
+.nova-versao-ir { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 11px 16px; text-align: left; }
+.nova-versao-ir span { font-size: .88rem; }
+.nova-versao-x { width: 48px; font-size: 1.4rem; line-height: 1; }

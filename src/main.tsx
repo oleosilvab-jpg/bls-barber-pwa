@@ -5,6 +5,7 @@ import './index.css'
 import './tema-gestao.css'
 import App from './App.tsx'
 import { AuthProvider } from './auth.tsx'
+import AvisoNovaVersao from './lib/AvisoNovaVersao.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -13,5 +14,6 @@ createRoot(document.getElementById('root')!).render(
         <App />
       </AuthProvider>
     </HashRouter>
+    <AvisoNovaVersao />
   </StrictMode>,
 )
