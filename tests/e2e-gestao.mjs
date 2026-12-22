@@ -49,12 +49,12 @@ await passo('Caixa de 15/05 = planilha (Recebido 106, Saídas 22, Saldo 84)', as
   await shot('02-caixa')
 })
 
-await passo('Resumo do mês de maio = planilha (Faturamento 265, Recebido 217, Resultado 90)', async () => {
+await passo('Resumo do mês de maio (Faturamento 217 sem o fiado não pago, Recebido 217, Resultado 42)', async () => {
   await nav('Resumo')
   await page.getByRole('button', { name: 'Mês', exact: true }).click()
-  assert.equal(await metric('Faturamento'), 'R$ 265,00')
+  assert.equal(await metric('Faturamento'), 'R$ 217,00')
   assert.equal(await metric('Recebido'), 'R$ 217,00')
-  assert.equal(await metric('Resultado'), 'R$ 90,00')
+  assert.equal(await metric('Resultado'), 'R$ 42,00')
 })
 
 await passo('Agendamento normal: grava em horário livre e é barrado em horário ocupado', async () => {
@@ -126,14 +126,18 @@ await passo('Reabrir a comanda e editar atualiza a mesma venda (sem duplicar)', 
   assert.equal(await page.locator('.g-record', { hasText: 'Cliente Exemplo D' }).count(), 1)
 })
 
-await passo('Valor pago diferente do total é bloqueado', async () => {
+await passo('Valor pago menor que o total avisa o fiado; maior é bloqueado', async () => {
   await nav('Comanda')
   await area.getByLabel('Cliente').selectOption({ label: 'Cliente Exemplo A' })
   await area.getByLabel('Serviço').selectOption({ label: 'Barba exemplo' })
   await area.getByLabel('Forma de pagamento').selectOption('Dinheiro')
   await area.getByLabel('Valor pago (R$)').fill('40')
+  await area.getByText('em Dinheiro e').waitFor()
+  assert.equal(await metric('Fica no fiado'), 'R$ 8,00')
+  await shot('fat-1-parcial')
+  await area.getByLabel('Valor pago (R$)').fill('60')
   await page.getByRole('button', { name: 'Finalizar comanda' }).click()
-  assert.match(await status(), /Valor pago difere/)
+  assert.match(await status(), /Valor pago maior/)
 })
 
 await passo('Fiado vai para A receber e não entra no caixa; entrada de saldo quita', async () => {
@@ -200,12 +204,19 @@ await passo('Pacote: venda entra no Diário e o uso na comanda baixa um crédito
   await nav('Comanda')
   await area.getByLabel('Cliente').selectOption({ label: 'Cliente Exemplo A' })
   await area.getByLabel('Serviço').selectOption({ label: 'Corte exemplo' })
-  await area.getByLabel('Valor (R$)').first().fill('0')
+  await area.getByLabel('Forma de pagamento').selectOption('Pix')
+  assert.equal(await area.getByLabel('Valor (R$)').first().inputValue(), '76')
   await area.getByLabel('Forma de pagamento').selectOption('Pacote')
+  assert.equal(await area.getByLabel('Valor (R$)').first().inputValue(), '0')
   await area.getByLabel('Pacote do cliente').selectOption({ index: 1 })
   await page.getByRole('button', { name: 'Finalizar comanda' }).click()
   await nav('Pacotes')
   await page.locator('.g-record', { hasText: 'Cliente Exemplo A' }).getByText('Cabelo 3/4').waitFor()
+  await page.locator('.g-record', { hasText: 'Cliente Exemplo A' }).getByRole('button', { name: 'Editar' }).click()
+  await dlg().getByLabel('Valor (R$)').fill('130')
+  await shot('fat-2-pacote')
+  await dlg().getByRole('button', { name: 'Salvar pacote' }).click()
+  await page.locator('.g-record', { hasText: 'Cliente Exemplo A' }).getByText('130,00').waitFor()
 })
 
 await passo('Clientes: cadastro e busca', async () => {

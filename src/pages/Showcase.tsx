@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import Avatar from '../lib/Avatar'
-import { displayName, useCatalog } from '../lib/catalog'
-import { useOrg } from '../lib/org'
+import { displayName, hasTeam, logoUrl, useCatalog } from '../lib/catalog'
+import { useOrg, useOwnHost } from '../lib/org'
 import { errorMessage, supabase } from '../lib/supabase'
 import { showcaseUrl, type PublicPost } from '../lib/showcase'
+import BackLinks from './BackLinks'
 import Modal from './admin/Modal'
 import Reviews, { Stars } from './Reviews'
 
@@ -35,8 +36,9 @@ function Photo({ post, onClose }: { post: PublicPost; onClose: () => void }) {
   )
 }
 
-/** Prévia na página da barbearia: as fotos mais novas e a média das avaliações. Some quando não há nenhuma das duas. */
-export function ShowcasePreview({ slug }: { slug: string }) {
+/** Prévia na página da barbearia: as fotos mais novas e a média das avaliações. Some quando não há nenhuma das duas.
+ *  photos=false: só as avaliações (na equipe, as fotos ficam em "Meus trabalhos" de cada barbeiro). */
+export function ShowcasePreview({ slug, photos = true }: { slug: string; photos?: boolean }) {
   const [posts, setPosts] = useState<PublicPost[]>([])
   const [rating, setRating] = useState<{ count: number; average: number | null } | null>(null)
   const [open, setOpen] = useState<PublicPost | null>(null)
@@ -46,9 +48,9 @@ export function ShowcasePreview({ slug }: { slug: string }) {
     setPosts([]); setRating(null)
     supabase.rpc('get_public_reviews_v1', { p_organization_slug: slug, p_professional_id: null, p_limit: 1, p_offset: 0 })
       .then(({ data }) => { if (alive) setRating(data as { count: number; average: number | null } | null) })
-    fetchPosts(slug, null, 6, 0).then(({ data }) => { if (alive) setPosts((data ?? []) as PublicPost[]) })
+    if (photos) fetchPosts(slug, null, 6, 0).then(({ data }) => { if (alive) setPosts((data ?? []) as PublicPost[]) })
     return () => { alive = false }
-  }, [slug])
+  }, [slug, photos])
   const rated = !!rating && rating.count > 0 && rating.average !== null
   if (posts.length === 0 && !rated) return null
   return (
@@ -69,6 +71,7 @@ export function ShowcasePreview({ slug }: { slug: string }) {
 /** Vitrine: /vitrine (barbearia toda) ou /vitrine?profissional=<id>. */
 export default function Showcase() {
   const org = useOrg()
+  const ownHost = useOwnHost()
   const slug = org?.slug ?? ''
   const { catalog, error: catalogError } = useCatalog(org?.slug)
   const [params, setParams] = useSearchParams()
@@ -104,20 +107,21 @@ export default function Showcase() {
 
   const pros = catalog?.professionals ?? []
   const pro = pros.find((p) => p.id === professionalId) ?? (pros.length === 1 ? pros[0] : undefined)
+  const team = hasTeam(catalog)
+  const own = team ? pro : undefined // na equipe, a foto e o texto são de cada barbeiro
   const name = pro?.display_name ?? displayName(catalog) ?? org?.name ?? ''
 
   return (
     <div className="stack">
-      <Link to="/perfil" className="link left">← Voltar</Link>
+      {own ? <BackLinks ownHost={ownHost} /> : <Link to="/perfil" className="link left">← Voltar</Link>}
       <div className="feed-head">
-        {/* A foto é da conta: vale para o barbeiro que atende sozinho; na equipe, cada barbeiro fica com as iniciais. */}
-        <Avatar path={pros.length > 1 && pro ? null : catalog?.organization.logo_path} name={name} />
+        <Avatar url={own ? own.photo_path && showcaseUrl(own.photo_path) : logoUrl(catalog?.organization.logo_path)} name={name} />
         <div>
           <h1>{name}</h1>
           {pro && <p className="muted small">{displayName(catalog)}</p>}
         </div>
       </div>
-      {catalog?.organization.bio && !(pros.length > 1 && pro) && <p className="bio">{catalog.organization.bio}</p>}
+      {(own ?? catalog?.organization)?.bio && <p className="bio">{(own ?? catalog!.organization).bio}</p>}
       {pros.length > 1 && (
         <div className="chips">
           <button type="button" className={'chip' + (professionalId ? '' : ' on')} onClick={() => setParams({}, { replace: true })}>Todos</button>

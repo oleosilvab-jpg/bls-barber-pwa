@@ -40,7 +40,7 @@ function AccountHome({ org, myOrg, base }: { org: string; myOrg: MyOrg | null; b
   const items: [string, string, string][] = [
     exclusive ? ['dados', 'Meus dados', 'Foto, texto sobre você, nome e telefone'] : ['dados', 'Dados do estabelecimento', 'Logo, texto de apresentação, nome, endereço, telefone e região'],
     ...(exclusive ? [['regioes', 'Regiões que você atende', 'Cidades e bairros em que os clientes encontram você'] as [string, string, string]] : []),
-    ['trabalhos', 'Meus trabalhos', 'Fotos dos seus cortes na vitrine que o cliente vê'],
+    ['trabalhos', 'Meus trabalhos', exclusive ? 'Fotos dos seus cortes na vitrine que o cliente vê' : 'Foto e apresentação de cada barbeiro e as fotos dos cortes'],
     ['horarios', 'Horário de funcionamento e folgas', 'Dias e horários de atendimento; bloqueios na agenda'],
     ['ajustes', 'Ajustes', 'Deslocamento, permissões da equipe e link de agendamento'],
     ['plano', 'Meu plano', 'Plano contratado, valor, vencimento e marca'],

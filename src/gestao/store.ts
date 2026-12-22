@@ -7,7 +7,7 @@ import { PAGAMENTOS_ESPECIAIS, PAGAMENTOS_SEM_VALOR } from './types.ts'
 import { dadosDemo, dadosVazios, HOJE_DEMO } from './demoData.ts'
 import { juntarTurnos, type Turno } from '../lib/turnos.ts'
 import { CATEGORIAS_POR_PERFIL, type AgendaStatus, type AppLeitura, type HorarioDia, type ItemAgenda, type Perfil, type Ponte } from './types.ts'
-import { ehTaxa, nomeTaxa, numerarComandas, pagoEfetivo, proximoNumero, round2, saldoPacote, semDinheiro, taxaDaForma, taxaParaGravar, totalComanda, valorTaxa } from './calc.ts'
+import { fiadoComanda, ehTaxa, nomeTaxa, numerarComandas, pagoEfetivo, proximoNumero, round2, saldoPacote, semDinheiro, taxaDaForma, taxaParaGravar, totalComanda, valorTaxa } from './calc.ts'
 
 const KEY_DEMO = 'bls-gestao-demo-v1'
 let KEY = KEY_DEMO
@@ -222,6 +222,8 @@ export function cancelarAgendamento(id: string) {
 }
 
 // ---------- Comanda ----------
+/** Crédito do pacote que a comanda usa; 'ambos' desconta um de cabelo e um de barba. */
+export type UsoCredito = 'cabelo' | 'barba' | 'ambos'
 export type FormComanda = {
   id: string | null
   agendamentoId: string | null
@@ -234,7 +236,7 @@ export type FormComanda = {
   pagoInformado: number | ''
   recebidoEm: string
   pacoteId: string | null
-  usoPacote: 'cabelo' | 'barba'
+  usoPacote: UsoCredito
 }
 
 /** O que ainda falta preencher para a comanda poder ser salva (vazio = pode). */
@@ -261,7 +263,9 @@ function servicosDaComanda(itens: ComandaItem[], ag: Dados['agenda'][number]) {
 export function finalizarComanda(f: FormComanda): string {
   const d = estado.dados
   if (!podeFinalizar(f)) falha('Para finalizar, preencha cliente, item, valor aplicável e pagamento.')
-  const pagamento = f.pagamento as Pagamento
+  // Valor pago 0 é fiado: o total fica negativo no saldo do cliente.
+  const temValor = f.itens.some((i) => i.itemId && Number(i.valor) > 0)
+  const pagamento: Pagamento = f.pagoInformado === 0 && temValor && !semDinheiro(f.pagamento) ? 'Fiado' : f.pagamento
   const anterior = f.id ? d.comandas.find((c) => c.id === f.id) : undefined
   if (anterior && (caixaFechado(anterior.recebidoEm ?? anterior.data))) falha('Caixa fechado. Reabra o dia correspondente antes de editar.')
   const recebidoEm = semDinheiro(pagamento) ? null : f.recebidoEm
@@ -270,7 +274,7 @@ export function finalizarComanda(f: FormComanda): string {
   if (semDinheiro(pagamento) && pagamento !== 'Fiado' && caixaFechado(f.data)) falha('Caixa fechado na data do atendimento.')
   const itens: ComandaItem[] = f.itens.filter((i) => i.itemId).map((i) => {
     const cat = d.catalogo.find((c) => c.id === i.itemId) ?? falha('Item não encontrado.')
-    const valor = Number(i.valor)
+    const valor = pagamento === 'Pacote' && cat.tipo === 'Serviço' ? 0 : Number(i.valor) // dentro do pacote o serviço é zerado
     if (!Number.isFinite(valor) || valor < 0) falha('Confira os valores da comanda.')
     const ant = anterior?.itens.find((x) => x.id === i.id)
     // A taxa fica gravada no lançamento (Diário P). Em edição, mantém a taxa já aplicada ao item.
@@ -279,13 +283,18 @@ export function finalizarComanda(f: FormComanda): string {
   const total = totalComanda({ itens })
   const pago = pagoEfetivo(pagamento, f.pagoInformado, total)
   if (!Number.isFinite(pago) || pago < 0) falha('Confira o valor pago.')
-  if (!semDinheiro(pagamento) && round2(pago) !== total) falha('Valor pago difere dos itens. Classifique a diferença antes de lançar.')
+  if (!semDinheiro(pagamento) && round2(pago) > total) falha('Valor pago maior que o total da comanda. Para deixar crédito, lance uma entrada na conta do cliente.')
+  if (pagamento === 'Pacote' && total > 0) falha('O pacote paga só os serviços. Lance produto e gorjeta em outra comanda.')
+  if (fiadoComanda({ itens, pagamento, pago: round2(pago) }) > 0 && !d.config.formasPagamento.some((x) => x.nome === 'Fiado' && x.ativa) && anterior?.pagamento !== 'Fiado') falha('O valor pago é menor que o total. Para deixar o resto no fiado, ative Fiado em Config, Formas de pagamento.')
   let pacoteId: string | null = null
+  const tiposUso: ('cabelo' | 'barba')[] = f.usoPacote === 'ambos' ? ['cabelo', 'barba'] : [f.usoPacote]
   if (pagamento === 'Pacote') {
     pacoteId = f.pacoteId ?? falha('Escolha o pacote do cliente.')
     const s = saldoPacote(d, pacoteId)
-    const jaUsava = d.usosPacote.some((u) => u.comandaId === anterior?.id && u.status === 'ativo' && u.pacoteId === pacoteId && u.tipo === f.usoPacote)
-    if (!jaUsava && (f.usoPacote === 'cabelo' ? s.restamCabelo : s.restamBarba) <= 0) falha('O pacote não tem créditos restantes desse tipo.')
+    for (const t of tiposUso) {
+      const jaUsava = d.usosPacote.some((u) => u.comandaId === anterior?.id && u.status === 'ativo' && u.pacoteId === pacoteId && u.tipo === t)
+      if (!jaUsava && (t === 'cabelo' ? s.restamCabelo : s.restamBarba) <= 0) falha(`O pacote não tem mais serviços de ${t}.`)
+    }
   }
   const id = anterior?.id ?? f.id ?? novoId('cmd')
   const c: Comanda = {
@@ -295,12 +304,12 @@ export function finalizarComanda(f: FormComanda): string {
   }
   gravar('comandas', c, anterior ? 'editar' : 'criar')
   lancarTaxa(c)
-  // Uso de pacote: um crédito por comanda paga com "Pacote".
+  // Uso de pacote: um crédito de cada tipo usado na comanda paga com "Pacote".
   for (const u of d.usosPacote.filter((u) => u.comandaId === id && u.status === 'ativo')) {
-    if (!(pacoteId && u.pacoteId === pacoteId && u.tipo === f.usoPacote)) gravar('usosPacote', { ...u, status: 'cancelado' }, 'cancelar')
+    if (!(pacoteId && u.pacoteId === pacoteId && tiposUso.includes(u.tipo))) gravar('usosPacote', { ...u, status: 'cancelado' }, 'cancelar')
   }
-  if (pacoteId && !estado.dados.usosPacote.some((u) => u.comandaId === id && u.status === 'ativo')) {
-    gravar('usosPacote', { id: novoId('uso'), criadoEm: agora(), atualizadoEm: agora(), sync: 'pendente', pacoteId, comandaId: id, data: f.data, tipo: f.usoPacote, status: 'ativo' }, 'criar')
+  if (pacoteId) for (const t of tiposUso) {
+    if (!estado.dados.usosPacote.some((u) => u.comandaId === id && u.status === 'ativo' && u.tipo === t)) gravar('usosPacote', { id: novoId('uso'), criadoEm: agora(), atualizadoEm: agora(), sync: 'pendente', pacoteId, comandaId: id, data: f.data, tipo: t, status: 'ativo' }, 'criar')
   }
   // Estoque: produto vendido na comanda gera saída (uma por item, atualizada na edição).
   const prods = itens.filter((i) => i.tipo === 'Produto' && d.produtos.some((p) => p.itemId === i.itemId))
@@ -378,7 +387,7 @@ export function salvarComandaAberta(f: FormComanda): string {
   const id = anterior?.id ?? f.id ?? novoId('cmd')
   const c: Comanda = {
     ...(anterior ?? ({} as Comanda)), id, agendamentoId: f.agendamentoId, data: f.data, hora: f.hora, clienteId: f.clienteId, barbeiroId: f.barbeiroId,
-    itens, pagamento: (f.pagamento || '') as Pagamento, pago: 0, recebidoEm: null, pacoteId: f.pacoteId, status: 'aberta',
+    itens, pagamento: (f.pagamento || '') as Pagamento, pago: Number(f.pagoInformado) || 0, recebidoEm: null, pacoteId: f.pacoteId, status: 'aberta',
     numero: anterior?.numero ?? proximoNumero(d),
   }
   gravar('comandas', c, anterior ? 'editar' : 'criar')
@@ -472,6 +481,20 @@ export function venderPacote(p: Omit<Dados['pacotes'][number], keyof Base | 'sta
     taxaForma: taxaDaForma(estado.dados, p.pagamento), status: 'Ativo',
   }
   gravar('pacotes', novo, 'criar')
+  lancarTaxaPacote(novo)
+  emitir()
+}
+/** Edita a venda do pacote (valor, quantidades, forma…). É a mesma venda: o faturamento e a taxa acompanham o valor novo. */
+export function editarPacote(id: string, p: Pick<Pacote, 'clienteId' | 'barbeiroId' | 'nome' | 'creditosCabelo' | 'creditosBarba' | 'vendidoEm' | 'valor' | 'pagamento'>) {
+  const atual = estado.dados.pacotes.find((x) => x.id === id) ?? falha('Pacote não encontrado.')
+  if (!p.clienteId || !p.nome.trim() || p.creditosCabelo + p.creditosBarba <= 0) falha('Preencha cliente, nome e quantidade de serviços.')
+  if (!(p.valor >= 0)) falha('Confira o valor do pacote.')
+  if (caixaFechado(atual.vendidoEm) || caixaFechado(p.vendidoEm)) falha('Caixa fechado.')
+  const s = saldoPacote(estado.dados, id)
+  if (p.creditosCabelo < s.usadosCabelo || p.creditosBarba < s.usadosBarba) falha('A quantidade não pode ser menor que a já usada pelo cliente.')
+  if (p.clienteId !== atual.clienteId && s.usadosCabelo + s.usadosBarba > 0) falha('Este pacote já foi usado: não dá para trocar o cliente.')
+  const novo: Pacote = { ...atual, ...p, valor: round2(p.valor), taxaForma: taxaDaForma(estado.dados, p.pagamento, atual) }
+  gravar('pacotes', novo, 'editar')
   lancarTaxaPacote(novo)
   emitir()
 }

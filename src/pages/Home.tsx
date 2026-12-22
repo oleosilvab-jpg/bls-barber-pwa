@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import Avatar from '../lib/Avatar'
-import { displayName, useCatalog } from '../lib/catalog'
+import { displayName, hasTeam, logoUrl, useCatalog } from '../lib/catalog'
 import { setOrg, useOrg, useOwnHost } from '../lib/org'
 import { brl } from '../lib/format'
 import { ShowcasePreview } from './Showcase'
+import TeamList from './TeamList'
 
 type BIPEvent = Event & { prompt: () => Promise<void> }
 
@@ -14,6 +15,10 @@ export default function Home() {
   const { catalog, error, notFound } = useCatalog(org?.slug)
   // Barbearia guardada que não existe mais (ou link errado): volta para a busca.
   useEffect(() => { if (notFound) setOrg(null) }, [notFound])
+  const team = hasTeam(catalog)
+  // Voltou da agenda ou dos trabalhos de um barbeiro: cai direto na equipe.
+  const toTeam = !!(useLocation().state as { equipe?: boolean } | null)?.equipe
+  useEffect(() => { if (team && toTeam) document.getElementById('equipe')?.scrollIntoView() }, [team, toTeam])
   const home = catalog?.organization.organization_type === 'solo'
   const [installEvt, setInstallEvt] = useState<BIPEvent | null>(null)
   const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone
@@ -31,18 +36,25 @@ export default function Home() {
       <section className="hero">
         <p className="eyebrow">A barbearia mais próxima de você</p>
         <div className="feed-head">
-          {catalog?.organization.logo_path && <Avatar path={catalog.organization.logo_path} name={displayName(catalog) ?? ''} />}
+          {catalog?.organization.logo_path && <Avatar url={logoUrl(catalog.organization.logo_path)} name={displayName(catalog) ?? ''} />}
           <h1>{displayName(catalog) ?? org?.name}</h1>
         </div>
         {catalog?.organization.bio && <p className="bio">{catalog.organization.bio}</p>}
         <button className="link left" onClick={() => setOrg(null)}>Trocar barbearia</button>
-        <p className="muted">Escolha o serviço, o dia e o horário.{catalog ? (home ? ' O barbeiro vai até você.' : ' É só chegar na barbearia no horário marcado.') : ''}</p>
-        <Link to="/agendar" className="btn primary big">Agendar agora</Link>
+        <p className="muted">{team ? 'Escolha o barbeiro para ver os horários dele.' : 'Escolha o serviço, o dia e o horário.'}{catalog ? (home ? ' O barbeiro vai até você.' : ' É só chegar na barbearia no horário marcado.') : ''}</p>
+        {!team && <Link to="/agendar" className="btn primary big">Agendar agora</Link>}
       </section>
 
       {error && !catalog && <p className="alert">{error}</p>}
 
-      {org && <ShowcasePreview slug={org.slug} />}
+      {team && (
+        <section id="equipe">
+          <h2>Equipe</h2>
+          <TeamList professionals={catalog!.professionals} />
+        </section>
+      )}
+
+      {org && catalog && !team && <ShowcasePreview slug={org.slug} />}
 
       <section>
         <h2>Serviços</h2>
@@ -59,6 +71,8 @@ export default function Home() {
           {!catalog && !error && <div className="card skeleton" />}
         </div>
       </section>
+
+      {org && team && <ShowcasePreview slug={org.slug} photos={false} />}
 
       {!standalone && (
         <section className="card install">

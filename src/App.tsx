@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Navigate, NavLink, Route, Routes, Link, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, NavLink, Route, Routes, Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { useAuth } from './auth'
 import Home from './pages/Home'
 import Book from './pages/Book'
@@ -25,7 +25,12 @@ export default function App() {
   const org = useOrg()
   const { catalog } = useCatalog(org?.slug)
   const ownHost = useOwnHost()
-  const { pathname } = useLocation()
+  const { pathname, state } = useLocation()
+  const navType = useNavigationType()
+  // Tela nova começa do topo; no botão voltar do celular e na volta para a equipe, a posição é outra.
+  useEffect(() => {
+    if (navType !== 'POP' && !(state as { equipe?: boolean } | null)?.equipe) window.scrollTo(0, 0)
+  }, [pathname, state, navType])
   // A lista de barbearias é da BLS: não usa as cores nem a marca da última barbearia aberta.
   const brand = pathname === '/' && !ownHost ? null : catalog?.branding ?? null
   useEffect(() => {
