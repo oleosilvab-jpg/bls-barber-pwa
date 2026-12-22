@@ -180,6 +180,8 @@ function gravar<E extends Entidade>(entidade: E, registro: Dados[E][number], aca
 }
 
 const caixaFechado = (data: string | null) => !!data && estado.dados.caixas.some((c) => c.data === data && c.estado === 'Fechado')
+/** A comanda conta no dia do atendimento (faturamento) e no dia do recebimento (caixa): os dois precisam estar abertos para mexer nela. */
+const comandaEmDiaFechado = (c: { data: string; recebidoEm: string | null }) => caixaFechado(c.data) || caixaFechado(c.recebidoEm)
 
 // ---------- Agenda ----------
 const min = (t: string) => { const [a, b] = t.split(':').map(Number); return a * 60 + b }
@@ -195,18 +197,30 @@ export function horarioLivre(data: string, hora: string, dur: number, barbeiroId
     min(hora) < min(x.hora) + x.duracaoMin && min(hora) + dur > min(x.hora))
 }
 
-export function salvarAgendamento(p: { id?: string; data: string; hora: string; clienteId: string; barbeiroId: string; servicos: string[]; duracaoMin: number; endereco?: string; encaixe?: boolean }) {
+type FormAgendamento = { id?: string; data: string; hora: string; clienteId: string; barbeiroId: string; servicos: string[]; duracaoMin: number; endereco?: string; encaixe?: boolean }
+const temDDD = (telefone: string) => digitos(telefone).length >= 10
+/** Barra o que não pode ser salvo. telefoneNovo: o telefone digitado para um cliente que ainda vai ser cadastrado. */
+export function conferirAgendamento(p: FormAgendamento, telefoneNovo?: string) {
   if (!p.clienteId) falha('Escolha o cliente.')
   if (!p.barbeiroId) falha('Cadastre um barbeiro em Config antes de agendar.')
   if (!p.hora || !(p.duracaoMin > 0)) falha('Informe o horário e a duração.')
-  const atual = estado.dados.agenda.find((x) => x.id === p.id)
+  // Com o app ligado, só entra o que o app consegue receber: sem isso o horário ficaria só na Gestão e o app o mostraria livre.
+  if (ponte && !estado.dados.agenda.find((x) => x.id === p.id)?.appIds?.length) {
+    if (!p.servicos.length) falha('Escolha o serviço.')
+    const cli = estado.dados.clientes.find((x) => x.id === p.clienteId)
+    if (!cli?.appId && !temDDD(telefoneNovo ?? cli?.telefone ?? '')) falha('Informe o WhatsApp do cliente com DDD: sem ele o horário não entra na agenda do app.')
+  }
   // Encaixe entra em qualquer horário; o agendamento normal só em horário livre, dentro do expediente.
   if (!p.encaixe) {
     if (!horarioDoDia(p.data).aberto) falha('A barbearia não abre neste dia. Ajuste o horário de atendimento em Config ou faça como encaixe.')
     if (!horarioLivre(p.data, p.hora, p.duracaoMin, p.barbeiroId, p.id)) falha('Confira o horário: ele se sobrepõe a outro, cai no intervalo ou está fora do expediente.')
   }
+}
+export function salvarAgendamento(p: FormAgendamento) {
+  conferirAgendamento(p)
+  const atual = estado.dados.agenda.find((x) => x.id === p.id)
   const id = p.id ?? novoId('ag')
-  gravar('agenda', { ...(atual ?? { criadoEm: agora(), status: 'Agendado', origem: 'gestão' }), ...p, id } as Dados['agenda'][number], atual ? 'editar' : 'criar')
+  gravar('agenda', { ...(atual ?? { criadoEm: agora(), status: 'Agendado', origem: 'gestão' }), ...p, id, appErro: undefined } as Dados['agenda'][number], atual ? 'editar' : 'criar')
   emitir()
   return id
 }
@@ -268,11 +282,11 @@ export function finalizarComanda(f: FormComanda): string {
   const temValor = f.itens.some((i) => i.itemId && Number(i.valor) > 0)
   const pagamento: Pagamento = f.pagoInformado === 0 && temValor && !semDinheiro(f.pagamento) ? 'Fiado' : f.pagamento
   const anterior = f.id ? d.comandas.find((c) => c.id === f.id) : undefined
-  if (anterior && (caixaFechado(anterior.recebidoEm ?? anterior.data))) falha('Caixa fechado. Reabra o dia correspondente antes de editar.')
+  if (anterior && comandaEmDiaFechado(anterior)) falha('Caixa fechado. Reabra o dia correspondente antes de editar.')
   const recebidoEm = semDinheiro(pagamento) ? null : f.recebidoEm
   if (!semDinheiro(pagamento) && !recebidoEm) falha('Informe a data de recebimento.')
   if (caixaFechado(recebidoEm)) falha('Caixa fechado na data de recebimento.')
-  if (semDinheiro(pagamento) && pagamento !== 'Fiado' && caixaFechado(f.data)) falha('Caixa fechado na data do atendimento.')
+  if (caixaFechado(f.data)) falha('Caixa fechado na data do atendimento. Reabra o dia para lançar.')
   const itens: ComandaItem[] = f.itens.filter((i) => i.itemId).map((i) => {
     const cat = d.catalogo.find((c) => c.id === i.itemId) ?? falha('Item não encontrado.')
     const valor = pagamento === 'Pacote' && cat.tipo === 'Serviço' ? 0 : Number(i.valor) // dentro do pacote o serviço é zerado
@@ -364,7 +378,7 @@ function desfazerFinalizada(c: Comanda) {
 export function reabrirComanda(id: string) {
   const c = estado.dados.comandas.find((x) => x.id === id) ?? falha('Comanda não encontrada.')
   if (c.status !== 'finalizada') return
-  if (caixaFechado(c.recebidoEm ?? c.data)) falha('Caixa fechado. Reabra o caixa do dia antes de reabrir a comanda.')
+  if (comandaEmDiaFechado(c)) falha('Caixa fechado. Reabra o caixa do dia antes de reabrir a comanda.')
   gravar('comandas', { ...c, status: 'aberta' }, 'editar')
   desfazerFinalizada(c)
   emitir()
@@ -375,7 +389,7 @@ export function salvarComandaAberta(f: FormComanda): string {
   const d = estado.dados
   const anterior = f.id ? d.comandas.find((c) => c.id === f.id) : undefined
   if (anterior?.status === 'finalizada') {
-    if (caixaFechado(anterior.recebidoEm ?? anterior.data)) falha('Caixa fechado. Reabra o caixa do dia antes de editar.')
+    if (comandaEmDiaFechado(anterior)) falha('Caixa fechado. Reabra o caixa do dia antes de editar.')
     desfazerFinalizada(anterior)
   }
   const itens: ComandaItem[] = f.itens.filter((i) => i.itemId).map((i) => {
@@ -406,7 +420,7 @@ export function salvarComandaAberta(f: FormComanda): string {
 export function cancelarComanda(id: string, motivo: string) {
   const c = estado.dados.comandas.find((x) => x.id === id) ?? falha('Comanda não encontrada.')
   if (!motivo.trim()) falha('Informe o motivo do cancelamento.')
-  if (caixaFechado(c.recebidoEm ?? c.data)) falha('Caixa fechado. Reabra o dia antes de cancelar.')
+  if (comandaEmDiaFechado(c)) falha('Caixa fechado. Reabra o dia antes de cancelar.')
   gravar('comandas', { ...c, status: 'cancelada', canceladaEm: agora(), motivoCancelamento: motivo.trim() }, 'cancelar')
   lancarTaxa({ ...c, status: 'cancelada' })
   for (const u of estado.dados.usosPacote.filter((u) => u.comandaId === id && u.status === 'ativo')) gravar('usosPacote', { ...u, status: 'cancelado' }, 'cancelar')
@@ -423,7 +437,7 @@ export function salvarCliente(p: { id?: string; nome: string; telefone: string; 
   if (p.email && !/^\S+@\S+\.\S+$/.test(p.email.trim())) falha('Confira o e-mail.')
   const atual = estado.dados.clientes.find((x) => x.id === p.id)
   const id = p.id ?? novoId('cli')
-  gravar('clientes', { ...(atual ?? { criadoEm: agora(), ativo: true }), id, nome, telefone: p.telefone.trim(), email: p.email?.trim() ?? '', endereco: p.endereco?.trim() ?? '', observacoes: p.observacoes?.trim() ?? '' } as Dados['clientes'][number], atual ? 'editar' : 'criar')
+  gravar('clientes', { ...(atual ?? { criadoEm: agora(), ativo: true }), id, nome, telefone: p.telefone.trim(), email: p.email?.trim() ?? '', endereco: p.endereco?.trim() ?? '', observacoes: p.observacoes?.trim() ?? '', appErro: undefined } as Dados['clientes'][number], atual ? 'editar' : 'criar')
   emitir()
   return id
 }
@@ -512,6 +526,8 @@ export function editarPacote(id: string, p: Pick<Pacote, 'clienteId' | 'barbeiro
 }
 export function mudarStatusPacote(id: string, status: 'Ativo' | 'Encerrado' | 'Cancelado') {
   const p = estado.dados.pacotes.find((x) => x.id === id) ?? falha('Pacote não encontrado.')
+  // Cancelar (ou desfazer o cancelamento) muda o recebido do dia da venda; encerrar não muda.
+  if ((status === 'Cancelado') !== (p.status === 'Cancelado') && caixaFechado(p.vendidoEm)) falha('Caixa fechado no dia da venda. Reabra o dia antes de cancelar o pacote.')
   gravar('pacotes', { ...p, status }, status === 'Cancelado' ? 'cancelar' : 'editar')
   lancarTaxaPacote({ ...p, status })
   emitir()
@@ -530,7 +546,7 @@ export function salvarItemCatalogo(p: Omit<Dados['catalogo'][number], keyof Base
   if (!p.nome.trim() || p.preco < 0) falha('Preencha nome e preço.')
   if (p.comissaoItem != null && (p.comissaoItem < 0 || p.comissaoItem > 1)) falha('Comissão entre 0% e 100%.')
   const atual = estado.dados.catalogo.find((x) => x.id === p.id)
-  gravar('catalogo', { ...(atual ?? { criadoEm: agora() }), ...p, id: p.id ?? novoId('it') } as Dados['catalogo'][number], atual ? 'editar' : 'criar')
+  gravar('catalogo', { ...(atual ?? { criadoEm: agora() }), ...p, id: p.id ?? novoId('it'), appErro: undefined } as Dados['catalogo'][number], atual ? 'editar' : 'criar')
   emitir()
 }
 export function salvarBarbeiro(p: { id?: string; nome: string; comissaoGeral: number; ativo: boolean }) {
@@ -552,8 +568,8 @@ export function garantirBarbeiroSolo(nome: string) {
 let ponte: Ponte | null = null
 let ponteTimer: ReturnType<typeof setTimeout> | undefined
 let ponteOcupada = false
-/** O que o app tem hoje para cada agendamento ligado: status/data/hora, para saber o que mudou na Gestão. */
-let appSnap = new Map<string, { status: string; data: string; hora: string }>()
+/** O que o app tem hoje para cada agendamento ligado: status/data/hora/duração, para saber o que mudou na Gestão. */
+let appSnap = new Map<string, { status: string; data: string; hora: string; duracao: number }>()
 /** Itens que o app mostra em cada agendamento (sem comanda lá, o serviço agendado pelo preço atual). */
 let itensSnap = new Map<string, ItemAgenda[]>()
 /** Itens que o app recusou: não insiste até ler o app de novo. */
@@ -603,13 +619,14 @@ export function mesclarApp(app: AppLeitura) {
   // sem equipe, agendamentos ainda não enviados do barbeiro antigo da Gestão passam para o profissional do app
   const agenda = d.agenda.map((x) => (principal && !x.appIds?.length && trocarBarbeiro.has(x.barbeiroId) ? { ...x, barbeiroId: barbeiros.find((b) => b.appId === principal)!.id } : x))
   const pend = pendenciasAgenda(d)
+  const duracaoAntes = new Map(agenda.map((x) => [x.id, duracaoNoApp(x)]))
   appSnap = new Map()
   itensSnap = new Map()
   itensRecusados.clear()
   for (const a of app.agenda) {
     const srv = app.servicos.find((s) => s.id === a.servicoId)
     itensSnap.set(a.id, a.itens ?? (srv ? [{ servicoId: srv.id, nome: srv.nome, tipo: 'Serviço', valor: srv.preco }] : []))
-    appSnap.set(a.id, { status: a.status, data: a.data, hora: a.hora })
+    appSnap.set(a.id, { status: a.status, data: a.data, hora: a.hora, duracao: a.duracao })
     const i = agenda.findIndex((x) => x.id === a.id || x.appIds?.includes(a.id))
     const doApp = { data: a.data, hora: a.hora, status: STATUS_APP[a.status] ?? 'Agendado', ...(a.encaixe ? { encaixe: true } : {}) }
     if (i >= 0) {
@@ -619,6 +636,11 @@ export function mesclarApp(app: AppLeitura) {
       agenda[i] = x.appIds && x.appIds.length > 1 && x.appIds[0] !== a.id ? { ...x, status: doApp.status } : { ...x, ...doApp, appErro: undefined }
     } else agenda.push({ ...base, id: a.id, appIds: [a.id], ...doApp, duracaoMin: a.duracao, clienteId: idCli(a.clienteId), barbeiroId: idBar(a.profissionalId), servicos: a.servicoId ? [idSrv(a.servicoId)] : [], origem: 'app do cliente', endereco: a.endereco || undefined })
   }
+  // duração: se a Gestão não mexeu desde a última leitura, vale a do app; se mexeu, a da Gestão será enviada
+  agenda.forEach((x, i) => {
+    const noApp = duracaoNoApp(x)
+    if (noApp && duracaoAntes.get(x.id) === x.duracaoMin && noApp !== x.duracaoMin) agenda[i] = { ...x, duracaoMin: noApp }
+  })
   // horários de atendimento: os do app (menor início e maior fim de cada dia, somando os profissionais)
   let config = d.config
   if (app.disponibilidade.length) {
@@ -632,6 +654,33 @@ export function mesclarApp(app: AppLeitura) {
   estado.appLido = true
   estado.appErro = undefined
   emitir()
+}
+
+/** Minutos que o agendamento ocupa hoje no app (soma das linhas, uma por serviço). Indefinido enquanto alguma linha não foi lida. */
+function duracaoNoApp(a: Dados['agenda'][number]) {
+  const linhas = (a.appIds ?? []).map((id) => appSnap.get(id))
+  return linhas.length && linhas.every((x) => x) ? linhas.reduce((s, x) => s + x!.duracao, 0) : undefined
+}
+
+/** Por que o horário (ou a última mudança nele) não está na agenda do app. Nulo: está lá, ou está sendo enviado agora. */
+export function motivoForaDoApp(a: Dados['agenda'][number]): string | null {
+  if (!ponte || !estado.appLido || a.status === 'Cancelado') return null
+  if (a.appIds?.length) return a.appErro ? `O app não aceitou a última mudança: ${a.appErro}` : null
+  const fora = (motivo: string) => `Fora da agenda do app: ${motivo}`
+  if (a.appErro) return fora(a.appErro)
+  const cli = estado.dados.clientes.find((x) => x.id === a.clienteId)
+  if (!cli?.appId) {
+    if (cli?.appErro) return fora(`o app não aceitou o cliente (${cli.appErro})`)
+    if (!temDDD(cli?.telefone ?? '')) return fora('o cliente está sem WhatsApp com DDD. Complete em Clientes.')
+    if (!cli!.ativo) return fora('o cliente está inativo.')
+  }
+  if (!estado.dados.barbeiros.find((x) => x.id === a.barbeiroId)?.appId) return fora('o barbeiro não está no app.')
+  if (!a.servicos.length) return fora('falta escolher o serviço. Toque em Editar agendamento.')
+  for (const id of a.servicos) {
+    const s = estado.dados.catalogo.find((x) => x.id === id)
+    if (!s?.appId && (s?.tipo !== 'Serviço' || s.appErro)) return fora(`o app não aceitou o serviço${s?.appErro ? ` (${s.appErro})` : ''}.`)
+  }
+  return null
 }
 
 /** Agendamentos ligados ao app cujo status/data/hora na Gestão é diferente do que o app tem. */
@@ -653,14 +702,19 @@ function itensParaApp(d: Dados, a: Dados['agenda'][number]): { itens: ItemAgenda
 }
 const chaveItens = (l: ItemAgenda[], comValor: boolean) => JSON.stringify(l.map((i) => [i.servicoId ?? i.nome, ...(comValor ? [round2(i.valor)] : [])]))
 
-/** Agendamentos cujos serviços ou valores no app são diferentes dos da Gestão. Sem comanda, só os serviços contam (o preço de tabela pode mudar). */
+/** Agendamentos cujos serviços, valores ou duração no app são diferentes dos da Gestão. Sem comanda, só os serviços contam (o preço de tabela pode mudar). */
 function pendenciasItens(d: Dados) {
   return d.agenda.flatMap((a) => {
     const ids = (a.appIds ?? []).filter((id) => itensSnap.has(id))
     if (!ids.length || ids[0] !== a.appIds![0] || a.status === 'Cancelado') return []
     const { itens, daComanda } = itensParaApp(d, a)
-    const quer = chaveItens(itens, daComanda)
-    if (!itens.length || quer === chaveItens(ids.flatMap((id) => itensSnap.get(id)!), daComanda) || itensRecusados.get(a.id) === quer) return []
+    const chave = chaveItens(itens, daComanda)
+    const quer = `${chave} ${a.duracaoMin}`
+    const noApp = duracaoNoApp(a)
+    // sem nenhum serviço ligado ao app, ele mantém a duração que já tinha
+    const mudouDuracao = noApp !== undefined && noApp !== a.duracaoMin && a.duracaoMin > 0 && itens.some((i) => i.servicoId)
+    const mudouItens = chave !== chaveItens(ids.flatMap((id) => itensSnap.get(id)!), daComanda)
+    if (!itens.length || !(mudouItens || mudouDuracao) || itensRecusados.get(a.id) === quer) return []
     return [{ a, ids, itens, quer }]
   })
 }
@@ -701,8 +755,9 @@ async function enviarApp() {
       if (!cli || !bar || !srv.length || srv.some((x) => !x)) continue // espera cliente/serviço chegarem ao app
       await tentar(async () => {
         const ids = await p.agendar({ profissionalId: bar, clienteId: cli, data: a.data, hora: a.hora, servicoIds: srv as string[], encaixe: a.encaixe })
-        ids.forEach((id, k) => appSnap.set(id, { status: 'approved', data: k ? '' : a.data, hora: k ? '' : a.hora }))
-        ids.forEach((id, k) => { const s = estado.dados.catalogo.find((x) => x.appId === srv[k]); if (s) itensSnap.set(id, [{ servicoId: s.appId!, nome: s.nome, tipo: 'Serviço', valor: s.preco }]) })
+        const servico = (k: number) => estado.dados.catalogo.find((x) => x.appId === srv[k])
+        ids.forEach((id, k) => appSnap.set(id, { status: 'approved', data: k ? '' : a.data, hora: k ? '' : a.hora, duracao: servico(k)?.duracaoMin || 30 })) // o app usa a duração do serviço
+        ids.forEach((id, k) => { const s = servico(k); if (s) itensSnap.set(id, [{ servicoId: s.appId!, nome: s.nome, tipo: 'Serviço', valor: s.preco }]) })
         atualizarRegistro('agenda', a.id, { appIds: ids }); mudou = true
       }, (m) => atualizarRegistro('agenda', a.id, { appErro: m }))
     }
@@ -710,6 +765,8 @@ async function enviarApp() {
       await tentar(async () => {
         await p.sincronizarItens(ids, itens, a.duracaoMin)
         itensSnap.set(ids[0], itens)
+        const s = appSnap.get(ids[0])
+        if (s) appSnap.set(ids[0], { ...s, duracao: a.duracaoMin })
         for (const id of ids.slice(1)) { itensSnap.delete(id); appSnap.delete(id) }
         atualizarRegistro('agenda', a.id, { appIds: [ids[0]], appErro: undefined }); mudou = true
       }, (m) => { itensRecusados.set(a.id, quer); atualizarRegistro('agenda', a.id, { appErro: m }) })
@@ -722,7 +779,7 @@ async function enviarApp() {
         const status = STATUS_GESTAO[a.status]
         const mov = k === 0 && (s.data !== a.data || s.hora !== a.hora) ? { data: a.data, hora: a.hora } : {}
         if (s.status === status && !('data' in mov)) continue
-        await tentar(async () => { await p.atualizarAgendamento(aid, { ...(s.status !== status ? { status } : {}), ...mov }); appSnap.set(aid, { status, data: k ? s.data : a.data, hora: k ? s.hora : a.hora }); if (a.appErro) { atualizarRegistro('agenda', a.id, { appErro: undefined }); mudou = true } },
+        await tentar(async () => { await p.atualizarAgendamento(aid, { ...(s.status !== status ? { status } : {}), ...mov }); appSnap.set(aid, { ...s, status, data: k ? s.data : a.data, hora: k ? s.hora : a.hora }); if (a.appErro) { atualizarRegistro('agenda', a.id, { appErro: undefined }); mudou = true } },
           (m) => atualizarRegistro('agenda', a.id, { appErro: m }))
       }
     }

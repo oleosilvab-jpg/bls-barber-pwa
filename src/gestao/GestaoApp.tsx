@@ -244,6 +244,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
           const c = d.comandas.find((x) => x.agendamentoId === hit.id && x.status === 'finalizada')
           const aberta = d.comandas.some((x) => x.agendamentoId === hit.id && x.status === 'aberta')
           const saldo = calc.saldoCliente(d, hit.clienteId)
+          const fora = st.motivoForaDoApp(hit)
           const servs = hit.servicos.map((s) => nome(d.catalogo, s)).join(' + ') || 'Serviço não informado'
           return (
             <div key={hit.id}>
@@ -255,6 +256,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
                 </button>
                 <span className={`g-badge ${hit.status === 'Feito' ? 'done' : ''}`}>{hit.status.toLowerCase()}</span>
               </div>
+              {fora && <p className="g-status err" role="alert">{fora}</p>}
               {sel === hit.id && (
                 <div className="g-detail">
                   <b className={saldo < 0 ? 'g-neg' : saldo > 0 ? 'g-pos' : ''}>Saldo do cliente: {money(saldo)}</b>
@@ -304,11 +306,11 @@ function BookForm({ ctx, hora, id, barbeiroId, encaixe, onEncaixe, onDone }: { c
   const [novo, setNovo] = useState({ nome: '', tel: '' })
   const [erro, setErro] = useState('')
   const domicilio = d.config.perfil === 'domicilio'
-  const doApp = !!x?.appIds?.length // agendamento que já está no app: muda data, hora e status
+  const doApp = !!x?.appIds?.length // agendamento que já está no app: muda data, hora, duração e status
   return (
     <>
       {encaixe && <p className="g-evidence">Encaixe: entra na agenda mesmo se o horário já estiver ocupado ou bloqueado.</p>}
-      {doApp && <p className="g-sub">Este agendamento está no app: aqui você muda o dia e o horário. Para trocar o cliente ou o serviço, cancele e agende de novo.</p>}
+      {doApp && <p className="g-sub">Este agendamento está no app: aqui você muda o dia, o horário e a duração. Para trocar o cliente ou o serviço, cancele e agende de novo.</p>}
       <div className="g-grid2"><DateField label="Data" value={data} onChange={setData} /><Field label="Hora"><input type="time" value={h} onChange={(e) => setH(e.target.value)} /></Field></div>
       <Field label="Cliente"><select disabled={doApp} value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...opcoesCliente(d, x?.clienteId)], 'Selecionar')}</select></Field>
       {cli === '__novo' && <div className="g-grid2"><Field label="Nome do cliente"><input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} /></Field><Field label="WhatsApp"><input inputMode="tel" value={novo.tel} onChange={(e) => setNovo({ ...novo, tel: e.target.value })} /></Field></div>}
@@ -323,8 +325,9 @@ function BookForm({ ctx, hora, id, barbeiroId, encaixe, onEncaixe, onDone }: { c
         try {
           const sv = x && x.servicos[0] === serv ? x.servicos : serv ? [serv] : []
           if (domicilio && !end.trim()) throw new st.ErroGestao('Informe o endereço do atendimento.')
-          const clienteId = cli === '__novo' ? st.salvarCliente({ nome: novo.nome, telefone: novo.tel, endereco: domicilio ? end : '' }) : cli
-          st.salvarAgendamento({ id, data, hora: h, clienteId, barbeiroId: barb, servicos: sv, duracaoMin: dur, endereco: domicilio ? end.trim() : undefined, ...(encaixe ? { encaixe: true } : {}) })
+          const ag = { id, data, hora: h, clienteId: cli, barbeiroId: barb, servicos: sv, duracaoMin: dur, endereco: domicilio ? end.trim() : undefined, ...(encaixe ? { encaixe: true } : {}) }
+          st.conferirAgendamento(ag, cli === '__novo' ? novo.tel : undefined) // antes de cadastrar o cliente novo, para não repetir o cadastro a cada tentativa
+          st.salvarAgendamento({ ...ag, clienteId: cli === '__novo' ? st.salvarCliente({ nome: novo.nome, telefone: novo.tel, endereco: domicilio ? end : '' }) : cli })
           ctx.setDay(data); ctx.say('Horário salvo.'); onDone()
         } catch (e) { setErro(st.ErroMsg(e)) }
       }}>Salvar na agenda</button>
