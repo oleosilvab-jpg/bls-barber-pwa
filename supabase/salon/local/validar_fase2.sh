@@ -14,7 +14,7 @@ sleep 5
 echo "1) base de produção + dados fictícios"; "$DIR/load_supabase_oficial.sh" >/dev/null || { echo "base falhou"; exit 1; }
 echo "2) migrações da Fase 2 e 2.1"; DB=postgres "$DIR/migrate.sh" up | sed 's/^/   /'
 echo "3) migrações posteriores, na ordem de produção"
-for f in 20261221140000_permissao_finalizar_comanda 20261219180000_importar_dados 20261221160000_reabrir_comanda 20261221200000_barbeiro_gestor 20261222010000_remarcar_encaixe; do
+for f in 20261221135115_permissao_finalizar_comanda 20261221143950_importar_dados 20261221232444_reabrir_comanda 20261222004455_barbeiro_gestor 20261222005200_remarcar_encaixe; do
   q -1 -v ON_ERROR_STOP=1 -f "$MIG/$f.sql" >/dev/null 2>"$OUT/err.txt" && echo "   up $f: ok" || { echo "   FALHOU $f"; cat "$OUT/err.txt"; exit 1; }
 done
 # O stack local dá REFERENCES/TRIGGER/TRUNCATE em tabela nova; produção não (importar_dados só tira insert/update/delete).
