@@ -83,12 +83,12 @@ await passo('Encaixe entra em horário ocupado (dentro de outro e no mesmo iníc
     await dlg().waitFor({ state: 'detached' })
   }
   assert.equal(await page.locator('.g-slot.booked').count(), marcados + 2)
-  assert.equal(await page.locator('.g-slot.booked', { hasText: '· encaixe' }).count(), 2)
+  assert.equal(await page.locator('.g-slot.booked', { hasText: 'Encaixe' }).count(), 2)
   await page.locator('.g-slot.booked', { hasText: 'Cliente Exemplo D' }).waitFor()
   await shot('02b-encaixe')
   // limpa para os próximos passos
   for (let i = 0; i < 2; i++) {
-    await page.locator('.g-slot.booked', { hasText: '· encaixe' }).first().getByRole('button').click()
+    await page.locator('.g-slot.booked', { hasText: 'Encaixe' }).first().getByRole('button').click()
     await page.locator('.g-detail').getByRole('button', { name: 'Cancelar', exact: true }).click()
     await dlg().getByRole('button', { name: 'Confirmar cancelamento' }).click()
     await dlg().waitFor({ state: 'detached' })
@@ -331,7 +331,7 @@ await passo('Config: dia fechado aparece na agenda', async () => {
   await dlg().getByLabel('Cliente').selectOption({ label: 'Cliente Exemplo C' })
   await dlg().getByLabel('Serviço').selectOption({ label: 'Corte exemplo' })
   await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
-  const extra = area.locator('.g-slot.booked', { hasText: '· encaixe' })
+  const extra = area.locator('.g-slot.booked', { hasText: 'Encaixe' })
   await extra.waitFor()
   await extra.getByRole('button').click()
   await area.locator('.g-detail').getByRole('button', { name: 'Cancelar', exact: true }).click()
@@ -478,9 +478,15 @@ await passo('Gestão ligada ao app: horários, clientes e agenda do app aparecem
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.some((a) => a.hora === '14:15' && a.encaixe === true))
   await page.evaluate(() => { const x = JSON.parse(localStorage.getItem('bls-app-teste')); if (x.agenda.find((a) => a.hora === '14:00').encaixe) throw new Error('o normal não pode ir como encaixe') })
   await area.locator('.g-slot.booked', { hasText: '14:15' }).locator('time').click()
+  // remarcar o encaixe para um horário ocupado (o das 14:00) também é aceito
+  await area.locator('.g-detail').getByRole('button', { name: 'Editar agendamento' }).click()
+  await dlg().getByLabel('Hora').fill('14:20')
+  await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.some((a) => a.hora === '14:20'))
+  if (!(await area.locator('.g-detail').count())) await area.locator('.g-slot.booked', { hasText: '14:20' }).locator('time').click()
   await area.locator('.g-detail').getByRole('button', { name: 'Cancelar', exact: true }).click()
   await dlg().getByRole('button', { name: 'Confirmar cancelamento' }).click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.find((a) => a.hora === '14:15').status === 'cancelled')
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bls-app-teste')).agenda.find((a) => a.hora === '14:20').status === 'cancelled')
   // agendamento que veio do app: tocar na linha abre editar, comanda e cancelar
   await area.locator('.g-slot.booked', { hasText: 'Ana do App' }).locator('time').click()
   await area.locator('.g-detail').getByRole('button', { name: 'Abrir comanda' }).waitFor()

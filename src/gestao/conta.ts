@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ehEncaixe } from '../lib/format.ts'
 import { supabase } from '../lib/supabase'
 import type { AccountKind, AppLeitura, PermissoesBarbeiro, Ponte } from './types.ts'
 import type { LinhaNuvem, Remoto } from './store.ts'
@@ -72,7 +73,7 @@ export function ponteSupabase(orgId: string): Ponte {
           endereco: [[c.address, c.number].filter(Boolean).join(', '), c.neighborhood, c.city].filter(Boolean).join(' · '),
         })),
         disponibilidade: (av.data ?? []).map((a) => ({ dia: a.weekday, inicio: String(a.start_time).slice(0, 5), fim: String(a.end_time).slice(0, 5) })),
-        agenda: (ag.data ?? []).map((a) => ({ id: a.id, data: diaSP(a.starts_at), hora: horaSP(a.starts_at), duracao: a.duration_minutes, servicoId: a.service_id, clienteId: a.client_id, profissionalId: a.professional_id, status: a.status, endereco: a.address ?? '', encaixe: /^Encaixe( ·|$)/.test(a.notes ?? '') })),
+        agenda: (ag.data ?? []).map((a) => ({ id: a.id, data: diaSP(a.starts_at), hora: horaSP(a.starts_at), duracao: a.duration_minutes, servicoId: a.service_id, clienteId: a.client_id, profissionalId: a.professional_id, status: a.status, endereco: a.address ?? '', encaixe: ehEncaixe(a.notes) })),
       }
     },
     async criarCliente(c) {

@@ -216,7 +216,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
           {ativos.map((b) => <button key={b.id} className={barb === b.id ? 'active' : ''} onClick={() => setBarb(b.id)}>{b.nome}</button>)}
         </div>
       )}
-      {!ro && ativos.length > 0 && <button className="g-primary" onClick={() => setBook({ hora: hh(ini), encaixe: true })}>Encaixe</button>}
+      {!ro && ativos.length > 0 && <button className="g-encaixe" onClick={() => setBook({ hora: hh(ini), encaixe: true })}>Encaixe</button>}
       <p className="g-sub">Horários por dia · toque no agendamento para editar, abrir a comanda ou cancelar. Pedidos feitos pelo app do cliente aparecem aqui sem mudar o fluxo de agendamento.</p>
       {lista.map((n) => {
         const hits = doDia.filter((x) => minutos(x.hora) === n)
@@ -227,11 +227,11 @@ function Agenda({ ctx }: { ctx: Ctx }) {
           const servs = hit.servicos.map((s) => nome(d.catalogo, s)).join(' + ') || 'Serviço não informado'
           return (
             <div key={hit.id}>
-              <div className="g-slot booked" onClick={() => setSel(sel === hit.id ? null : hit.id)}>
+              <div className={`g-slot booked${hit.status === 'Feito' ? ' feito' : hit.status === 'Solicitado' ? ' solicitado' : ''}${hit.encaixe ? ' encaixe' : ''}`} onClick={() => setSel(sel === hit.id ? null : hit.id)}>
                 <time>{hh(n)}</time>
                 <button aria-expanded={sel === hit.id}>
-                  {nome(d.clientes, hit.clienteId)}
-                  <small>{servs}{c ? ` · ${money(calc.totalComanda(c))} · ${c.pagamento}` : ` · ${hit.duracaoMin} min`}{aberta ? ' · comanda aberta' : ''}<br />até {hh(n + hit.duracaoMin)}{hit.encaixe ? ' · encaixe' : ''}{hit.origem === 'app do cliente' ? ' · pelo app' : ''}{hit.endereco ? ` · ${hit.endereco}` : ''}</small>
+                  {nome(d.clientes, hit.clienteId)}{hit.encaixe && <span className="g-tag-encaixe">Encaixe</span>}
+                  <small>{servs}{c ? ` · ${money(calc.totalComanda(c))} · ${c.pagamento}` : ` · ${hit.duracaoMin} min`}{aberta ? ' · comanda aberta' : ''}<br />até {hh(n + hit.duracaoMin)}{hit.origem === 'app do cliente' ? ' · pelo app' : ''}{hit.endereco ? ` · ${hit.endereco}` : ''}</small>
                 </button>
                 <span className={`g-badge ${hit.status === 'Feito' ? 'done' : ''}`}>{hit.status.toLowerCase()}</span>
               </div>
@@ -243,7 +243,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
                     <div className="g-actions">
                       {hit.status === 'Solicitado' && <button className="g-primary" onClick={() => tentar(ctx, () => st.confirmarAgendamento(hit.id), 'Agendamento confirmado.')}>Confirmar</button>}
                       <button onClick={() => ctx.abrirComanda({ agendamentoId: hit.id, reabrir: true })}>{c ? 'Reabrir comanda' : 'Abrir comanda'}</button>
-                      {!c && <button onClick={() => setBook({ hora: hit.hora, id: hit.id })}>Editar agendamento</button>}
+                      {!c && <button onClick={() => setBook({ hora: hit.hora, id: hit.id, encaixe: hit.encaixe })}>Editar agendamento</button>}
                       {!c && <button className="g-danger" onClick={() => setCancelar(hit.id)}>Cancelar</button>}
                     </div>
                   )}
@@ -296,8 +296,8 @@ function BookForm({ ctx, hora, id, barbeiroId, encaixe, onEncaixe, onDone }: { c
         {options(d.catalogo.filter((c) => c.tipo === 'Serviço' && c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
       <Field label="Duração (min)"><input type="number" min={15} step={15} value={dur} onChange={(e) => setDur(Number(e.target.value))} /></Field>
       <p className="g-sub" role="alert">{erro}</p>
-      {!id && !encaixe && /sobrepõe|não abre/.test(erro) && <button onClick={() => { onEncaixe(); setErro('') }}>Fazer como encaixe</button>}
-      <button className="g-primary" onClick={() => {
+      {!id && !encaixe && /sobrepõe|não abre/.test(erro) && <button className="g-encaixe" onClick={() => { onEncaixe(); setErro('') }}>Fazer como encaixe</button>}
+      <button className={encaixe ? 'g-encaixe' : 'g-primary'} onClick={() => {
         try {
           const sv = x && x.servicos[0] === serv ? x.servicos : serv ? [serv] : []
           if (domicilio && !end.trim()) throw new st.ErroGestao('Informe o endereço do atendimento.')
