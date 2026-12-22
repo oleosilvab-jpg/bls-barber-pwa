@@ -83,6 +83,13 @@ export function ponteSupabase(orgId: string): Ponte {
       erro(error)
       return (data as { id: string }).id
     },
+    async salvarTelefone(id, telefone) {
+      // update_client_v1 grava o cadastro inteiro: manda de volta os outros campos como estão no app
+      const { data: c, error } = await supabase.from('clients').select('name, email, address, number, neighborhood, city, notes').eq('id', id).single()
+      erro(error)
+      const r = await supabase.rpc('update_client_v1', { p_client_id: id, p_name: c!.name, p_phone: telefone, p_email: c!.email, p_address: c!.address, p_number: c!.number, p_neighborhood: c!.neighborhood, p_city: c!.city, p_notes: c!.notes })
+      erro(r.error)
+    },
     async salvarServico(s) {
       const payload = { name: s.nome, price: s.preco, duration_minutes: s.duracao, active: s.ativo }
       if (s.appId) { const { error } = await supabase.from('services').update(payload).eq('id', s.appId); erro(error); return s.appId }

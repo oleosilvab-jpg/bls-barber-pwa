@@ -5,6 +5,7 @@ import './gestao.css'
 import * as st from './store.ts'
 import { ponteSupabase, remotoSupabase } from './conta.ts'
 import { Caixa, ComandaTela, formDaComanda, type CtxGestao } from './GestaoApp.tsx'
+import { PosComanda } from './EnviarWhatsApp.tsx'
 import type { Perfil } from './types.ts'
 import Modal from '../pages/admin/Modal'
 
@@ -48,13 +49,14 @@ export default function CaixaNoApp({ orgId, perfil, nome }: Props) {
     st.garantirBarbeiroSolo(nome ?? 'Eu')
   }, [carga, perfil, nome])
 
-  const fechar = useCallback(() => setForm(null), [])
+  const [posComanda, setPosComanda] = useState<string | null>(null) // cliente da comanda finalizada
+  const fechar = useCallback(() => { setForm(null); setPosComanda(null) }, [])
   const eu = (d.barbeiros.find((b) => b.ativo) ?? d.barbeiros[0])?.id ?? ''
   const ctx: CtxGestao = {
     d, day, setDay: (s) => { setMsg(SEM_AVISO); setDay(s) }, hoje, ro: false, papel: 'owner', eu,
     // Envia logo o que foi lançado: quem sai da tela em seguida não deixa nada só no aparelho.
     say: (s, erro = false) => { setMsg({ s, erro }); if (!erro) void st.enviarAgora() },
-    go: () => {},
+    go: () => {}, finalizou: () => {},
     abrirComanda: ({ comandaId }) => {
       setMsg(SEM_AVISO); setMsgComanda(SEM_AVISO)
       setForm(formDaComanda(d, undefined, d.comandas.find((c) => c.id === comandaId), day, eu))
@@ -65,6 +67,7 @@ export default function CaixaNoApp({ orgId, perfil, nome }: Props) {
     ...ctx, say: (s, erro = false) => setMsgComanda({ s, erro }),
     go: () => { setForm(null); ctx.say('Comanda cancelada.') },
     voltarApp: () => { setForm(null); setMsg({ s: 'Comanda gravada.', erro: false }) },
+    finalizou: (clienteId) => { setMsgComanda(SEM_AVISO); setMsg({ s: 'Comanda gravada.', erro: false }); setPosComanda(clienteId) },
   }
 
   if (carga === 'falhou') return (
@@ -84,7 +87,9 @@ export default function CaixaNoApp({ orgId, perfil, nome }: Props) {
         <Modal title={form.id ? 'Comanda' : 'Nova comanda'} onClose={fechar}>
           <div className="gestao g-embed">
             {msgComanda.s && <p className={`g-status${msgComanda.erro ? ' err' : ''}`} role="status">{msgComanda.s}</p>}
-            <ComandaTela ctx={ctxComanda} form={form} setForm={setForm} />
+            {posComanda
+              ? <PosComanda clienteId={posComanda} fechar="Voltar ao caixa" onClose={fechar} />
+              : <ComandaTela ctx={ctxComanda} form={form} setForm={setForm} />}
           </div>
         </Modal>
       )}

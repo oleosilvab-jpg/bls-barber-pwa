@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import * as st from '../src/gestao/store.ts'
 import * as calc from '../src/gestao/calc.ts'
 import type { AppLeitura, ItemAgenda, Ponte } from '../src/gestao/types.ts'
+import { linkPosComanda, numeroWhatsapp } from '../src/lib/whatsapp.ts'
 import { apptMerged, apptPrice, apptServices } from '../src/lib/apptItems.ts'
 
 const DIA = '2030-05-20'
@@ -14,6 +15,7 @@ let envios: { ids: string[]; itens: ItemAgenda[]; duracao: number }[]
 let recusar = false
 const ponte: Ponte = {
   ler: async () => structuredClone(app),
+  salvarTelefone: async (id, telefone) => { app.clientes.find((c) => c.id === id)!.telefone = telefone },
   criarCliente: async () => 'x', salvarServico: async (s) => s.appId ?? 'x',
   agendar: async (p) => p.servicoIds.map((s, k) => { app.agenda.push(linha(`n${k}`, p.hora, s)); return `n${k}` }),
   atualizarAgendamento: async (id, p) => { Object.assign(app.agenda.find((a) => a.id === id)!, p) },
@@ -177,4 +179,18 @@ test('cliente novo na Gestão com o telefone de um excluído não se junta ao ex
   st.salvarCliente({ nome: 'Beto Novo', telefone: '(11) 95555-6666' })
   st.mesclarApp(structuredClone(app))
   assert.deepEqual(visiveis(), ['Ana', 'Beto Novo'])
+})
+
+test('WhatsApp cadastrado depois da comanda vai para o app e continua lá na próxima leitura', async () => {
+  await assert.rejects(st.salvarWhatsapp('c1', '91111-2222'), /com DDD/)
+  await st.salvarWhatsapp('c1', '(11) 93333-4444')
+  await st.conectarApp(ponte)
+  assert.equal(app.clientes[0].telefone, '(11) 93333-4444')
+  assert.equal(st.getEstado().dados.clientes.find((c) => c.id === 'c1')!.telefone, '(11) 93333-4444')
+})
+
+test('número do WhatsApp: põe o 55 e recusa número incompleto', () => {
+  for (const t of ['(11) 99999-0001', '011999990001', '+55 11 99999-0001']) assert.equal(numeroWhatsapp(t), '5511999990001')
+  for (const t of ['', null, '99999-0001', '(00) 00000-0000']) assert.equal(numeroWhatsapp(t), null)
+  assert.equal(linkPosComanda({ nome: 'Ana', telefone: '' }), null)
 })

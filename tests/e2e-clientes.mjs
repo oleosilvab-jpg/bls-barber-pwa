@@ -15,7 +15,7 @@ const base = { criadoEm: '', atualizadoEm: '', sync: 'ok' }
 for (const [app, kind] of [['exclusive', 'exclusive'], ['barbearia', 'pro']]) {
   const amanha = new Date(Date.now() + 86400000).toISOString()
   const clientes = [
-    cliente('c1', 'Pedro', '11900001234', { appointments: [{ starts_at: amanha, status: 'approved' }] }),
+    cliente('c1', 'Pedro', '11900001234', { appointments: [{ starts_at: amanha, status: 'approved' }, { starts_at: '2026-05-01T13:00:00Z', status: 'completed' }] }),
     cliente('c2', 'Maria Importada', ''),
     cliente('c3', 'Cadastro errado', '11900009999'),
   ]
@@ -102,7 +102,8 @@ for (const [app, kind] of [['exclusive', 'exclusive'], ['barbearia', 'pro']]) {
     assert.equal(clientes.length, 3); assert.ok(clientes[2].deleted_at)
   })
   await passo('WhatsApp não abre a edição, e cliente novo não mostra excluir', async () => {
-    const [nova] = await Promise.all([ctx.waitForEvent('page'), item('Pedro Silva').getByRole('link', { name: 'WhatsApp' }).click()])
+    const [nova] = await Promise.all([ctx.waitForEvent('page'), item('Pedro Silva').getByRole('link', { name: 'Enviar WhatsApp' }).click()])
+    assert.equal(await item('Maria').getByRole('link', { name: 'WhatsApp', exact: true }).count(), 1) // ainda não foi atendida: conversa simples
     await nova.close(); assert.equal(await dlg.count(), 0)
     await page.getByRole('button', { name: '+ Novo cliente' }).click()
     await dlg.waitFor(); assert.equal(await excluir.count(), 0)

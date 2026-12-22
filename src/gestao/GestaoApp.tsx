@@ -9,6 +9,7 @@ import { CATEGORIAS_POR_PERFIL, PAGAMENTOS_ESPECIAIS, PERFIS, TIPOS_FORMA } from
 import Parametros from './Parametros.tsx'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
 import { Selo } from '../lib/icones'
+import { EnviarWhatsApp, PosComanda } from './EnviarWhatsApp.tsx'
 
 const PRINCIPAIS = ['Dashboard', 'Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config', 'Parâmetros'] as const
 const FINANCEIRO = ['Despesas', 'Entradas', 'Taxas', 'A receber', 'Pacotes', 'Estoque', 'Comissões', 'Metas', 'Dias do mês', 'Sincronização'] as const
@@ -24,6 +25,8 @@ type Ctx = {
   say: (s: string, erro?: boolean) => void; go: (t: Tela) => void; abrirComanda: (p: { agendamentoId?: string; comandaId?: string; reabrir?: boolean }) => void
   /** Comanda aberta pela agenda do app: depois de salvar ou finalizar, volta para ela. */
   voltarApp?: () => void
+  /** Comanda finalizada (e já enviada ao app): oferece o WhatsApp para o cliente. */
+  finalizou: (clienteId: string) => void
 }
 const NUVEM: Record<st.Nuvem, string> = { off: '', carregando: '☁ Carregando…', salvando: '☁ Salvando…', salvo: '☁ Salvo', offline: '☁ Sem internet · envia quando voltar', erro: '☁ Não salvou ainda · tentando de novo' }
 const nome = (xs: { id: string; nome: string }[], id: string) => xs.find((x) => x.id === id)?.nome ?? '–'
@@ -77,6 +80,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   const [papel, setPapel] = useState<Papel>(papelInicial)
   const [msg, setMsg] = useState<{ s: string; erro: boolean }>({ s: '', erro: false })
   const [form, setForm] = useState<st.FormComanda | null>(null)
+  const [posComanda, setPosComanda] = useState<string | null>(null) // cliente da comanda que acabou de ser finalizada
   const eu = d.barbeiros[0]?.id ?? ''
   const equipe = d.config.perfil === 'equipe'
   // Comissões e visão de barbeiro só fazem sentido para dono com equipe (pedido da Talita).
@@ -88,7 +92,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
 
   const ctx: Ctx = {
     d, day, setDay, hoje, ro, papel, eu, voltarApp: abrirAgendamento && voltar ? () => { location.href = voltar } : undefined,
-    say: (s, erro = false) => setMsg({ s, erro }),
+    say: (s, erro = false) => setMsg({ s, erro }), finalizou: setPosComanda,
     go: (t) => { setMsg({ s: '', erro: false }); if (t === 'Comanda') ctx.abrirComanda({}); else setTela(t); window.scrollTo(0, 0) },
     abrirComanda: ({ agendamentoId, comandaId, reabrir }) => {
       if (ro) return
@@ -184,6 +188,9 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
         <p className={`g-status${msg.erro ? ' err' : ''}`} role="status" aria-live="polite">{msg.s}</p>
         {telaAtual === 'Agenda' && !ro && papel !== 'barber' && semWhats > 0 && <button className="g-alert" onClick={() => ctx.go('Clientes')}>{semWhats} clientes sem WhatsApp</button>}
         <section aria-label="Área de trabalho">{conteudo[telaAtual]()}</section>
+        <Modal title="WhatsApp para o cliente" open={!!posComanda} onClose={() => { setPosComanda(null); if (posComanda) ctx.voltarApp?.() }}>
+          {posComanda && <PosComanda clienteId={posComanda} fechar="Agora não" onClose={() => { setPosComanda(null); ctx.voltarApp?.() }} />}
+        </Modal>
         <footer className="g-foot">{appNome} · Gestão</footer>
       </main>
     </div>
@@ -445,9 +452,10 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
         <button className={form.agendamentoId ? '' : 'g-primary'} disabled={falta.length > 0 || salvando} onClick={async () => {
           let id: string
           try { id = st.finalizarComanda(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
-          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); setSalvando(false); ctx.voltarApp(); return } // conclui no app e volta à agenda
+          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); setSalvando(false); ctx.finalizou(form.clienteId); return } // conclui no app; ao fechar, volta à agenda
           setForm({ ...form, id }); ctx.setDay(form.data); ctx.go('Agenda')
           ctx.say(editando ? 'Mesma comanda atualizada, sem nova venda.' : `${numCmd(st.getEstado().dados.comandas.find((c) => c.id === id))} gravada.`)
+          ctx.finalizou(form.clienteId)
         }}>Finalizar comanda</button>
         {editando && atual && atual.status !== 'cancelada' && <button className="g-danger" onClick={() => setCancel(true)}>Cancelar comanda</button>}
       </div>
@@ -526,12 +534,14 @@ function FichaCliente({ ctx, id, podeMovimentar, podeEditar }: { ctx: Ctx; id: s
     ...d.comandas.filter((x) => x.clienteId === id).map((x) => ({ id: x.id, data: x.data, t: `${x.itens.map((i) => i.nome).join(' + ')}${x.pagamento ? ' · ' + x.pagamento : ''}${x.status === 'finalizada' && x.pagamento !== 'Fiado' && calc.fiadoComanda(x) > 0 ? ` · ${money(calc.fiadoComanda(x))} no fiado` : ''}${x.status === 'cancelada' ? ' · cancelada' : x.status === 'aberta' ? ' · comanda aberta' : ''}`, v: calc.totalComanda(x), off: x.status !== 'finalizada' })),
     ...d.saldos.filter((x) => x.clienteId === id).map((x) => ({ id: x.id, data: x.data, t: `${x.tipo} de saldo${x.motivo ? ' · ' + x.motivo : ''}`, v: x.tipo === 'Entrada' ? x.valor : -x.valor, off: x.status !== 'ativo' })),
   ].sort((a, b) => b.data.localeCompare(a.data))
+  const atendido = d.comandas.some((x) => x.clienteId === id && x.status === 'finalizada')
   if (editar) return <ClienteForm ctx={ctx} id={id} onDone={() => setEditar(false)} />
   return (
     <>
       <p>{c.nome}{c.telefone ? ` · ${c.telefone}` : ''}</p>
       {(c.email || c.endereco || c.observacoes) && <p className="g-sub">{[c.email, c.endereco, c.observacoes].filter(Boolean).join(' · ')}</p>}
       <p><b>Saldo do cliente: {money(calc.saldoCliente(d, id))}</b></p>
+      {podeEditar && atendido && c.ativo && <EnviarWhatsApp cliente={c} />}
       {(podeEditar || podeMovimentar) && <div className="g-actions">{podeEditar && <button onClick={() => setEditar(true)}>Editar dados</button>}{podeMovimentar && <><button onClick={() => setMov('Entrada')}>Entrada</button><button onClick={() => setMov('Saída')}>Saída</button></>}</div>}
       {mov && (
         <div className="g-box">

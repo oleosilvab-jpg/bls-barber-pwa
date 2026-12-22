@@ -1,4 +1,5 @@
 import { TIMEZONE } from './supabase'
+import { CLIENT_APP_URL } from './whatsapp.ts'
 
 export const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -73,8 +74,6 @@ export function whatsappLink(phone: string, text: string): string {
   return `https://wa.me/${d}?text=${encodeURIComponent(text)}`
 }
 
-/** Link curto do app do cliente (BLS Barber), onde ele confirma e acompanha o horário. */
-export const CLIENT_APP_URL = 'https://bls-barber-pro.vercel.app/conta'
 
 /** Data por extenso com hora, no fuso da barbearia: "sábado, 21/12 às 14:30". */
 export function fmtDateAt(ts: string): string {
