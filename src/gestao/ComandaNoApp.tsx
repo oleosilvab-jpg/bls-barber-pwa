@@ -52,7 +52,7 @@ export default function ComandaNoApp({ orgId, appointmentId, papel = 'owner', on
   }, [pronto, d, appointmentId])
 
   const ctx: CtxGestao = {
-    d, day: form?.data ?? hoje, setDay: () => {}, hoje, ro: false, papel, eu: d.barbeiros[0]?.id ?? '',
+    d, day: form?.data ?? hoje, setDay: () => {}, hoje, ro: false, papel, orgId, eu: d.barbeiros[0]?.id ?? '',
     say: (s, erro = false) => setMsg({ s, erro }),
     go: () => onClose(true), // depois de cancelar a comanda
     abrirComanda: () => {},

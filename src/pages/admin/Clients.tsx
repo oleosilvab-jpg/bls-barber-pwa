@@ -3,6 +3,9 @@ import { errorMessage, supabase } from '../../lib/supabase'
 import { fmtPhone, whatsappLink } from '../../lib/format'
 import SheetButtons from '../../partner/adm/SheetButtons'
 import ClientForm from './ClientForm'
+import Modal from './Modal'
+import { ResumoCard } from './VisagismoResumo'
+import { resumosVisagismo, type VisagismoResumo } from '../../lib/visagismo'
 
 type Client = {
   id: string; name: string; phone: string | null; email: string | null; neighborhood: string | null; city: string | null; created_at: string
@@ -11,8 +14,11 @@ type Client = {
 
 const dateBR = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—')
 
-/** Clientes da barbearia: só quem já agendou aqui (o cliente entra na lista no primeiro agendamento). */
-export default function Clients({ org }: { org: string }) {
+/** Clientes da barbearia: só quem já agendou aqui (o cliente entra na lista no primeiro agendamento). visagismo: mostra o resumo (não vale no espelho do ADM). */
+export default function Clients({ org, visagismo }: { org: string; visagismo?: boolean }) {
+  const [vis, setVis] = useState<VisagismoResumo[]>([])
+  const [visDe, setVisDe] = useState<Client | null>(null)
+  useEffect(() => { if (visagismo) resumosVisagismo(org).then(setVis, () => setVis([])) }, [org, visagismo])
   const [rows, setRows] = useState<Client[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState('')
@@ -45,6 +51,10 @@ export default function Clients({ org }: { org: string }) {
         setAdding(false); setTick((t) => t + 1)
         setMsg(existing ? `Já existia um cliente com esse telefone: ${c.name}.` : `${c.name} cadastrado.`)
       }} />}
+      {visDe && <Modal title={visDe.name} onClose={() => setVisDe(null)}>
+        <p className="muted small">Resumo. O diagnóstico completo e todas as fotos ficam em Gestão, Clientes.</p>
+        {vis.filter((v) => v.client_id === visDe.id).map((v) => <ResumoCard key={v.id} v={v} />)}
+      </Modal>}
       {error && <p className="alert">{error}</p>}
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome, telefone, e-mail ou bairro" />
       <SheetButtons disabled={!shown.length} sheet={() => ({
@@ -65,6 +75,7 @@ export default function Clients({ org }: { org: string }) {
                 {(c.neighborhood || c.city) && <><br />{[c.neighborhood, c.city].filter(Boolean).join(', ')}</>}
                 <br />Cliente desde {dateBR(c.created_at)} · último horário {dateBR(i.last)} · {i.done} concluído(s)
               </div>
+              {vis.some((v) => v.client_id === c.id) && <div className="actions"><button type="button" className="btn small ghost" onClick={() => setVisDe(c)}>Visagismo</button></div>}
               {c.phone && <div className="actions"><a className="btn small ghost" href={whatsappLink(c.phone, `Olá, ${c.name.split(' ')[0]}!`)} target="_blank" rel="noreferrer">WhatsApp</a></div>}
             </div>
           )

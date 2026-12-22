@@ -46,7 +46,7 @@ export function Modal({ title, open, onClose, children }: { title: string; open:
     if (!open && d.open) d.close()
   }, [open])
   return (
-    <dialog ref={ref} className="g-dialog" aria-label={title} onClose={onClose}>
+    <dialog ref={ref} className="g-dialog" aria-label={title} onClose={(e) => { if (e.target === e.currentTarget) onClose() /* fechar uma janela de dentro não fecha esta */ }}>
       <div className="g-modal-head"><h3>{title}</h3><button aria-label="Fechar janela" onClick={onClose}>Fechar</button></div>
       {open && children}
     </dialog>

@@ -51,7 +51,7 @@ export default function CaixaNoApp({ orgId, perfil, nome }: Props) {
   const fechar = useCallback(() => setForm(null), [])
   const eu = (d.barbeiros.find((b) => b.ativo) ?? d.barbeiros[0])?.id ?? ''
   const ctx: CtxGestao = {
-    d, day, setDay: (s) => { setMsg(SEM_AVISO); setDay(s) }, hoje, ro: false, papel: 'owner', eu,
+    d, day, setDay: (s) => { setMsg(SEM_AVISO); setDay(s) }, hoje, ro: false, papel: 'owner', eu, orgId,
     // Envia logo o que foi lançado: quem sai da tela em seguida não deixa nada só no aparelho.
     say: (s, erro = false) => { setMsg({ s, erro }); if (!erro) void st.enviarAgora() },
     go: () => {},
@@ -81,7 +81,7 @@ export default function CaixaNoApp({ orgId, perfil, nome }: Props) {
       {msg.s && <p className={`g-status${msg.erro ? ' err' : ''}`} role="status">{msg.s}</p>}
       <Caixa ctx={ctx} app />
       {form && (
-        <Modal title={form.id ? 'Comanda' : 'Nova comanda'} onClose={fechar}>
+        <Modal title={d.comandas.some((c) => c.id === form.id) ? 'Comanda' : 'Nova comanda'} onClose={fechar}>
           <div className="gestao g-embed">
             {msgComanda.s && <p className={`g-status${msgComanda.erro ? ' err' : ''}`} role="status">{msgComanda.s}</p>}
             <ComandaTela ctx={ctxComanda} form={form} setForm={setForm} />
