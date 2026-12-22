@@ -100,6 +100,14 @@ label.check { color: var(--text); }
 .bio { white-space: pre-line; overflow-wrap: anywhere; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 
+/* Prévia na lista de barbearias: o toque em qualquer ponto do cartão vale como o botão Agendar */
+.shop-card { position: relative; padding: 20px; }
+.shop-card .feed-head > div { min-width: 0; display: grid; gap: 4px; }
+.shop-card h2 { font-size: clamp(1.2rem, 5vw, 1.6rem); line-height: 1.1; overflow-wrap: anywhere; }
+.shop-card .btn { margin-top: 4px; }
+.shop-card .btn::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
+.shop-card:hover { border-color: var(--gold); }
+
 /* Avaliações: estrelas do pedido ao cliente e da vitrine */
 .stars { white-space: nowrap; color: var(--line); letter-spacing: 1px; }
 .stars .on { color: var(--gold); }
