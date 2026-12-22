@@ -58,7 +58,7 @@ export function ponteSupabase(orgId: string): Ponte {
       const hoje = diaSP(new Date().toISOString())
       const [pr, sv, cl, av, ag] = await Promise.all([
         supabase.from('professionals').select('id, display_name, active').eq('organization_id', orgId).order('created_at'),
-        supabase.from('services').select('id, name, price, duration_minutes, active').eq('organization_id', orgId).order('name'),
+        supabase.from('services').select('id, name, price, duration_minutes, active, deleted_at').eq('organization_id', orgId).order('name'),
         supabase.from('clients').select('id, name, phone, email, address, number, neighborhood, city, notes').eq('organization_id', orgId).order('name').limit(5000),
         supabase.from('availability').select('weekday, start_time, end_time').eq('organization_id', orgId).eq('active', true),
         supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, client_id, service_id, professional_id, items').eq('organization_id', orgId)
@@ -68,7 +68,7 @@ export function ponteSupabase(orgId: string): Ponte {
       type C = { id: string; name: string; phone: string | null; email: string | null; address: string | null; number: string | null; neighborhood: string | null; city: string | null; notes: string | null }
       return {
         profissionais: (pr.data ?? []).map((p) => ({ id: p.id, nome: p.display_name, ativo: p.active })),
-        servicos: (sv.data ?? []).map((s) => ({ id: s.id, nome: s.name, preco: Number(s.price), duracao: s.duration_minutes, ativo: s.active })),
+        servicos: (sv.data ?? []).map((s) => ({ id: s.id, nome: s.name, preco: Number(s.price), duracao: s.duration_minutes, ativo: s.active && !s.deleted_at, excluido: !!s.deleted_at })),
         clientes: ((cl.data ?? []) as C[]).map((c) => ({
           id: c.id, nome: c.name, telefone: c.phone ?? '', email: c.email ?? '', observacoes: c.notes ?? '',
           endereco: [[c.address, c.number].filter(Boolean).join(', '), c.neighborhood, c.city].filter(Boolean).join(' · '),

@@ -52,6 +52,8 @@ export type ItemCatalogo = Base & {
   comissaoItem: number | null
   duracaoMin: number
   ativo: boolean
+  /** Excluído no app: some das listas da Gestão, mas dá nome a comandas, pacotes e horários antigos. */
+  excluido?: boolean
 }
 
 export type Cliente = Base & { nome: string; telefone: string; email?: string; endereco?: string; observacoes?: string; ativo: boolean }
@@ -235,7 +237,7 @@ export type PermissoesBarbeiro = Partial<Record<'manage_own_appointments' | 'blo
 export type ItemAgenda = { servicoId: string | null; nome: string; tipo: ItemTipo; valor: number }
 export type AppLeitura = {
   profissionais: { id: string; nome: string; ativo: boolean }[]
-  servicos: { id: string; nome: string; preco: number; duracao: number; ativo: boolean }[]
+  servicos: { id: string; nome: string; preco: number; duracao: number; ativo: boolean; excluido?: boolean }[]
   clientes: { id: string; nome: string; telefone: string; email: string; endereco: string; observacoes: string }[]
   disponibilidade: { dia: number; inicio: string; fim: string }[]
   agenda: { id: string; data: string; hora: string; duracao: number; servicoId: string | null; clienteId: string | null; profissionalId: string | null; status: string; endereco: string; encaixe?: boolean; itens?: ItemAgenda[] | null }[]

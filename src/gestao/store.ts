@@ -570,8 +570,8 @@ export function mesclarApp(app: AppLeitura) {
   const catalogo = [...d.catalogo]
   for (const s of app.servicos) {
     let i = catalogo.findIndex((c) => c.appId === s.id || c.id === s.id)
-    if (i < 0) i = catalogo.findIndex((c) => !c.appId && c.tipo === 'Serviço' && c.nome.trim().toLowerCase() === s.nome.trim().toLowerCase())
-    const novo = { nome: s.nome, preco: s.preco, duracaoMin: s.duracao, ativo: s.ativo, appId: s.id }
+    if (i < 0 && !s.excluido) i = catalogo.findIndex((c) => !c.appId && c.tipo === 'Serviço' && c.nome.trim().toLowerCase() === s.nome.trim().toLowerCase())
+    const novo = { nome: s.nome, preco: s.preco, duracaoMin: s.duracao, ativo: s.ativo, appId: s.id, excluido: s.excluido || undefined }
     if (i >= 0) catalogo[i] = { ...catalogo[i], ...novo }
     else catalogo.push({ ...base, id: s.id, tipo: 'Serviço', comissaoItem: null, ...novo })
   }
