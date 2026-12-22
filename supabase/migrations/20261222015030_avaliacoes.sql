@@ -1,7 +1,7 @@
 -- Avaliação do cliente depois da comanda (1 a 5 estrelas e comentário opcional), mostrada na vitrine do barbeiro.
 -- Finalizar a comanda conclui o agendamento (status completed); a partir daí o cliente com conta no app vê o pedido de avaliação.
 -- Uma avaliação por visita: serviços do mesmo dia com o mesmo profissional contam como uma só.
--- Aditiva: não altera agendamentos, comanda nem funções existentes. Desfazer: 20261222020000_avaliacoes.down.sql
+-- Aditiva: não altera agendamentos, comanda nem funções existentes. Desfazer: 20261222015030_avaliacoes.down.sql
 
 create table if not exists public.appointment_reviews (
   id uuid primary key default gen_random_uuid(),

@@ -30,7 +30,10 @@ export default function Book() {
   const [draft, setDraft] = useState<Draft>(() => {
     const d = loadDraft()
     const s = params.get('servico')
-    return s && s !== d.serviceId ? { serviceId: s } : d
+    const p = params.get('profissional')
+    const next = s && s !== d.serviceId ? { serviceId: s } : d
+    // Veio da vitrine de um barbeiro: já deixa ele escolhido (os horários são outros).
+    return p && p !== next.professionalId ? { ...next, professionalId: p, slot: undefined, key: undefined } : next
   })
   const [slots, setSlots] = useState<Slot[] | null>(null)
   const [slotsError, setSlotsError] = useState<string | null>(null)

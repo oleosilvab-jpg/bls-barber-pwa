@@ -2,7 +2,7 @@
 export const ICO = {
   inicio: '🏠', agendar: '✂️', meusHorarios: '🗓️', painel: '📊', agenda: '📅', gestao: '📊', conta: '👤', clientes: '👥',
   servicos: '✂️', equipe: '💈', regioes: '📍', caixa: '💰', horarios: '🕒', cadastro: '📝', acesso: '🔑', admin: '🛡️',
-  dados: '🏪', ajustes: '⚙️', plano: '💳', financeiro: '💰', config: '⚙️', aprovacoes: '✅', inadimplentes: '⏳',
+  dados: '🏪', trabalhos: '📸', ajustes: '⚙️', plano: '💳', financeiro: '💰', config: '⚙️', aprovacoes: '✅', inadimplentes: '⏳',
   profissionais: '💈', relatorios: '📋', importar: '📥', 'levar-clientes': '🔁',
 } as const
 
