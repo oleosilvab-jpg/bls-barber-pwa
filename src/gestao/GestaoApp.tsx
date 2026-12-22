@@ -78,10 +78,10 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   const equipe = d.config.perfil === 'equipe'
   // Comissões e visão de barbeiro só fazem sentido para dono com equipe (pedido da Talita).
   // Permissões que o gestor dá ao barbeiro (sem informação = padrão da demonstração: tudo liberado).
-  // Parâmetros gravam no Supabase: só para o proprietário de uma barbearia real (id do cadastro).
+  // Parâmetros gravam no Supabase: só para o dono ou gestor de uma barbearia real (id do cadastro).
   const contaReal = !!orgId && /^[0-9a-f-]{36}$/i.test(orgId)
   const telasBarbeiro = TELAS_BARBEIRO.filter((t) => !permissoes || (t === 'Comissões' ? permissoes.view_own_commissions !== false : t === 'Clientes' ? permissoes.view_clients !== false : t === 'Comanda' ? permissoes.view_own_sales !== false : true))
-  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização') && (t !== 'Parâmetros' || (contaReal && papel === 'owner' && !ro)))
+  const permitidas: Tela[] = papel === 'barber' && equipe ? telasBarbeiro : [...PRINCIPAIS, ...FINANCEIRO].filter((t) => !(ro && t === 'Comanda') && (equipe || t !== 'Comissões') && !(producao && t === 'Sincronização') && (t !== 'Parâmetros' || (contaReal && papel !== 'barber' && !ro)))
 
   const ctx: Ctx = {
     d, day, setDay, hoje, ro, papel, eu, voltarApp: abrirAgendamento && voltar ? () => { location.href = voltar } : undefined,
@@ -191,7 +191,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
   const { d, day, ro, papel, eu } = ctx
   const [barb, setBarb] = useState(papel === 'barber' ? eu : d.barbeiros[0]?.id ?? '')
   const [sel, setSel] = useState<string | null>(null)
-  const [book, setBook] = useState<{ hora: string; id?: string } | null>(null)
+  const [book, setBook] = useState<{ hora: string; id?: string; encaixe?: boolean } | null>(null)
   const [cancelar, setCancelar] = useState<string | null>(null)
   const cfg = d.config
   const hd = st.horarioDoDia(day, d)
@@ -201,7 +201,9 @@ function Agenda({ ctx }: { ctx: Ctx }) {
   const doDia = d.agenda.filter((x) => x.data === day && x.barbeiroId === barb && x.status !== 'Cancelado')
   const tempos = new Set<number>(doDia.flatMap((x) => [minutos(x.hora), minutos(x.hora) + x.duracaoMin]))
   for (let i = ini; i < fim; i += cfg.agendaIntervalo) tempos.add(i)
-  const lista = [...tempos].filter((x) => x >= ini && x < fim).sort((a, b) => a - b)
+  // Encaixe pode começar fora do expediente: o início de todo agendamento sempre aparece.
+  const inicios = new Set(doDia.map((x) => minutos(x.hora)))
+  const lista = [...tempos].filter((x) => (x >= ini && x < fim) || inicios.has(x)).sort((a, b) => a - b)
 
   return (
     <>
@@ -214,21 +216,21 @@ function Agenda({ ctx }: { ctx: Ctx }) {
           {ativos.map((b) => <button key={b.id} className={barb === b.id ? 'active' : ''} onClick={() => setBarb(b.id)}>{b.nome}</button>)}
         </div>
       )}
-      {!ro && hd.aberto && ativos.length > 0 && <button className="g-primary" onClick={() => setBook({ hora: hh(ini) })}>Encaixe</button>}
+      {!ro && ativos.length > 0 && <button className="g-encaixe" onClick={() => setBook({ hora: hh(ini), encaixe: true })}>Encaixe</button>}
       <p className="g-sub">Horários por dia · toque no agendamento para editar, abrir a comanda ou cancelar. Pedidos feitos pelo app do cliente aparecem aqui sem mudar o fluxo de agendamento.</p>
       {lista.map((n) => {
-        const hit = doDia.find((x) => minutos(x.hora) === n)
-        if (hit) {
+        const hits = doDia.filter((x) => minutos(x.hora) === n)
+        if (hits.length) return hits.map((hit) => {
           const c = d.comandas.find((x) => x.agendamentoId === hit.id && x.status === 'finalizada')
           const aberta = d.comandas.some((x) => x.agendamentoId === hit.id && x.status === 'aberta')
           const saldo = calc.saldoCliente(d, hit.clienteId)
           const servs = hit.servicos.map((s) => nome(d.catalogo, s)).join(' + ') || 'Serviço não informado'
           return (
-            <div key={n}>
-              <div className="g-slot booked" onClick={() => setSel(sel === hit.id ? null : hit.id)}>
+            <div key={hit.id}>
+              <div className={`g-slot booked${hit.status === 'Feito' ? ' feito' : hit.status === 'Solicitado' ? ' solicitado' : ''}${hit.encaixe ? ' encaixe' : ''}`} onClick={() => setSel(sel === hit.id ? null : hit.id)}>
                 <time>{hh(n)}</time>
                 <button aria-expanded={sel === hit.id}>
-                  {nome(d.clientes, hit.clienteId)}
+                  {nome(d.clientes, hit.clienteId)}{hit.encaixe && <span className="g-tag-encaixe">Encaixe</span>}
                   <small>{servs}{c ? ` · ${money(calc.totalComanda(c))} · ${c.pagamento}` : ` · ${hit.duracaoMin} min`}{aberta ? ' · comanda aberta' : ''}<br />até {hh(n + hit.duracaoMin)}{hit.origem === 'app do cliente' ? ' · pelo app' : ''}{hit.endereco ? ` · ${hit.endereco}` : ''}</small>
                 </button>
                 <span className={`g-badge ${hit.status === 'Feito' ? 'done' : ''}`}>{hit.status.toLowerCase()}</span>
@@ -241,7 +243,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
                     <div className="g-actions">
                       {hit.status === 'Solicitado' && <button className="g-primary" onClick={() => tentar(ctx, () => st.confirmarAgendamento(hit.id), 'Agendamento confirmado.')}>Confirmar</button>}
                       <button onClick={() => ctx.abrirComanda({ agendamentoId: hit.id, reabrir: true })}>{c ? 'Reabrir comanda' : 'Abrir comanda'}</button>
-                      {!c && <button onClick={() => setBook({ hora: hit.hora, id: hit.id })}>Editar agendamento</button>}
+                      {!c && <button onClick={() => setBook({ hora: hit.hora, id: hit.id, encaixe: hit.encaixe })}>Editar agendamento</button>}
                       {!c && <button className="g-danger" onClick={() => setCancelar(hit.id)}>Cancelar</button>}
                     </div>
                   )}
@@ -249,15 +251,15 @@ function Agenda({ ctx }: { ctx: Ctx }) {
               )}
             </div>
           )
-        }
+        })
         const hold = doDia.find((x) => n > minutos(x.hora) && n < minutos(x.hora) + x.duracaoMin)
         if (hold) return <div key={n} className="g-slot held"><time>{hh(n)}</time><small>Ocupado até {hh(minutos(hold.hora) + hold.duracaoMin)}</small></div>
         return ro
           ? <div key={n} className="g-slot held"><time>{hh(n)}</time><span>Livre</span></div>
           : <button key={n} className="g-slot free" onClick={() => setBook({ hora: hh(n) })}><time>{hh(n)}</time><span>Livre</span><b>+</b></button>
       })}
-      <Modal title={book?.id ? 'Remarcar horário' : 'Novo agendamento'} open={!!book} onClose={() => setBook(null)}>
-        {book && <BookForm ctx={ctx} hora={book.hora} id={book.id} barbeiroId={barb} onDone={() => setBook(null)} />}
+      <Modal title={book?.id ? 'Remarcar horário' : book?.encaixe ? 'Encaixe' : 'Novo agendamento'} open={!!book} onClose={() => setBook(null)}>
+        {book && <BookForm ctx={ctx} hora={book.hora} id={book.id} barbeiroId={barb} encaixe={!!book.encaixe} onEncaixe={() => setBook({ ...book, encaixe: true })} onDone={() => setBook(null)} />}
       </Modal>
       <Modal title="Cancelar agendamento" open={!!cancelar} onClose={() => setCancelar(null)}>
         <p>O horário será liberado. O registro continua no histórico como cancelado.</p>
@@ -267,7 +269,7 @@ function Agenda({ ctx }: { ctx: Ctx }) {
   )
 }
 
-function BookForm({ ctx, hora, id, barbeiroId, onDone }: { ctx: Ctx; hora: string; id?: string; barbeiroId: string; onDone: () => void }) {
+function BookForm({ ctx, hora, id, barbeiroId, encaixe, onEncaixe, onDone }: { ctx: Ctx; hora: string; id?: string; barbeiroId: string; encaixe: boolean; onEncaixe: () => void; onDone: () => void }) {
   const { d } = ctx
   const x = d.agenda.find((a) => a.id === id)
   const [data, setData] = useState(x?.data ?? ctx.day)
@@ -283,6 +285,7 @@ function BookForm({ ctx, hora, id, barbeiroId, onDone }: { ctx: Ctx; hora: strin
   const doApp = !!x?.appIds?.length // agendamento que já está no app: muda data, hora e status
   return (
     <>
+      {encaixe && <p className="g-evidence">Encaixe: entra na agenda mesmo se o horário já estiver ocupado ou bloqueado.</p>}
       {doApp && <p className="g-sub">Este agendamento está no app: aqui você muda o dia e o horário. Para trocar o cliente ou o serviço, cancele e agende de novo.</p>}
       <div className="g-grid2"><DateField label="Data" value={data} onChange={setData} /><Field label="Hora"><input type="time" value={h} onChange={(e) => setH(e.target.value)} /></Field></div>
       <Field label="Cliente"><select disabled={doApp} value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome }))], 'Selecionar')}</select></Field>
@@ -293,12 +296,13 @@ function BookForm({ ctx, hora, id, barbeiroId, onDone }: { ctx: Ctx; hora: strin
         {options(d.catalogo.filter((c) => c.tipo === 'Serviço' && c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
       <Field label="Duração (min)"><input type="number" min={15} step={15} value={dur} onChange={(e) => setDur(Number(e.target.value))} /></Field>
       <p className="g-sub" role="alert">{erro}</p>
-      <button className="g-primary" onClick={() => {
+      {!id && !encaixe && /sobrepõe|não abre/.test(erro) && <button className="g-encaixe" onClick={() => { onEncaixe(); setErro('') }}>Fazer como encaixe</button>}
+      <button className={encaixe ? 'g-encaixe' : 'g-primary'} onClick={() => {
         try {
           const sv = x && x.servicos[0] === serv ? x.servicos : serv ? [serv] : []
           if (domicilio && !end.trim()) throw new st.ErroGestao('Informe o endereço do atendimento.')
           const clienteId = cli === '__novo' ? st.salvarCliente({ nome: novo.nome, telefone: novo.tel, endereco: domicilio ? end : '' }) : cli
-          st.salvarAgendamento({ id, data, hora: h, clienteId, barbeiroId: barb, servicos: sv, duracaoMin: dur, endereco: domicilio ? end.trim() : undefined })
+          st.salvarAgendamento({ id, data, hora: h, clienteId, barbeiroId: barb, servicos: sv, duracaoMin: dur, endereco: domicilio ? end.trim() : undefined, ...(encaixe ? { encaixe: true } : {}) })
           ctx.setDay(data); ctx.say('Horário salvo.'); onDone()
         } catch (e) { setErro(st.ErroMsg(e)) }
       }}>Salvar na agenda</button>
@@ -386,14 +390,14 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
         {form.agendamentoId && <button className="g-primary" disabled={salvando} onClick={async () => {
           let id: string
           try { id = st.salvarComandaAberta(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
-          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); ctx.voltarApp(); return }
+          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); setSalvando(false); ctx.voltarApp(); return }
           setForm({ ...form, id }); ctx.setDay(form.data); ctx.go('Agenda')
           ctx.say('Comanda salva na agenda. Ela continua aberta até você finalizar.')
         }}>{salvando ? 'Salvando…' : 'Salvar na agenda'}</button>}
         <button className={form.agendamentoId ? '' : 'g-primary'} disabled={falta.length > 0 || salvando} onClick={async () => {
           let id: string
           try { id = st.finalizarComanda(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
-          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); ctx.voltarApp(); return } // conclui no app e volta à agenda
+          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); setSalvando(false); ctx.voltarApp(); return } // conclui no app e volta à agenda
           setForm({ ...form, id }); ctx.setDay(form.data); ctx.go('Agenda')
           ctx.say(editando ? 'Mesma comanda atualizada, sem nova venda.' : 'Comanda gravada.')
         }}>Finalizar comanda</button>
@@ -494,10 +498,11 @@ function FichaCliente({ ctx, id, podeMovimentar, podeEditar }: { ctx: Ctx; id: s
 }
 
 // ---------------- Caixa ----------------
-function Caixa({ ctx }: { ctx: Ctx }) {
+/** app: caixa dentro do app do profissional, com os botões de lançamento no topo e entradas e saídas separadas. */
+export function Caixa({ ctx, app = false }: { ctx: Ctx; app?: boolean }) {
   const { d, day, ro } = ctx
   const k = calc.caixaDia(d, day)
-  const [saida, setSaida] = useState(false)
+  const [lancar, setLancar] = useState<'entrada' | 'saida' | 'despesa' | null>(null)
   const [conf, setConf] = useState(false)
   const recebidas = d.comandas.filter((c) => c.status === 'finalizada' && c.recebidoEm === day)
   const fiados = d.comandas.filter((c) => c.status === 'finalizada' && c.pagamento === 'Fiado' && c.data === day)
@@ -505,12 +510,22 @@ function Caixa({ ctx }: { ctx: Ctx }) {
   const entradas = d.saldos.filter((s) => s.tipo === 'Entrada' && s.data === day)
   const pacotes = d.pacotes.filter((p) => p.vendidoEm === day && p.status !== 'Cancelado' && p.pagamento !== 'Fiado')
   const desp = d.despesas.filter((x) => x.data === day)
+  const semEntradas = !recebidas.length && !entradas.length && !fiados.length && !pacotes.length
   return (
     <>
       <h2>Caixa do dia</h2>
       <DateBar day={day} setDay={ctx.setDay} hoje={ctx.hoje} />
       <p className="g-evidence">Caixa {k.estado === 'Fechado' ? 'FECHADO' : 'ABERTO'} · {k.atendimentos} atendimento(s) · bruto do dia {money(k.bruto)} · fiado do dia {money(k.fiado)}</p>
-      <Metrics items={[['Recebido', k.recebido], ['Saídas', k.saidas], ['Saldo do dia', k.saldo]]} />
+      <Metrics items={[[app ? 'Entradas' : 'Recebido', k.recebido], ['Saídas', k.saidas], ['Saldo do dia', k.saldo]]} />
+      {app && !ro && (
+        <div className="g-lancar">
+          <button className="g-primary" onClick={() => ctx.abrirComanda({})}>🧾 Comanda</button>
+          <button onClick={() => setLancar('entrada')}>+ Entrada</button>
+          <button onClick={() => setLancar('saida')}>− Saída</button>
+          <button onClick={() => setLancar('despesa')}>💸 Inserir despesa</button>
+        </div>
+      )}
+      {app && <h3>Entradas</h3>}
       {recebidas.map((c) => (
         <div className="g-record" key={c.id}>
           <button disabled={ro} onClick={() => ctx.abrirComanda({ comandaId: c.id })}>{nome(d.clientes, c.clienteId)}<small>{c.pagamento} · atendimento {br(c.data)} · {nome(d.barbeiros, c.barbeiroId)} · <SyncBadge s={c.sync} erro={c.syncErro} /></small></button>
@@ -519,7 +534,7 @@ function Caixa({ ctx }: { ctx: Ctx }) {
       ))}
       {entradas.map((s) => (
         <div className={`g-record${s.status !== 'ativo' ? ' off' : ''}`} key={s.id}>
-          <span>{nome(d.clientes, s.clienteId)}<small>Entrada de saldo · {s.pagamento} · <SyncBadge s={s.sync} /></small></span>
+          <span>{s.clienteId ? nome(d.clientes, s.clienteId) : s.motivo}<small>{s.clienteId ? `Entrada de saldo${s.motivo ? ' · ' + s.motivo : ''}` : 'Entrada avulsa'} · {s.pagamento} · <SyncBadge s={s.sync} /></small></span>
           <span className="g-row"><b className="g-money">{money(s.valor)}</b>{!ro && s.status === 'ativo' && <button className="g-danger" onClick={() => tentar(ctx, () => st.cancelarMovimentoSaldo(s.id), 'Entrada estornada.')}>Estornar</button>}</span>
         </div>
       ))}
@@ -530,18 +545,27 @@ function Caixa({ ctx }: { ctx: Ctx }) {
           <b className="g-money g-neg">{money(calc.totalComanda(c))}</b>
         </div>
       ))}
+      {app && semEntradas && <p className="g-sub">Nenhuma entrada neste dia.</p>}
+      {app && <h3>Saídas</h3>}
       {desp.map((x) => (
-        <div className={`g-record${x.status !== 'ativa' ? ' off' : ''}`} key={x.id}><span>{x.descricao}<small>{x.categoria} · {x.pagamento} · <SyncBadge s={x.sync} /></small></span><b className="g-money">−{money(x.valor)}</b></div>
+        <div className={`g-record${x.status !== 'ativa' ? ' off' : ''}`} key={x.id}>
+          <span>{x.descricao}<small>{x.categoria} · {x.pagamento} · <SyncBadge s={x.sync} /></small></span>
+          <span className="g-row"><b className="g-money">−{money(x.valor)}</b>{app && !ro && x.status === 'ativa' && <button className="g-danger" onClick={() => tentar(ctx, () => st.cancelarDespesa(x.id), 'Saída estornada.')}>Estornar</button>}</span>
+        </div>
       ))}
+      {app && !desp.length && <p className="g-sub">Nenhuma saída neste dia.</p>}
+      {app && canceladas.length > 0 && <h3>Comandas canceladas</h3>}
       {canceladas.map((c) => <div className="g-record off" key={c.id}><span>{nome(d.clientes, c.clienteId)}<small>Comanda cancelada · {c.motivoCancelamento}</small></span><b className="g-money">{money(calc.totalComanda(c))}</b></div>)}
-      {!recebidas.length && !entradas.length && !desp.length && !fiados.length && !pacotes.length && <p className="g-sub">Nenhum registro neste dia.</p>}
+      {!app && semEntradas && !desp.length && <p className="g-sub">Nenhum registro neste dia.</p>}
       {!ro && (
         <div className="g-actions g-editor">
-          <button onClick={() => setSaida(true)}>Saída</button>
-          <button className="g-primary" onClick={() => setConf(true)}>{k.estado === 'Fechado' ? 'Reabrir caixa' : 'Fechar caixa'}</button>
+          {!app && <button onClick={() => setLancar('despesa')}>Saída</button>}
+          <button className={app ? '' : 'g-primary'} onClick={() => setConf(true)}>{k.estado === 'Fechado' ? 'Reabrir caixa' : 'Fechar caixa'}</button>
         </div>
       )}
-      <Modal title="Saída (despesa)" open={saida} onClose={() => setSaida(false)}>{saida && <DespesaForm ctx={ctx} data={day} onDone={() => setSaida(false)} />}</Modal>
+      <Modal title={app ? 'Inserir despesa' : 'Saída (despesa)'} open={lancar === 'despesa'} onClose={() => setLancar(null)}><DespesaForm ctx={ctx} data={day} onDone={() => setLancar(null)} /></Modal>
+      <Modal title="Entrada no caixa" open={lancar === 'entrada'} onClose={() => setLancar(null)}><EntradaForm ctx={ctx} onDone={() => setLancar(null)} /></Modal>
+      <Modal title="Saída do caixa" open={lancar === 'saida'} onClose={() => setLancar(null)}><SaidaForm ctx={ctx} onDone={() => setLancar(null)} /></Modal>
       <Modal title={k.estado === 'Fechado' ? 'Reabrir caixa' : 'Fechar caixa'} open={conf} onClose={() => setConf(false)}>
         <p>{k.estado === 'Fechado' ? 'Reabre o caixa de ' + br(day) + ' para permitir correções.' : 'Com o caixa fechado, comandas, entradas e saídas de ' + br(day) + ' não podem ser alteradas.'} O fechamento não conta como nova entrada.</p>
         <button className="g-primary" onClick={() => { st.alternarCaixa(day); setConf(false); ctx.say('Estado do caixa atualizado.') }}>Confirmar</button>
@@ -550,7 +574,54 @@ function Caixa({ ctx }: { ctx: Ctx }) {
   )
 }
 
+/** Dentro de uma janela, o erro aparece nela mesma (a mensagem da tela fica atrás). */
+function useErroNaJanela(ctx: Ctx) {
+  const [erro, setErro] = useState('')
+  const naJanela: Ctx = { ...ctx, say: (s, e) => { if (e) setErro(s); else { setErro(''); ctx.say(s) } } }
+  return { naJanela, aviso: erro && <p className="g-status err" role="alert">{erro}</p> }
+}
+
+/** Dinheiro que entrou sem comanda. Com cliente, abate o fiado dele; sem cliente, é uma entrada avulsa. */
+function EntradaForm({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
+  const { d, day } = ctx
+  const { naJanela, aviso } = useErroNaJanela(ctx)
+  const [f, setF] = useState({ valor: '', motivo: '', clienteId: '', pagamento: (formas(d, 'caixa')[0] ?? '') as Pagamento })
+  return (
+    <>
+      <p className="g-sub">Data: {br(day)}. Para venda de serviço ou produto, use o botão Comanda.</p>
+      <Field label={f.clienteId ? 'Descrição (opcional)' : 'Descrição'}><input value={f.motivo} placeholder="Ex.: pagamento em atraso" onChange={(e) => setF({ ...f, motivo: e.target.value })} /></Field>
+      <div className="g-grid2">
+        <Field label="Valor (R$)"><input type="number" inputMode="decimal" min=".01" step=".01" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></Field>
+        <Field label="Forma"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options(formas(d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
+      </div>
+      <Field label="Cliente (opcional, abate o fiado)"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), 'Sem cliente')}</select></Field>
+      {aviso}
+      <button className="g-primary" onClick={() => { if (tentar(naJanela, () => st.movimentarSaldo({ clienteId: f.clienteId, data: day, tipo: 'Entrada', valor: Number(f.valor), pagamento: f.pagamento, motivo: f.motivo.trim() }), 'Entrada registrada.')) onDone() }}>Salvar entrada</button>
+    </>
+  )
+}
+
+/** Saída rápida: só valor, motivo e forma. Fica nas despesas do dia, na categoria Outros. */
+function SaidaForm({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
+  const { d, day } = ctx
+  const { naJanela, aviso } = useErroNaJanela(ctx)
+  const [f, setF] = useState({ valor: '', motivo: '', pagamento: (formas(d, 'caixa')[0] ?? '') as Pagamento })
+  return (
+    <>
+      <p className="g-sub">Data: {br(day)}. Conta como despesa na categoria Outros. Para escolher a categoria, use Inserir despesa.</p>
+      <Field label="Motivo"><input value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })} /></Field>
+      <div className="g-grid2">
+        <Field label="Valor (R$)"><input type="number" inputMode="decimal" min=".01" step=".01" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></Field>
+        <Field label="Forma"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options(formas(d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
+      </div>
+      {aviso}
+      <button className="g-primary" onClick={() => { if (tentar(naJanela, () => st.salvarDespesa({ data: day, categoria: 'Outros', tipo: 'Variável', descricao: f.motivo.trim(), valor: Number(f.valor), pagamento: f.pagamento }), 'Saída registrada.')) onDone() }}>Salvar saída</button>
+    </>
+  )
+}
+
 function DespesaForm({ ctx, data, onDone }: { ctx: Ctx; data: string; onDone: () => void }) {
+  const { naJanela, aviso } = useErroNaJanela(ctx)
   const [f, setF] = useState({ data, categoria: ctx.d.config.categoriasDespesa[0] ?? 'Outros', tipo: 'Variável' as 'Fixa' | 'Variável', descricao: '', valor: '', pagamento: (formas(ctx.d, 'caixa')[0] ?? '') as Pagamento })
   return (
     <>
@@ -562,7 +633,8 @@ function DespesaForm({ ctx, data, onDone }: { ctx: Ctx; data: string; onDone: ()
         <Field label="Valor (R$)"><input type="number" min=".01" step=".01" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></Field>
         <Field label="Forma"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options(formas(ctx.d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
       </div>
-      <button className="g-primary" onClick={() => { if (tentar(ctx, () => st.salvarDespesa({ ...f, valor: Number(f.valor) }), 'Saída registrada.')) onDone() }}>Salvar saída</button>
+      {aviso}
+      <button className="g-primary" onClick={() => { if (tentar(naJanela, () => st.salvarDespesa({ ...f, valor: Number(f.valor) }), 'Saída registrada.')) onDone() }}>Salvar saída</button>
     </>
   )
 }

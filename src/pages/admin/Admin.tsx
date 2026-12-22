@@ -1,5 +1,5 @@
 import { SetupBanner } from '../../partner/Start'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { useAuth } from '../../auth'
 import Agenda, { type View } from './Agenda'
@@ -9,9 +9,13 @@ import Team from './Team'
 import Clients from './Clients'
 import Account from './Account'
 import { useMyOrg, type MyOrg } from '../../lib/myOrgs'
+import { perfilDaConta } from '../../gestao/types'
 import { Ico, ICO } from '../../lib/icones'
 
-/** comanda: comanda na janela da agenda (só no app das barbearias, onde a Gestão existe). */
+// O caixa usa os dados da Gestão; carrega só quando abre.
+const CaixaNoApp = lazy(() => import('../../gestao/CaixaNoApp'))
+
+/** comanda: comanda na janela da agenda e botão Caixa (só no app das barbearias, onde a Gestão existe). */
 export default function Admin({ agendaView, comanda }: { agendaView?: View; comanda?: boolean } = {}) {
   const { ready, session, membership, isManager } = useAuth()
   const myOrg = useMyOrg(membership?.organization_id)
@@ -41,20 +45,24 @@ export function AgendaHome({ org, orgName, agendaView, comanda }: { org: string;
 
 /** Painel do gestor. O BLS Barber ADM usa o mesmo painel (espelho) para qualquer barbearia. */
 export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true, comanda }: { org: string; myOrg: MyOrg | null; base: string; agendaView?: View; accountTab?: boolean; comanda?: boolean }) {
+  // Exclusive não tem equipe: as regiões ficam na Minha Conta.
+  const exclusive = myOrg?.account_kind === 'exclusive'
   return (
     <div className="stack">
-      <nav className="subtabs">
+      <nav className={'subtabs' + (comanda && myOrg && !exclusive ? ' subtabs-5' : '')}>
         <NavLink to={base} end><Ico i={ICO.agenda} />Agenda</NavLink>
         <NavLink to={base + '/clientes'}><Ico i={ICO.clientes} />Clientes</NavLink>
         <NavLink to={base + '/servicos'}><Ico i={ICO.servicos} />Serviços</NavLink>
-        <NavLink to={base + '/equipe'}><Ico i={myOrg?.account_kind === 'exclusive' ? ICO.regioes : ICO.equipe} />{myOrg?.account_kind === 'exclusive' ? 'Regiões' : 'Equipe'}</NavLink>
+        {comanda && <NavLink to={base + '/caixa'}><Ico i={ICO.caixa} />Caixa</NavLink>}
+        {myOrg && !exclusive && <NavLink to={base + '/equipe'}><Ico i={ICO.equipe} />Equipe</NavLink>}
         {accountTab && <NavLink to={base + '/conta'}><Ico i={ICO.conta} />Minha Conta</NavLink>}
       </nav>
       <Routes>
-        <Route index element={<><SetupBanner org={org} exclusive={myOrg?.account_kind === 'exclusive'} to={base + '/conta'} /><AgendaHome org={org} orgName={myOrg?.name} agendaView={agendaView} comanda={comanda} /></>} />
+        <Route index element={<><SetupBanner org={org} exclusive={exclusive} to={base + '/conta'} /><AgendaHome org={org} orgName={myOrg?.name} agendaView={agendaView} comanda={comanda} /></>} />
         <Route path="clientes" element={<Clients org={org} />} />
         <Route path="servicos" element={<Services org={org} />} />
-        <Route path="equipe" element={<Team org={org} myOrg={myOrg} />} />
+        {comanda && <Route path="caixa" element={<Suspense fallback={<p className="muted small">Carregando o caixa…</p>}><CaixaNoApp key={org} orgId={org} perfil={perfilDaConta(myOrg?.account_kind)} nome={myOrg?.name} /></Suspense>} />}
+        <Route path="equipe" element={exclusive ? <Navigate to={base + '/conta/regioes'} replace /> : <Team org={org} myOrg={myOrg} />} />
         <Route path="conta/*" element={<Account org={org} myOrg={myOrg} base={base + '/conta'} />} />
         {/* Endereços antigos */}
         <Route path="horarios" element={<Navigate to={base + '/conta/horarios'} replace />} />

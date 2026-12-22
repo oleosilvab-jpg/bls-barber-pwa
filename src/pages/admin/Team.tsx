@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import type { MyOrg } from '../../lib/myOrgs'
+import { useAuth } from '../../auth'
 
 type Row = {
   kind: 'member' | 'invite'; id: string; user_id: string | null; role: string; status: string; display_name: string | null
@@ -21,13 +22,9 @@ const PERMS: [string, string][] = [
 
 const inviteUrl = (token: string) => `${location.origin}/barbearia/#/convite/${token}`
 
-/** Equipe do gestor (convites, permissões) ou regiões do Exclusive. */
+/** Equipe do gestor (convites, permissões). */
 export default function Team({ org, myOrg, onChanged }: { org: string; myOrg: MyOrg | null; onChanged?: () => void }) {
-  if (myOrg?.account_kind === 'exclusive') return <Areas org={org} />
-  return <Members org={org} myOrg={myOrg} onChanged={onChanged} />
-}
-
-function Members({ org, myOrg, onChanged }: { org: string; myOrg: MyOrg | null; onChanged?: () => void }) {
+  const { session } = useAuth()
   const [rows, setRows] = useState<Row[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [f, setF] = useState({ name: '', email: '' })
@@ -53,6 +50,14 @@ function Members({ org, myOrg, onChanged }: { org: string; myOrg: MyOrg | null; 
 
   async function setPerm(r: Row, key: string, value: boolean) {
     const { error } = await supabase.rpc('set_member_permissions_v1', { p_member_id: r.id, p_permissions: { [key]: value } })
+    if (error) setError(errorMessage(error)); else load()
+  }
+
+  /** Gestor: tem o Caixa, a Gestão e as mesmas configurações do dono. */
+  async function setManager(r: Row, manager: boolean) {
+    if (manager && !confirm(`Tornar ${r.display_name || r.email} gestor? Ele terá o Caixa, a Gestão, a equipe e as mesmas configurações do dono.`)) return
+    setError(null)
+    const { error } = await supabase.rpc('set_member_manager_v1', { p_member_id: r.id, p_manager: manager })
     if (error) setError(errorMessage(error)); else load()
   }
 
@@ -118,10 +123,13 @@ function Members({ org, myOrg, onChanged }: { org: string; myOrg: MyOrg | null; 
             <div className="row">
               <strong>{r.display_name || r.email}</strong>
               <span className={'badge ' + (r.role === 'barber' ? (r.status === 'active' ? 'approved' : 'pending') : 'completed')}>
-                {r.role === 'barber' ? (r.status === 'active' ? 'Barbeiro' : 'Suspenso') : 'Gestor'}
+                {r.role === 'barber' ? (r.status === 'active' ? 'Barbeiro' : 'Suspenso') : r.role === 'admin' ? 'Barbeiro gestor' : 'Dono'}
               </span>
             </div>
             <div className="muted small">{[r.email, r.phone].filter(Boolean).join(' · ')}</div>
+            {(r.role === 'admin' || (r.role === 'barber' && r.status === 'active')) && r.user_id !== session?.user.id && (
+              <label className="check"><input type="checkbox" checked={r.role === 'admin'} onChange={(e) => setManager(r, e.target.checked)} /> Barbeiro gestor: acesso ao Caixa e às mesmas configurações do dono</label>
+            )}
             {r.role === 'barber' && (
               <>
                 <div className="actions">
@@ -166,6 +174,7 @@ function Members({ org, myOrg, onChanged }: { org: string; myOrg: MyOrg | null; 
   )
 }
 
+/** Regiões que o Exclusive atende (Minha Conta). */
 export function Areas({ org }: { org: string }) {
   const [rows, setRows] = useState<Area[] | null>(null)
   const [error, setError] = useState<string | null>(null)

@@ -54,6 +54,9 @@ export const STATUS_LABEL: Record<string, string> = {
   completed: 'Concluído',
 }
 
+/** Encaixe: create_manual_appointment_v2 com p_fit_in marca a observação com "Encaixe". */
+export const ehEncaixe = (notes: string | null | undefined) => /^Encaixe( ·|$)/.test(notes ?? '')
+
 export function onlyDigits(s: string) { return s.replace(/\D/g, '') }
 
 export function fmtPhone(s: string): string {

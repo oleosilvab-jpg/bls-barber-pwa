@@ -34,6 +34,8 @@ h2.cap::first-letter { text-transform: none; }
 .tabbar a.active { background: var(--gold); color: #151007; border-color: var(--gold); }
 .subtabs { background: transparent; border: 0; padding: 0; gap: 6px; border-radius: 0; }
 .subtabs a { flex: 1 1 0; min-width: max-content; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); padding: 8px 6px; }
+/* Cinco botões (Pro) no celular: ícone em cima do nome, para caberem sem rolar */
+@media (max-width: 480px) { .subtabs-5 { gap: 4px; } .subtabs-5 a { flex-direction: column; min-width: 0; font-size: .75rem; padding: 7px 2px; } }
 .subtabs a:hover { border-color: var(--gold); color: var(--gold); }
 .subtabs a.active { background: var(--gold); color: #151007; border-color: var(--gold); }
 
@@ -55,9 +57,14 @@ h2.cap::first-letter { text-transform: none; }
 .plan-card { border-radius: 8px; border-color: var(--line); }
 .day, .slot, .day-pick, .slot-free, .slot-appt { border-radius: 6px; }
 .day, .slot, .day-pick { border-color: var(--line); background: var(--surface2); }
-.slot-appt { background: #fff3cc; color: #222016; border-top-color: #fff3cc; border-right-color: #fff3cc; border-bottom-color: #fff3cc; border-left-color: #2f7a4c; }
-.slot-appt.pending { border-left-color: #b07a00; }
-.slot-appt .small { color: #5a5236; }
+/* Agenda: agendado azul, encaixe bordô, finalizado verde, pedido aguardando creme. */
+.slot-appt { background: #dbeafb; color: #1b2430; border-color: #dbeafb; border-left-color: #2f6fb0; }
+.slot-appt.pending { background: #fff3cc; border-color: #fff3cc; border-left-color: #b07a00; }
+.slot-appt.encaixe { background: #f3d8dc; border-color: #f3d8dc; border-left-color: #7d2436; }
+.slot-appt.completed { background: #d8f0de; border-color: #d8f0de; border-left-color: #2f7a4c; opacity: 1; }
+.slot-appt .small { color: #47505c; }
+.tag-encaixe { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 5px; background: #7d2436; color: #fff; font-size: .72rem; font-weight: 700; vertical-align: 1px; }
+.btn.encaixe { background: #7d2436; color: #fff; border-color: #a8475b; }
 .slots-day, .slot-row { border-color: var(--line); }
 .slot-time { color: var(--muted); }
 .price, .stat b { color: var(--gold); }

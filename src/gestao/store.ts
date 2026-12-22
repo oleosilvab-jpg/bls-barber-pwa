@@ -190,12 +190,16 @@ export function horarioLivre(data: string, hora: string, dur: number, barbeiroId
     min(hora) < min(x.hora) + x.duracaoMin && min(hora) + dur > min(x.hora))
 }
 
-export function salvarAgendamento(p: { id?: string; data: string; hora: string; clienteId: string; barbeiroId: string; servicos: string[]; duracaoMin: number; endereco?: string }) {
+export function salvarAgendamento(p: { id?: string; data: string; hora: string; clienteId: string; barbeiroId: string; servicos: string[]; duracaoMin: number; endereco?: string; encaixe?: boolean }) {
   if (!p.clienteId) falha('Escolha o cliente.')
   if (!p.barbeiroId) falha('Cadastre um barbeiro em Config antes de agendar.')
-  if (!horarioDoDia(p.data).aberto) falha('A barbearia não abre neste dia. Ajuste o horário de atendimento em Config.')
-  if (!horarioLivre(p.data, p.hora, p.duracaoMin, p.barbeiroId, p.id)) falha('Confira o horário: ele se sobrepõe a outro ou está fora do expediente.')
+  if (!p.hora || !(p.duracaoMin > 0)) falha('Informe o horário e a duração.')
   const atual = estado.dados.agenda.find((x) => x.id === p.id)
+  // Encaixe entra em qualquer horário; o agendamento normal só em horário livre, dentro do expediente.
+  if (!p.encaixe) {
+    if (!horarioDoDia(p.data).aberto) falha('A barbearia não abre neste dia. Ajuste o horário de atendimento em Config ou faça como encaixe.')
+    if (!horarioLivre(p.data, p.hora, p.duracaoMin, p.barbeiroId, p.id)) falha('Confira o horário: ele se sobrepõe a outro ou está fora do expediente.')
+  }
   const id = p.id ?? novoId('ag')
   gravar('agenda', { ...(atual ?? { criadoEm: agora(), status: 'Agendado', origem: 'gestão' }), ...p, id } as Dados['agenda'][number], atual ? 'editar' : 'criar')
   emitir()
@@ -378,6 +382,7 @@ export function salvarCliente(p: { id?: string; nome: string; telefone: string; 
 export function movimentarSaldo(p: { clienteId: string; data: string; tipo: 'Entrada' | 'Saída'; valor: number; pagamento: Pagamento | null; motivo: string }) {
   if (!(p.valor > 0)) falha('Informe um valor maior que zero.')
   if (p.tipo === 'Saída' && !p.motivo.trim()) falha('Informe o motivo da saída.')
+  if (p.tipo === 'Entrada' && !p.clienteId && !p.motivo.trim()) falha('Descreva a entrada ou escolha o cliente.')
   if (p.tipo === 'Entrada' && caixaFechado(p.data)) falha('Caixa fechado.')
   gravar('saldos', { id: novoId('sal'), criadoEm: agora(), atualizadoEm: agora(), sync: 'pendente', ...p, valor: round2(p.valor), status: 'ativo' }, 'criar')
   emitir()
@@ -511,7 +516,7 @@ export function mesclarApp(app: AppLeitura) {
   for (const a of app.agenda) {
     appSnap.set(a.id, { status: a.status, data: a.data, hora: a.hora })
     const i = agenda.findIndex((x) => x.id === a.id || x.appIds?.includes(a.id))
-    const doApp = { data: a.data, hora: a.hora, status: STATUS_APP[a.status] ?? 'Agendado' }
+    const doApp = { data: a.data, hora: a.hora, status: STATUS_APP[a.status] ?? 'Agendado', ...(a.encaixe ? { encaixe: true } : {}) }
     if (i >= 0) {
       if (pend.has(agenda[i].id)) continue
       const x = agenda[i]
@@ -579,7 +584,7 @@ async function enviarApp() {
       const srv = a.servicos.map((sid) => d.catalogo.find((x) => x.id === sid)?.appId)
       if (!cli || !bar || !srv.length || srv.some((x) => !x)) continue // espera cliente/serviço chegarem ao app
       await tentar(async () => {
-        const ids = await p.agendar({ profissionalId: bar, clienteId: cli, data: a.data, hora: a.hora, servicoIds: srv as string[] })
+        const ids = await p.agendar({ profissionalId: bar, clienteId: cli, data: a.data, hora: a.hora, servicoIds: srv as string[], encaixe: a.encaixe })
         ids.forEach((id, k) => appSnap.set(id, { status: 'approved', data: k ? '' : a.data, hora: k ? '' : a.hora }))
         atualizarRegistro('agenda', a.id, { appIds: ids }); mudou = true
       }, (m) => atualizarRegistro('agenda', a.id, { appErro: m }))
@@ -592,7 +597,7 @@ async function enviarApp() {
         const status = STATUS_GESTAO[a.status]
         const mov = k === 0 && (s.data !== a.data || s.hora !== a.hora) ? { data: a.data, hora: a.hora } : {}
         if (s.status === status && !('data' in mov)) continue
-        await tentar(async () => { await p.atualizarAgendamento(aid, { ...(s.status !== status ? { status } : {}), ...mov }); appSnap.set(aid, { status, data: k ? s.data : a.data, hora: k ? s.hora : a.hora }) },
+        await tentar(async () => { await p.atualizarAgendamento(aid, { ...(s.status !== status ? { status } : {}), ...mov }); appSnap.set(aid, { status, data: k ? s.data : a.data, hora: k ? s.hora : a.hora }); if (a.appErro) { atualizarRegistro('agenda', a.id, { appErro: undefined }); mudou = true } },
           (m) => atualizarRegistro('agenda', a.id, { appErro: m }))
       }
     }
