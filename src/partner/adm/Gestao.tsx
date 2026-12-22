@@ -5,6 +5,7 @@ import { Ico, ICO } from '../../lib/icones'
 import Professionals from '../Professionals'
 import OrgActions from './OrgActions'
 import SheetButtons from './SheetButtons'
+import Aulas from './Aulas'
 import { dateBR, daysLeft, orgLabel, useAdmOrgs, useOrgActions, type AdmOrg } from './orgs'
 
 /** Gestão e controle das barbearias: aprovações, inadimplentes, profissionais e relatórios. */
@@ -17,12 +18,14 @@ export default function Gestao({ base }: { base: string }) {
         <NavLink to={g + '/inadimplentes'}><Ico i={ICO.inadimplentes} />Inadimplentes</NavLink>
         <NavLink to={g + '/profissionais'}><Ico i={ICO.profissionais} />Profissionais</NavLink>
         <NavLink to={g + '/relatorios'}><Ico i={ICO.relatorios} />Relatórios</NavLink>
+        <NavLink to={g + '/videoaulas'}><Ico i={ICO.videoaulas} />Videoaulas</NavLink>
       </nav>
       <Routes>
         <Route index element={<Approvals base={base} />} />
         <Route path="inadimplentes" element={<Overdue base={base} />} />
         <Route path="profissionais" element={<Professionals />} />
         <Route path="relatorios" element={<Reports />} />
+        <Route path="videoaulas" element={<Aulas />} />
       </Routes>
     </div>
   )
