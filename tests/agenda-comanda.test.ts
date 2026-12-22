@@ -1,0 +1,110 @@
+// A agenda do app fica igual à comanda: serviços, produtos, valores e duração.
+import { test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import * as st from '../src/gestao/store.ts'
+import type { AppLeitura, ItemAgenda, Ponte } from '../src/gestao/types.ts'
+import { apptMerged, apptPrice, apptServices } from '../src/lib/apptItems.ts'
+
+const DIA = '2030-05-20'
+const linha = (id: string, hora: string, servicoId: string): AppLeitura['agenda'][number] =>
+  ({ id, data: DIA, hora, duracao: 60, servicoId, clienteId: 'c1', profissionalId: 'p1', status: 'approved', endereco: '', itens: null })
+let app: AppLeitura
+let envios: { ids: string[]; itens: ItemAgenda[]; duracao: number }[]
+let recusar = false
+const ponte: Ponte = {
+  ler: async () => structuredClone(app),
+  criarCliente: async () => 'x', salvarServico: async (s) => s.appId ?? 'x',
+  agendar: async (p) => p.servicoIds.map((s, k) => { app.agenda.push(linha(`n${k}`, p.hora, s)); return `n${k}` }),
+  atualizarAgendamento: async (id, p) => { Object.assign(app.agenda.find((a) => a.id === id)!, p) },
+  sincronizarItens: async (ids, itens, duracao) => {
+    if (recusar) throw new Error('Sem permissão')
+    envios.push({ ids, itens, duracao })
+    app.agenda = app.agenda.filter((a) => !ids.slice(1).includes(a.id))
+    Object.assign(app.agenda.find((a) => a.id === ids[0])!, { itens, duracao })
+  },
+}
+const ag = (id = 'a1') => st.getEstado().dados.agenda.find((a) => a.id === id)!
+const form = (itens: [string, number][], p: Partial<st.FormComanda> = {}): st.FormComanda => ({
+  id: null, agendamentoId: 'a1', data: DIA, hora: '16:00', clienteId: 'c1', barbeiroId: ag().barbeiroId, itens: itens.map(([itemId, valor]) => ({ id: st.novoId('ci'), itemId, valor })),
+  pagamento: '', pagoInformado: '', recebidoEm: DIA, pacoteId: null, usoPacote: 'cabelo', ...p,
+})
+
+beforeEach(async () => {
+  st.desconectarApp(); st.comecarDoZero(); envios = []; recusar = false
+  app = {
+    profissionais: [{ id: 'p1', nome: 'Léo', ativo: true }],
+    servicos: [{ id: 's1', nome: 'Corte + barba', preco: 200, duracao: 60, ativo: true }, { id: 's2', nome: 'Corte', preco: 100, duracao: 60, ativo: true }, { id: 's3', nome: 'Sobrancelha', preco: 50, duracao: 15, ativo: true }],
+    clientes: [{ id: 'c1', nome: 'Ana', telefone: '11911112222', email: '', endereco: '', observacoes: '' }],
+    disponibilidade: [0, 1, 2, 3, 4, 5, 6].map((dia) => ({ dia, inicio: '08:00', fim: '20:00' })), agenda: [linha('a1', '16:00', 's1')],
+  }
+  await st.conectarApp(ponte)
+})
+
+test('trocar o serviço na comanda e salvar na agenda troca no app', async () => {
+  st.salvarComandaAberta(form([['s2', 100]]))
+  await st.enviarAgora()
+  assert.deepEqual(envios, [{ ids: ['a1'], itens: [{ servicoId: 's2', nome: 'Corte', tipo: 'Serviço', valor: 100 }], duracao: 60 }])
+})
+
+test('finalizar direto com serviço a mais também leva para a agenda, com a duração somada', async () => {
+  st.finalizarComanda(form([['s1', 200], ['s3', 50]], { pagamento: 'Pix' }))
+  await st.enviarAgora()
+  assert.deepEqual(ag().servicos, ['s1', 's3'])
+  assert.equal(envios.length, 1)
+  assert.equal(envios[0].duracao, 75)
+  assert.equal(envios[0].itens.reduce((s, i) => s + i.valor, 0), 250)
+  assert.equal(app.agenda[0].status, 'completed')
+})
+
+test('mudar só o valor na comanda muda o valor na agenda', async () => {
+  st.salvarComandaAberta(form([['s1', 170]]))
+  await st.enviarAgora()
+  assert.equal(envios[0].itens[0].valor, 170)
+})
+
+test('comanda igual ao agendamento não envia nada, nem ao abrir de novo', async () => {
+  st.salvarComandaAberta(form([['s1', 200]]))
+  await st.enviarAgora(); await st.conectarApp(ponte)
+  assert.equal(envios.length, 0)
+})
+
+test('diferença antiga é corrigida ao abrir, uma vez só', async () => {
+  st.desconectarApp()
+  st.salvarComandaAberta(form([['s2', 100]]))
+  assert.equal(envios.length, 0)
+  await st.conectarApp(ponte); await st.conectarApp(ponte)
+  assert.equal(envios.length, 1)
+})
+
+test('agendamento com vários serviços (uma linha por serviço no app) vira uma linha só', async () => {
+  const id = st.salvarAgendamento({ data: DIA, hora: '10:00', clienteId: 'c1', barbeiroId: ag().barbeiroId, servicos: ['s2', 's3'], duracaoMin: 75 })
+  await st.enviarAgora()
+  assert.deepEqual(ag(id).appIds, ['n0', 'n1'])
+  assert.equal(envios.length, 0)
+  st.salvarComandaAberta(form([['s2', 100]], { agendamentoId: id, hora: '10:00' }))
+  await st.enviarAgora()
+  assert.deepEqual(envios.map((e) => e.ids), [['n0', 'n1']])
+  assert.deepEqual(ag(id).appIds, ['n0'])
+})
+
+test('se o app recusar, o aviso fica no agendamento e não insiste', async () => {
+  recusar = true
+  st.salvarComandaAberta(form([['s2', 100]]))
+  await st.enviarAgora()
+  assert.equal(ag().appErro, 'Sem permissão')
+  recusar = false
+  await st.enviarAgora()
+  assert.equal(envios.length, 0)
+  await st.conectarApp(ponte)
+  assert.equal(envios.length, 1)
+  assert.equal(ag().appErro, undefined)
+})
+
+test('texto e valor na agenda: comanda quando existe, serviço agendado quando não', () => {
+  const services = { name: 'Corte + barba', price: 200 }
+  const item = (name: string, price: number) => ({ service_id: null, name, type: 'Serviço', price })
+  const a = { items: [item('Corte + barba', 200), item('Sobrancelha', 50)], services }
+  assert.equal(apptServices(a), 'Corte + barba, Sobrancelha'); assert.equal(apptPrice(a), 250)
+  assert.equal(apptServices({ items: null, services }), 'Corte + barba'); assert.equal(apptPrice({ items: null, services }), 200)
+  assert.equal(apptMerged({ items: [] }), true); assert.equal(apptMerged({ items: null }), false)
+})

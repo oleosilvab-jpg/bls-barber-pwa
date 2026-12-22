@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ehEncaixe } from '../lib/format.ts'
 import { supabase } from '../lib/supabase'
-import type { AccountKind, AppLeitura, PermissoesBarbeiro, Ponte } from './types.ts'
+import { apptMerged, type ApptItem } from '../lib/apptItems.ts'
+import type { AccountKind, AppLeitura, ItemTipo, PermissoesBarbeiro, Ponte } from './types.ts'
 import type { LinhaNuvem, Remoto } from './store.ts'
 
 /** Tipo de conta e permissões vindos do cadastro (RPC get_my_organizations_v2, do thread de integração). */
@@ -60,7 +61,7 @@ export function ponteSupabase(orgId: string): Ponte {
         supabase.from('services').select('id, name, price, duration_minutes, active').eq('organization_id', orgId).order('name'),
         supabase.from('clients').select('id, name, phone, email, address, number, neighborhood, city, notes').eq('organization_id', orgId).order('name').limit(5000),
         supabase.from('availability').select('weekday, start_time, end_time').eq('organization_id', orgId).eq('active', true),
-        supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, client_id, service_id, professional_id').eq('organization_id', orgId)
+        supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, client_id, service_id, professional_id, items').eq('organization_id', orgId)
           .gte('starts_at', isoSP(somar(hoje, -180), '00:00')).lte('starts_at', isoSP(somar(hoje, 365), '23:59')).order('starts_at').limit(5000),
       ])
       for (const r of [pr, sv, cl, av, ag]) erro(r.error)
@@ -73,7 +74,8 @@ export function ponteSupabase(orgId: string): Ponte {
           endereco: [[c.address, c.number].filter(Boolean).join(', '), c.neighborhood, c.city].filter(Boolean).join(' · '),
         })),
         disponibilidade: (av.data ?? []).map((a) => ({ dia: a.weekday, inicio: String(a.start_time).slice(0, 5), fim: String(a.end_time).slice(0, 5) })),
-        agenda: (ag.data ?? []).map((a) => ({ id: a.id, data: diaSP(a.starts_at), hora: horaSP(a.starts_at), duracao: a.duration_minutes, servicoId: a.service_id, clienteId: a.client_id, profissionalId: a.professional_id, status: a.status, endereco: a.address ?? '', encaixe: ehEncaixe(a.notes) })),
+        agenda: (ag.data ?? []).filter((a) => !apptMerged(a)).map((a) => ({ id: a.id, data: diaSP(a.starts_at), hora: horaSP(a.starts_at), duracao: a.duration_minutes, servicoId: a.service_id, clienteId: a.client_id, profissionalId: a.professional_id, status: a.status, endereco: a.address ?? '', encaixe: ehEncaixe(a.notes),
+          itens: (a.items as ApptItem[] | null)?.map((i) => ({ servicoId: i.service_id, nome: i.name, tipo: i.type as ItemTipo, valor: Number(i.price) })) ?? null })),
       }
     },
     async criarCliente(c) {
@@ -98,6 +100,12 @@ export function ponteSupabase(orgId: string): Ponte {
       if (p.status) upd.status = p.status
       if (p.data && p.hora) upd.starts_at = isoSP(p.data, p.hora)
       const { error } = await supabase.from('appointments').update(upd).eq('id', id)
+      erro(error)
+    },
+    async sincronizarItens(ids, itens, duracao) {
+      const { error } = await supabase.rpc('sync_appointment_items_v1', {
+        p_appointment_ids: ids, p_items: itens.map((i) => ({ service_id: i.servicoId, name: i.nome, type: i.tipo, price: i.valor })), p_duration_minutes: duracao > 0 ? duracao : null,
+      })
       erro(error)
     },
   }

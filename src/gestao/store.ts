@@ -6,7 +6,7 @@ import type { Auditoria, Base, Comanda, ComandaItem, Dados, FormaPagamento, Item
 import { PAGAMENTOS_ESPECIAIS, PAGAMENTOS_SEM_VALOR } from './types.ts'
 import { dadosDemo, dadosVazios, HOJE_DEMO } from './demoData.ts'
 import { juntarTurnos, type Turno } from '../lib/turnos.ts'
-import { CATEGORIAS_POR_PERFIL, type AgendaStatus, type AppLeitura, type HorarioDia, type Perfil, type Ponte } from './types.ts'
+import { CATEGORIAS_POR_PERFIL, type AgendaStatus, type AppLeitura, type HorarioDia, type ItemAgenda, type Perfil, type Ponte } from './types.ts'
 import { fiadoComanda, ehTaxa, nomeTaxa, numerarComandas, pagoEfetivo, proximoNumero, round2, saldoPacote, semDinheiro, taxaDaForma, taxaParaGravar, totalComanda, valorTaxa } from './calc.ts'
 
 const KEY_DEMO = 'bls-gestao-demo-v1'
@@ -251,6 +251,14 @@ export function faltaParaFinalizar(f: FormComanda): string[] {
 }
 export function podeFinalizar(f: FormComanda) { return faltaParaFinalizar(f).length === 0 }
 
+/** Serviços e duração do agendamento conforme a comanda (sem nenhum serviço nela, ficam os do agendamento). */
+function servicosDaComanda(itens: ComandaItem[], ag: Dados['agenda'][number]) {
+  const servicos = itens.filter((i) => i.tipo === 'Serviço').map((i) => i.itemId)
+  if (!servicos.length || servicos.join() === ag.servicos.join()) return { servicos: ag.servicos, duracaoMin: ag.duracaoMin }
+  const dur = servicos.reduce((s, x) => s + (estado.dados.catalogo.find((k) => k.id === x)?.duracaoMin || 0), 0)
+  return { servicos, duracaoMin: dur || ag.duracaoMin }
+}
+
 /** Finaliza a comanda. Se já existe (mesmo ID), atualiza o registro: não cria uma nova venda. */
 export function finalizarComanda(f: FormComanda): string {
   const d = estado.dados
@@ -315,7 +323,10 @@ export function finalizarComanda(f: FormComanda): string {
     else if (m.quantidade !== qtd) gravar('estoque', { ...m, quantidade: qtd }, 'editar')
   }
   const ag = f.agendamentoId ? d.agenda.find((a) => a.id === f.agendamentoId) : undefined
-  if (ag && ag.status !== 'Feito') gravar('agenda', { ...ag, status: 'Feito' }, 'editar')
+  if (ag) {
+    const s = servicosDaComanda(itens, ag)
+    if (ag.status !== 'Feito' || s.servicos.join() !== ag.servicos.join()) gravar('agenda', { ...ag, ...s, status: 'Feito' }, 'editar')
+  }
   emitir()
   return id
 }
@@ -382,11 +393,9 @@ export function salvarComandaAberta(f: FormComanda): string {
   gravar('comandas', c, anterior ? 'editar' : 'criar')
   const ag = f.agendamentoId ? estado.dados.agenda.find((a) => a.id === f.agendamentoId) : undefined
   if (ag) {
-    const servicos = itens.filter((i) => i.tipo === 'Serviço').map((i) => i.itemId)
-    const dur = servicos.reduce((s, x) => s + (d.catalogo.find((k) => k.id === x)?.duracaoMin || 0), 0)
     gravar('agenda', {
       ...ag, data: f.data || ag.data, hora: f.hora || ag.hora,
-      ...(servicos.length ? { servicos, duracaoMin: dur || ag.duracaoMin } : {}), status: ag.status === 'Feito' ? 'Agendado' : ag.status,
+      ...servicosDaComanda(itens, ag), status: ag.status === 'Feito' ? 'Agendado' : ag.status,
     }, 'editar')
   }
   emitir()
@@ -533,6 +542,10 @@ let ponteTimer: ReturnType<typeof setTimeout> | undefined
 let ponteOcupada = false
 /** O que o app tem hoje para cada agendamento ligado: status/data/hora, para saber o que mudou na Gestão. */
 let appSnap = new Map<string, { status: string; data: string; hora: string }>()
+/** Itens que o app mostra em cada agendamento (sem comanda lá, o serviço agendado pelo preço atual). */
+let itensSnap = new Map<string, ItemAgenda[]>()
+/** Itens que o app recusou: não insiste até ler o app de novo. */
+const itensRecusados = new Map<string, string>()
 const STATUS_APP: Record<string, AgendaStatus> = { pending: 'Solicitado', approved: 'Agendado', completed: 'Feito', cancelled: 'Cancelado', rejected: 'Cancelado' }
 const STATUS_GESTAO: Record<AgendaStatus, string> = { Solicitado: 'pending', Agendado: 'approved', Feito: 'completed', Cancelado: 'cancelled' }
 const digitos = (t: string) => t.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '')
@@ -579,7 +592,11 @@ export function mesclarApp(app: AppLeitura) {
   const agenda = d.agenda.map((x) => (principal && !x.appIds?.length && trocarBarbeiro.has(x.barbeiroId) ? { ...x, barbeiroId: barbeiros.find((b) => b.appId === principal)!.id } : x))
   const pend = pendenciasAgenda(d)
   appSnap = new Map()
+  itensSnap = new Map()
+  itensRecusados.clear()
   for (const a of app.agenda) {
+    const srv = app.servicos.find((s) => s.id === a.servicoId)
+    itensSnap.set(a.id, a.itens ?? (srv ? [{ servicoId: srv.id, nome: srv.nome, tipo: 'Serviço', valor: srv.preco }] : []))
     appSnap.set(a.id, { status: a.status, data: a.data, hora: a.hora })
     const i = agenda.findIndex((x) => x.id === a.id || x.appIds?.includes(a.id))
     const doApp = { data: a.data, hora: a.hora, status: STATUS_APP[a.status] ?? 'Agendado', ...(a.encaixe ? { encaixe: true } : {}) }
@@ -587,7 +604,7 @@ export function mesclarApp(app: AppLeitura) {
       if (pend.has(agenda[i].id)) continue
       const x = agenda[i]
       // agendamento da Gestão com vários serviços vira vários no app: a hora é a do primeiro
-      agenda[i] = x.appIds && x.appIds.length > 1 && x.appIds[0] !== a.id ? { ...x, status: doApp.status } : { ...x, ...doApp }
+      agenda[i] = x.appIds && x.appIds.length > 1 && x.appIds[0] !== a.id ? { ...x, status: doApp.status } : { ...x, ...doApp, appErro: undefined }
     } else agenda.push({ ...base, id: a.id, appIds: [a.id], ...doApp, duracaoMin: a.duracao, clienteId: idCli(a.clienteId), barbeiroId: idBar(a.profissionalId), servicos: a.servicoId ? [idSrv(a.servicoId)] : [], origem: 'app do cliente', endereco: a.endereco || undefined })
   }
   // horários de atendimento: os do app (menor início e maior fim de cada dia, somando os profissionais)
@@ -613,6 +630,27 @@ function pendenciasAgenda(d: Dados) {
     if (s && (s.status !== STATUS_GESTAO[a.status] || (k === 0 && (s.data !== a.data || s.hora !== a.hora)))) out.add(a.id)
   }
   return out
+}
+
+/** O que o agendamento deve mostrar no app: os itens da comanda ou, sem comanda, os serviços do agendamento. */
+function itensParaApp(d: Dados, a: Dados['agenda'][number]): { itens: ItemAgenda[]; daComanda: boolean } {
+  const c = d.comandas.find((x) => x.agendamentoId === a.id && x.status !== 'cancelada')
+  const cat = (id: string) => d.catalogo.find((x) => x.id === id)
+  if (c?.itens.length) return { daComanda: true, itens: c.itens.map((i) => ({ servicoId: (i.tipo === 'Serviço' && cat(i.itemId)?.appId) || null, nome: i.nome, tipo: i.tipo, valor: i.valor })) }
+  return { daComanda: false, itens: a.servicos.flatMap((s) => { const k = cat(s); return k ? [{ servicoId: k.appId ?? null, nome: k.nome, tipo: k.tipo, valor: k.preco }] : [] }) }
+}
+const chaveItens = (l: ItemAgenda[], comValor: boolean) => JSON.stringify(l.map((i) => [i.servicoId ?? i.nome, ...(comValor ? [round2(i.valor)] : [])]))
+
+/** Agendamentos cujos serviços ou valores no app são diferentes dos da Gestão. Sem comanda, só os serviços contam (o preço de tabela pode mudar). */
+function pendenciasItens(d: Dados) {
+  return d.agenda.flatMap((a) => {
+    const ids = (a.appIds ?? []).filter((id) => itensSnap.has(id))
+    if (!ids.length || ids[0] !== a.appIds![0] || a.status === 'Cancelado') return []
+    const { itens, daComanda } = itensParaApp(d, a)
+    const quer = chaveItens(itens, daComanda)
+    if (!itens.length || quer === chaveItens(ids.flatMap((id) => itensSnap.get(id)!), daComanda) || itensRecusados.get(a.id) === quer) return []
+    return [{ a, ids, itens, quer }]
+  })
 }
 
 function atualizarRegistro<E extends 'clientes' | 'catalogo' | 'agenda'>(ent: E, id: string, p: Partial<Dados[E][number]>) {
@@ -652,8 +690,17 @@ async function enviarApp() {
       await tentar(async () => {
         const ids = await p.agendar({ profissionalId: bar, clienteId: cli, data: a.data, hora: a.hora, servicoIds: srv as string[], encaixe: a.encaixe })
         ids.forEach((id, k) => appSnap.set(id, { status: 'approved', data: k ? '' : a.data, hora: k ? '' : a.hora }))
+        ids.forEach((id, k) => { const s = estado.dados.catalogo.find((x) => x.appId === srv[k]); if (s) itensSnap.set(id, [{ servicoId: s.appId!, nome: s.nome, tipo: 'Serviço', valor: s.preco }]) })
         atualizarRegistro('agenda', a.id, { appIds: ids }); mudou = true
       }, (m) => atualizarRegistro('agenda', a.id, { appErro: m }))
+    }
+    for (const { a, ids, itens, quer } of pendenciasItens(estado.dados)) {
+      await tentar(async () => {
+        await p.sincronizarItens(ids, itens, a.duracaoMin)
+        itensSnap.set(ids[0], itens)
+        for (const id of ids.slice(1)) { itensSnap.delete(id); appSnap.delete(id) }
+        atualizarRegistro('agenda', a.id, { appIds: [ids[0]], appErro: undefined }); mudou = true
+      }, (m) => { itensRecusados.set(a.id, quer); atualizarRegistro('agenda', a.id, { appErro: m }) })
     }
     for (const id of pendenciasAgenda(estado.dados)) {
       const a = estado.dados.agenda.find((x) => x.id === id)!
@@ -708,7 +755,7 @@ export async function enviarAgora() {
   })()
   await Promise.race([tudo, new Promise((r) => setTimeout(r, Math.max(0, fim - Date.now())))])
 }
-export function desconectarApp() { ponte = null; clearTimeout(ponteTimer); appSnap = new Map(); servSnap.clear() }
+export function desconectarApp() { ponte = null; clearTimeout(ponteTimer); appSnap = new Map(); itensSnap = new Map(); itensRecusados.clear(); servSnap.clear() }
 export function atualizarDoApp() { if (ponte && !ponteOcupada) void conectarApp(ponte) }
 
 export function salvarConfig(p: Partial<Dados['config']>) {

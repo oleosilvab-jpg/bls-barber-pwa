@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { appointmentMessage, spToIso, addDays, brl, fmtPhone, fmtTime, localDateOf, longDate, STATUS_LABEL, todayISO, whatsappLink } from '../../lib/format'
+import { apptMerged, apptPrice, apptServices, type ApptItem } from '../../lib/apptItems'
 import { errorMessage, supabase } from '../../lib/supabase'
 
 type Appt = {
-  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; created_at: string; professional_id: string
+  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; created_at: string; professional_id: string; items: ApptItem[] | null
   clients: { name: string; phone: string; email: string | null; number: string | null; neighborhood: string | null; city: string | null } | null
   services: { name: string; price: number } | null
 }
@@ -44,7 +45,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
     setError(null)
     const nowIso = new Date().toISOString()
     let q = supabase.from('appointments')
-      .select('id, starts_at, duration_minutes, status, address, notes, created_at, professional_id, clients!appointments_client_id_fkey(name, phone, email, number, neighborhood, city), services!appointments_service_id_fkey(name, price)')
+      .select('id, starts_at, duration_minutes, status, address, notes, created_at, professional_id, items, clients!appointments_client_id_fkey(name, phone, email, number, neighborhood, city), services!appointments_service_id_fkey(name, price)')
       .eq('organization_id', org)
     if (view === 'pending') q = q.eq('status', 'pending').gte('starts_at', nowIso).order('starts_at')
     if (view === 'upcoming') q = q.in('status', ['pending', 'approved']).gte('starts_at', nowIso).order('starts_at').limit(100)
@@ -55,7 +56,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
     if (view === 'history') q = q.lt('starts_at', nowIso).order('starts_at', { ascending: false }).limit(100)
     const { data, error } = await q
     if (error) { setError(errorMessage(error)); setRows([]); return }
-    setRows(data as unknown as Appt[])
+    setRows((data as unknown as Appt[]).filter((a) => !apptMerged(a)))
     const { count } = await supabase.from('appointments').select('id', { count: 'exact', head: true })
       .eq('organization_id', org).eq('status', 'pending').gte('starts_at', nowIso)
     setPendingCount(count ?? 0)
@@ -99,7 +100,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
     const g = groups.find((x) => x[0] === d)
     if (g) g[1].push(r); else groups.push([d, [r]])
   }
-  const dayTotal = (list: Appt[]) => list.filter((a) => ['approved', 'completed'].includes(a.status)).reduce((s, a) => s + Number(a.services?.price ?? 0), 0)
+  const dayTotal = (list: Appt[]) => list.filter((a) => ['approved', 'completed'].includes(a.status)).reduce((s, a) => s + apptPrice(a), 0)
 
   return (
     <div className="stack">
@@ -122,14 +123,14 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
           {list.map((a) => {
             const c = a.clients
             const addr = [a.address, c?.number, c?.neighborhood, c?.city].filter(Boolean).join(', ')
-            const msg = appointmentMessage({ clientName: c?.name, orgName, proName: proNames[a.professional_id], startsAt: a.starts_at, service: a.services?.name })
+            const msg = appointmentMessage({ clientName: c?.name, orgName, proName: proNames[a.professional_id], startsAt: a.starts_at, service: apptServices(a) })
             return (
               <div key={a.id} className={'card appt ' + a.status}>
                 <div className="row">
                   <strong className="time">{fmtTime(a.starts_at)}</strong>
                   <span className={'badge ' + a.status}>{STATUS_LABEL[a.status]}</span>
                 </div>
-                <div><strong>{c?.name ?? 'Cliente'}</strong> · {a.services?.name} · {brl(Number(a.services?.price ?? 0))}</div>
+                <div><strong>{c?.name ?? 'Cliente'}</strong> · {apptServices(a)} · {brl(apptPrice(a))}</div>
                 <a className="muted small" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`} target="_blank" rel="noreferrer">📍 {addr}</a>
                 {a.notes && <div className="muted small">“{a.notes}”</div>}
                 <div className="actions">
