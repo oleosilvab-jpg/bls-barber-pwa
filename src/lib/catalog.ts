@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, errorMessage } from './supabase'
 
 export type Service = { id: string; name: string; price: number; duration_minutes: number }
-export type Professional = { id: string; display_name: string; professional_type: string }
+export type Professional = { id: string; display_name: string; professional_type: string; photo_path?: string | null; bio?: string | null }
 export type Branding = {
   display_name: string | null
   logo_path: string | null
@@ -22,6 +22,11 @@ export type Catalog = {
 /** URL pública do logotipo guardado no bucket org-logos. */
 export function logoUrl(path: string | null | undefined): string | null {
   return path ? supabase.storage.from('org-logos').getPublicUrl(path).data.publicUrl : null
+}
+
+/** Tem seção Equipe: mais de um barbeiro, ou um só que já se apresentou. Sem ela, a foto e o texto da conta bastam. */
+export function hasTeam(c: Catalog | null | undefined): boolean {
+  return !!c && (c.professionals.length > 1 || c.professionals.some((p) => p.photo_path || p.bio))
 }
 
 /** Nome que o cliente vê: o de exibição do White Label, senão o cadastrado. */
