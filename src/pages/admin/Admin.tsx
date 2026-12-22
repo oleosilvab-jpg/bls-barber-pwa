@@ -59,7 +59,7 @@ export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true, coma
       </nav>
       <Routes>
         <Route index element={<><SetupBanner org={org} exclusive={exclusive} to={base + '/conta'} /><AgendaHome org={org} orgName={myOrg?.name} agendaView={agendaView} comanda={comanda} /></>} />
-        <Route path="clientes" element={<Clients org={org} />} />
+        <Route path="clientes" element={<Clients org={org} visagismo={comanda} />} />
         <Route path="servicos" element={<Services org={org} />} />
         {comanda && <Route path="caixa" element={<Suspense fallback={<p className="muted small">Carregando o caixa…</p>}><CaixaNoApp key={org} orgId={org} perfil={perfilDaConta(myOrg?.account_kind)} nome={myOrg?.name} /></Suspense>} />}
         <Route path="equipe" element={exclusive ? <Navigate to={base + '/conta/regioes'} replace /> : <Team org={org} myOrg={myOrg} />} />
