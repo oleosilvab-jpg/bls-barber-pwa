@@ -38,7 +38,7 @@ export default function Account({ org, myOrg, base }: { org: string; myOrg: MyOr
 function AccountHome({ org, myOrg, base }: { org: string; myOrg: MyOrg | null; base: string }) {
   const exclusive = myOrg?.account_kind === 'exclusive'
   const items: [string, string, string][] = [
-    exclusive ? ['dados', 'Meus dados', 'Logo, nome e telefone'] : ['dados', 'Dados do estabelecimento', 'Logo, nome, endereço, telefone e região'],
+    exclusive ? ['dados', 'Meus dados', 'Foto, texto sobre você, nome e telefone'] : ['dados', 'Dados do estabelecimento', 'Logo, texto de apresentação, nome, endereço, telefone e região'],
     ...(exclusive ? [['regioes', 'Regiões que você atende', 'Cidades e bairros em que os clientes encontram você'] as [string, string, string]] : []),
     ['trabalhos', 'Meus trabalhos', 'Fotos dos seus cortes na vitrine que o cliente vê'],
     ['horarios', 'Horário de funcionamento e folgas', 'Dias e horários de atendimento; bloqueios na agenda'],
