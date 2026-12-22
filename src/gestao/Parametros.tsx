@@ -16,6 +16,7 @@ const PERMISSOES: [string, string][] = [
   ['view_own_sales', 'Ver as próprias vendas'],
   ['view_clients', 'Ver os clientes que atendeu'],
   ['close_comandas', 'Finalizar comandas pelo app (concluir o atendimento)'],
+  ['reopen_comandas', 'Reabrir comanda (atendimento concluído volta a confirmado)'],
 ]
 type Membro = { kind: string; id: string; user_id: string | null; role: string; status: string; display_name: string | null; email: string | null; permissions: Record<string, boolean> | null }
 

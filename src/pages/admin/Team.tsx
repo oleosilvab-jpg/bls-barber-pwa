@@ -18,6 +18,7 @@ const PERMS: [string, string][] = [
   ['view_own_sales', 'Ver as próprias vendas'],
   ['view_clients', 'Ver os clientes que atendeu'],
   ['close_comandas', 'Finalizar comandas pelo app (concluir o atendimento)'],
+  ['reopen_comandas', 'Reabrir comanda (atendimento concluído volta a confirmado)'],
 ]
 
 const inviteUrl = (token: string) => `${location.origin}/barbearia/#/convite/${token}`
