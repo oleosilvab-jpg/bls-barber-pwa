@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import LogoCard from './LogoCard'
+import BioCard from './BioCard'
 
 type F = { name: string; city: string; region: string; address: string; phone: string }
 
@@ -37,6 +38,7 @@ export default function Business({ org, exclusive = false }: { org: string; excl
     <div className="stack">
       <h2>Meus dados</h2>
       <LogoCard org={org} />
+      <BioCard org={org} exclusive />
       <form className="stack" onSubmit={save}>
         <label>Nome profissional<input required value={f.name} onChange={set('name')} placeholder="Como os clientes vão ver você" /></label>
         <label>Telefone (WhatsApp)<input required type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} placeholder="(11) 99999-9999" /></label>
@@ -52,6 +54,7 @@ export default function Business({ org, exclusive = false }: { org: string; excl
     <div className="stack">
     <h2>Dados do estabelecimento</h2>
     <LogoCard org={org} />
+    <BioCard org={org} exclusive={false} />
     <form className="stack" onSubmit={save}>
       <label>Nome do estabelecimento<input required value={f.name} onChange={set('name')} /></label>
       <label>Endereço do estabelecimento<input value={f.address} onChange={set('address')} placeholder="Rua, número e bairro (em branco se atende só a domicílio)" /></label>

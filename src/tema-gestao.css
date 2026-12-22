@@ -97,6 +97,7 @@ label.check { color: var(--text); }
 .modal .feed-photo { flex: none; }
 .feed-head { display: flex; align-items: center; gap: 14px; }
 .avatar { flex: none; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; border: 2px solid var(--gold); font-weight: 800; font-size: 1.2rem; color: #17130a; background: var(--gold); }
+.bio { white-space: pre-line; overflow-wrap: anywhere; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 
 /* Avaliações: estrelas do pedido ao cliente e da vitrine */

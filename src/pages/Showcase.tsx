@@ -117,6 +117,7 @@ export default function Showcase() {
           {pro && <p className="muted small">{displayName(catalog)}</p>}
         </div>
       </div>
+      {catalog?.organization.bio && !(pros.length > 1 && pro) && <p className="bio">{catalog.organization.bio}</p>}
       {pros.length > 1 && (
         <div className="chips">
           <button type="button" className={'chip' + (professionalId ? '' : ' on')} onClick={() => setParams({}, { replace: true })}>Todos</button>

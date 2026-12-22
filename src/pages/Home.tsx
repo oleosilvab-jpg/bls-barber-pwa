@@ -32,6 +32,7 @@ export default function Home() {
           {catalog?.organization.logo_path && <Avatar path={catalog.organization.logo_path} name={displayName(catalog) ?? ''} />}
           <h1>{displayName(catalog) ?? org?.name}</h1>
         </div>
+        {catalog?.organization.bio && <p className="bio">{catalog.organization.bio}</p>}
         <button className="link left" onClick={() => setOrg(null)}>Trocar barbearia</button>
         <p className="muted">Escolha o serviço, o dia e o horário.{catalog ? (home ? ' O barbeiro vai até você.' : ' É só chegar na barbearia no horário marcado.') : ''}</p>
         <Link to="/agendar" className="btn primary big">Agendar agora</Link>

@@ -11,8 +11,8 @@ export type Branding = {
   hide_bls_branding: boolean
 }
 export type Catalog = {
-  /** logo_path: foto ou logo salva em Minha Conta. */
-  organization: { name: string; slug: string; organization_type: string; logo_path?: string | null }
+  /** logo_path e bio: foto (ou logo) e texto curto salvos em Minha Conta. */
+  organization: { name: string; slug: string; organization_type: string; logo_path?: string | null; bio?: string | null }
   professionals: Professional[]
   services: Service[]
   /** Só vem quando a barbearia tem White Label ativo. */
