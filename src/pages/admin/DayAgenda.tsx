@@ -277,7 +277,7 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    supabase.from('clients').select('id, name, phone').eq('organization_id', org).order('name').limit(1000).then(({ data }) => setClients((data ?? []) as Client[]))
+    supabase.from('clients').select('id, name, phone').eq('organization_id', org).is('deleted_at', null).order('name').limit(1000).then(({ data }) => setClients((data ?? []) as Client[]))
     supabase.from('services').select('id, name, price, duration_minutes').eq('organization_id', org).eq('active', true).order('name')
       .then(({ data }) => { const l = (data ?? []) as Svc[]; setServices(l); if (l.length === 1) setPicked([l[0].id]) })
   }, [org])

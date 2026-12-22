@@ -2,7 +2,9 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import * as st from '../src/gestao/store.ts'
+import * as calc from '../src/gestao/calc.ts'
 import type { AppLeitura, ItemAgenda, Ponte } from '../src/gestao/types.ts'
+import { linkPosComanda, numeroWhatsapp } from '../src/lib/whatsapp.ts'
 import { apptMerged, apptPrice, apptServices } from '../src/lib/apptItems.ts'
 
 const DIA = '2030-05-20'
@@ -13,6 +15,7 @@ let envios: { ids: string[]; itens: ItemAgenda[]; duracao: number }[]
 let recusar = false
 const ponte: Ponte = {
   ler: async () => structuredClone(app),
+  salvarTelefone: async (id, telefone) => { app.clientes.find((c) => c.id === id)!.telefone = telefone },
   criarCliente: async (c) => { if (recusar) throw new Error('Telefone já cadastrado'); app.clientes.push({ id: 'cn', ...c }); return 'cn' }, salvarServico: async (s) => s.appId ?? 'x',
   agendar: async (p) => p.servicoIds.map((s, k) => { app.agenda.push(linha(`n${k}`, p.hora, s)); return `n${k}` }),
   atualizarAgendamento: async (id, p) => { Object.assign(app.agenda.find((a) => a.id === id)!, p) },
@@ -129,6 +132,67 @@ test('serviço novo na Gestão com o nome de um excluído não se junta ao exclu
   const barbas = st.getEstado().dados.catalogo.filter((c) => c.nome === 'Barba')
   assert.equal(barbas.length, 2)
   assert.equal(barbas.find((c) => !c.excluido)!.appId, 'x')
+})
+
+const visiveis = () => calc.clientesVisiveis(st.getEstado().dados).map((c) => c.nome)
+
+test('cliente editado no app muda na Gestão, inclusive a observação; a observação só da Gestão não se perde', async () => {
+  st.salvarCliente({ id: 'c1', nome: 'Ana', telefone: '11911112222', observacoes: 'só na Gestão' })
+  await st.conectarApp(ponte)
+  assert.equal(st.getEstado().dados.clientes[0].observacoes, 'só na Gestão')
+  Object.assign(app.clientes[0], { nome: 'Ana Lima', telefone: '11933334444', email: 'ana@exemplo.com', observacoes: 'alergia' })
+  await st.conectarApp(ponte)
+  const c = st.getEstado().dados.clientes[0]
+  assert.deepEqual([c.nome, c.telefone, c.email, c.observacoes], ['Ana Lima', '11933334444', 'ana@exemplo.com', 'alergia'])
+})
+
+test('cliente excluído no app sai da Gestão, mas o horário marcado e a comanda continuam com o nome', async () => {
+  Object.assign(app.clientes[0], { excluido: true })
+  await st.conectarApp(ponte)
+  assert.deepEqual(visiveis(), [])
+  assert.equal(ag().clienteId, 'c1')
+  st.finalizarComanda(form([['s1', 200]], { pagamento: 'Pix' }))
+  await st.enviarAgora()
+  assert.equal(app.agenda[0].status, 'completed')
+  assert.equal(calc.diario(st.getEstado().dados)[0].cliente, 'Ana')
+  delete app.clientes[0].excluido
+  await st.conectarApp(ponte)
+  assert.deepEqual(visiveis(), ['Ana'])
+})
+
+test('excluído com fiado continua na Gestão até quitar; com pacote em aberto também', async () => {
+  st.finalizarComanda(form([['s1', 200]], { pagamento: 'Fiado' }))
+  await st.enviarAgora()
+  Object.assign(app.clientes[0], { excluido: true })
+  await st.conectarApp(ponte)
+  assert.deepEqual(visiveis(), ['Ana'])
+  assert.deepEqual(calc.pendenciasCliente(st.getEstado().dados, 'c1'), { saldo: -200, pacotes: 0 })
+  st.movimentarSaldo({ clienteId: 'c1', data: DIA, tipo: 'Entrada', valor: 200, pagamento: 'Pix', motivo: '' })
+  assert.deepEqual(visiveis(), [])
+  st.venderPacote({ clienteId: 'c1', barbeiroId: ag().barbeiroId, nome: 'Mensal', creditosCabelo: 4, creditosBarba: 0, vendidoEm: DIA, valor: 100, pagamento: 'Pix' })
+  assert.deepEqual(visiveis(), ['Ana'])
+})
+
+test('cliente novo na Gestão com o telefone de um excluído não se junta ao excluído na leitura', async () => {
+  app.clientes.push({ id: 'c9', nome: 'Beto', telefone: '11955556666', email: '', endereco: '', observacoes: '', excluido: true })
+  st.desconectarApp()
+  st.salvarCliente({ nome: 'Beto Novo', telefone: '(11) 95555-6666' })
+  st.mesclarApp(structuredClone(app))
+  assert.deepEqual(visiveis(), ['Ana', 'Beto Novo'])
+})
+
+test('WhatsApp cadastrado depois da comanda vai para o app e continua lá na próxima leitura', async () => {
+  await assert.rejects(st.salvarWhatsapp('c1', '91111-2222'), /com DDD/)
+  await st.salvarWhatsapp('c1', '(11) 93333-4444')
+  await st.conectarApp(ponte)
+  assert.equal(app.clientes[0].telefone, '(11) 93333-4444')
+  assert.equal(st.getEstado().dados.clientes.find((c) => c.id === 'c1')!.telefone, '(11) 93333-4444')
+})
+
+test('número do WhatsApp: põe o 55 e recusa número incompleto', () => {
+  for (const t of ['(11) 99999-0001', '011999990001', '+55 11 99999-0001']) assert.equal(numeroWhatsapp(t), '5511999990001')
+  for (const t of ['', null, '99999-0001', '(00) 00000-0000']) assert.equal(numeroWhatsapp(t), null)
+  assert.equal(linkPosComanda({ nome: 'Ana', telefone: '' }), null)
 })
 
 // ---------- Duração mudada à mão e horários que não chegam ao app ----------

@@ -139,6 +139,7 @@ await passo('Se o envio das fotos falhar, a venda não fecha e nada se perde', a
 
 await passo('Finalizar guarda o visagismo uma vez, com 4 fotos em endereço privado', async () => {
   await finalizar().click()
+  await dlg().getByRole('button', { name: 'Voltar à agenda' }).click() // a tela do WhatsApp vem depois de finalizar
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   assert.equal(comanda().status, 'finalizada')
   assert.equal(db.vis.length, 1)

@@ -25,6 +25,8 @@ const status = () => page.locator('.g-status').innerText()
 const metric = async (label) => (await page.locator('.g-metrics div', { has: page.locator('small', { hasText: new RegExp(`^${label}$`) }) }).locator('strong').innerText()).replace(/\s/g, ' ')
 const dlg = () => page.locator('dialog[open]')
 const area = page.locator('section[aria-label="Área de trabalho"]')
+// Depois de finalizar, a Gestão oferece o WhatsApp do cliente; se a comanda foi recusada, a janela não abre.
+const finalizar = async () => { await area.getByRole('button', { name: 'Finalizar comanda' }).click(); const nao = dlg().getByRole('button', { name: 'Agora não' }); if (await nao.isVisible()) await nao.click() }
 const passo = async (nome, f) => { try { await f(); console.log('ok  ', nome) } catch (e) { console.log('FALHOU', nome, '\n   ', e.message.split('\n').slice(0, 6).join(' | ')); process.exitCode = 1 } }
 const shot = async (n) => shots && page.screenshot({ path: `${shots}/${n}.png`, fullPage: true })
 
@@ -106,7 +108,7 @@ await passo('Comanda a partir da agenda: corte + produto em Pix entra no caixa e
   await area.getByLabel('Forma de pagamento').selectOption('Pix')
   assert.equal(await metric('Total'), 'R$ 94,00')
   await shot('03-comanda')
-  await page.getByRole('button', { name: 'Finalizar comanda' }).click()
+  await finalizar()
   assert.match(await status(), /Comanda nº 3 gravada/)
   await nav('Caixa')
   assert.equal(await metric('Recebido'), 'R$ 200,00')
@@ -114,12 +116,25 @@ await passo('Comanda a partir da agenda: corte + produto em Pix entra no caixa e
   assert.equal(await page.locator('tr', { hasText: 'Produto exemplo' }).locator('td').nth(4).innerText(), '8')
 })
 
+await passo('WhatsApp depois da comanda: na ficha, cadastra o número que falta e monta a mensagem', async () => {
+  await nav('Clientes')
+  await area.getByRole('button', { name: /Cliente Exemplo A/ }).click()
+  await dlg().getByLabel('WhatsApp com DDD').fill('99999-0001')
+  await dlg().getByRole('button', { name: 'Salvar WhatsApp' }).click()
+  await dlg().getByText('Informe o WhatsApp com DDD.').waitFor()
+  await dlg().getByLabel('WhatsApp com DDD').fill('(47) 99999-0001')
+  await dlg().getByRole('button', { name: 'Salvar WhatsApp' }).click()
+  const href = await dlg().getByRole('link', { name: 'Enviar WhatsApp' }).getAttribute('href')
+  assert.match(decodeURIComponent(href), /^https:\/\/wa\.me\/5547999990001\?text=Oi, Cliente! Como foi seu atendimento\?/)
+  await dlg().getByRole('button', { name: 'Fechar janela' }).click()
+})
+
 await passo('Reabrir a comanda e editar atualiza a mesma venda (sem duplicar)', async () => {
   await nav('Agenda')
   await page.locator('.g-slot.booked', { hasText: 'Cliente Exemplo D' }).getByRole('button').click()
   await page.getByRole('button', { name: 'Reabrir comanda' }).click()
   await area.getByLabel('Valor (R$)').first().fill('80')
-  await page.getByRole('button', { name: 'Finalizar comanda' }).click()
+  await finalizar()
   assert.match(await status(), /Mesma comanda atualizada/)
   await nav('Caixa')
   assert.equal(await metric('Recebido'), 'R$ 204,00')
@@ -136,14 +151,14 @@ await passo('Valor pago menor que o total avisa o fiado; maior é bloqueado', as
   assert.equal(await metric('Fica no fiado'), 'R$ 8,00')
   await shot('fat-1-parcial')
   await area.getByLabel('Valor pago (R$)').fill('60')
-  await page.getByRole('button', { name: 'Finalizar comanda' }).click()
+  await finalizar()
   assert.match(await status(), /Valor pago maior/)
 })
 
 await passo('Fiado vai para A receber e não entra no caixa; entrada de saldo quita', async () => {
   await area.getByLabel('Valor pago (R$)').fill('')
   await area.getByLabel('Forma de pagamento').selectOption('Fiado')
-  await page.getByRole('button', { name: 'Finalizar comanda' }).click()
+  await finalizar()
   await nav('Caixa')
   assert.equal(await metric('Recebido'), 'R$ 204,00')
   await nav('A receber')
@@ -176,7 +191,7 @@ await passo('Caixa fechado bloqueia edição; reabrir libera', async () => {
   await dlg().getByRole('button', { name: 'Confirmar' }).click()
   await page.getByText('Caixa FECHADO').waitFor()
   await page.locator('.g-record', { hasText: 'Cliente Exemplo D' }).getByRole('button').first().click()
-  await page.getByRole('button', { name: 'Finalizar comanda' }).click()
+  await finalizar()
   assert.match(await status(), /Caixa fechado/)
   await nav('Caixa')
   await page.getByRole('button', { name: 'Reabrir caixa' }).click()
@@ -209,7 +224,7 @@ await passo('Pacote: venda entra no Diário e o uso na comanda baixa um crédito
   await area.getByLabel('Forma de pagamento').selectOption('Pacote')
   assert.equal(await area.getByLabel('Valor (R$)').first().inputValue(), '0')
   await area.getByLabel('Pacote do cliente').selectOption({ index: 1 })
-  await page.getByRole('button', { name: 'Finalizar comanda' }).click()
+  await finalizar()
   await nav('Pacotes')
   await page.locator('.g-record', { hasText: 'Cliente Exemplo A' }).getByText('Cabelo 3/4').waitFor()
   await page.locator('.g-record', { hasText: 'Cliente Exemplo A' }).getByRole('button', { name: 'Editar' }).click()
@@ -335,7 +350,7 @@ await passo('Taxa do cartão: Config, comanda, saída com o número, relatório 
   await area.getByText('Taxa de cartão de crédito: 3,5% = R$').waitFor()
   await area.getByText('cai na conta em 14/06/2030').waitFor()
   await shot('taxa-2-comanda')
-  await area.getByRole('button', { name: 'Finalizar comanda' }).click()
+  await finalizar()
   const numero = /nº (\d+)/.exec(await status())[1]
   await nav('Caixa')
   const saida = area.locator('.g-record', { hasText: 'Taxa de cartão de crédito' })

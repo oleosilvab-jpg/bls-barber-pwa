@@ -59,18 +59,18 @@ export function ponteSupabase(orgId: string): Ponte {
       const [pr, sv, cl, av, ag] = await Promise.all([
         supabase.from('professionals').select('id, display_name, active').eq('organization_id', orgId).order('created_at'),
         supabase.from('services').select('id, name, price, duration_minutes, active, deleted_at').eq('organization_id', orgId).order('name'),
-        supabase.from('clients').select('id, name, phone, email, address, number, neighborhood, city, notes').eq('organization_id', orgId).order('name').limit(5000),
+        supabase.from('clients').select('id, name, phone, email, address, number, neighborhood, city, notes, deleted_at').eq('organization_id', orgId).order('name').limit(5000),
         supabase.from('availability').select('weekday, start_time, end_time').eq('organization_id', orgId).eq('active', true),
         supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, client_id, service_id, professional_id, items').eq('organization_id', orgId)
           .gte('starts_at', isoSP(somar(hoje, -180), '00:00')).lte('starts_at', isoSP(somar(hoje, 365), '23:59')).order('starts_at').limit(5000),
       ])
       for (const r of [pr, sv, cl, av, ag]) erro(r.error)
-      type C = { id: string; name: string; phone: string | null; email: string | null; address: string | null; number: string | null; neighborhood: string | null; city: string | null; notes: string | null }
+      type C = { id: string; name: string; phone: string | null; email: string | null; address: string | null; number: string | null; neighborhood: string | null; city: string | null; notes: string | null; deleted_at: string | null }
       return {
         profissionais: (pr.data ?? []).map((p) => ({ id: p.id, nome: p.display_name, ativo: p.active })),
         servicos: (sv.data ?? []).map((s) => ({ id: s.id, nome: s.name, preco: Number(s.price), duracao: s.duration_minutes, ativo: s.active && !s.deleted_at, excluido: !!s.deleted_at })),
         clientes: ((cl.data ?? []) as C[]).map((c) => ({
-          id: c.id, nome: c.name, telefone: c.phone ?? '', email: c.email ?? '', observacoes: c.notes ?? '',
+          id: c.id, nome: c.name, telefone: c.phone ?? '', email: c.email ?? '', observacoes: c.notes ?? '', excluido: !!c.deleted_at,
           endereco: [[c.address, c.number].filter(Boolean).join(', '), c.neighborhood, c.city].filter(Boolean).join(' · '),
         })),
         disponibilidade: (av.data ?? []).map((a) => ({ dia: a.weekday, inicio: String(a.start_time).slice(0, 5), fim: String(a.end_time).slice(0, 5) })),
@@ -82,6 +82,13 @@ export function ponteSupabase(orgId: string): Ponte {
       const { data, error } = await supabase.rpc('create_client_v1', { p_organization_id: orgId, p_name: c.nome, p_phone: c.telefone, p_email: c.email || null, p_address: c.endereco || null, p_number: null, p_neighborhood: null, p_city: null, p_notes: c.observacoes || null })
       erro(error)
       return (data as { id: string }).id
+    },
+    async salvarTelefone(id, telefone) {
+      // update_client_v1 grava o cadastro inteiro: manda de volta os outros campos como estão no app
+      const { data: c, error } = await supabase.from('clients').select('name, email, address, number, neighborhood, city, notes').eq('id', id).single()
+      erro(error)
+      const r = await supabase.rpc('update_client_v1', { p_client_id: id, p_name: c!.name, p_phone: telefone, p_email: c!.email, p_address: c!.address, p_number: c!.number, p_neighborhood: c!.neighborhood, p_city: c!.city, p_notes: c!.notes })
+      erro(r.error)
     },
     async salvarServico(s) {
       const payload = { name: s.nome, price: s.preco, duration_minutes: s.duracao, active: s.ativo }

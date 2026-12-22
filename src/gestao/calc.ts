@@ -175,6 +175,19 @@ export function saldoCliente(d: Dados, clienteId: string, linhas = diario(d)) {
   return round2(entradas - fiado - saidas)
 }
 
+/** O que o cliente ainda tem em aberto: saldo (negativo = deve) e pacotes com serviço para usar. */
+export function pendenciasCliente(d: Dados, clienteId: string, linhas = diario(d)) {
+  const pacotes = d.pacotes.filter((p) => p.clienteId === clienteId && p.status === 'Ativo').filter((p) => { const s = saldoPacote(d, p.id); return s.restamCabelo + s.restamBarba > 0 }).length
+  return { saldo: saldoCliente(d, clienteId, linhas), pacotes }
+}
+
+/** Clientes para mostrar nas listas: os em uso e os excluídos no app que ainda têm saldo ou pacote em aberto. */
+export function clientesVisiveis(d: Dados, linhas?: LinhaDiario[]) {
+  if (d.clientes.every((c) => c.ativo)) return d.clientes
+  const l = linhas ?? diario(d)
+  return d.clientes.filter((c) => { if (c.ativo) return true; const p = pendenciasCliente(d, c.id, l); return p.saldo !== 0 || p.pacotes > 0 })
+}
+
 /** A receber B–D por cliente: fiado − entradas, nunca negativo. */
 export function aReceber(d: Dados) {
   const linhas = diario(d)

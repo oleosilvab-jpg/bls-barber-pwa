@@ -13,7 +13,7 @@ const servicos = [
   { id: 's3', name: 'Sobrancelha', price: 50, duration_minutes: 15, active: true },
 ]
 const ap = (id, h, client_id, service_id) => ({ id, starts_at: ts(h), duration_minutes: 60, status: 'approved', address: '', notes: null, professional_id: 'p1', client_id, service_id, items: null })
-const clientes = [{ id: 'c1', name: 'Cliente Um', phone: '11999990001' }, { id: 'c2', name: 'Cliente Dois', phone: '11999990002' }]
+const clientes = [{ id: 'c1', name: 'Cliente Um', phone: '11999990001' }, { id: 'c2', name: 'Cliente Dois', phone: '', address: 'Rua A', city: 'Itajaí' }]
 const db = { appts: [ap('a1', '16:00', 'c1', 's1'), ap('a2', '18:00', 'c2', 's1')], mgmt: new Map() }
 const comJuncao = (a) => ({ ...a, clients: clientes.find((c) => c.id === a.client_id), services: servicos.find((s) => s.id === a.service_id) })
 
@@ -30,7 +30,8 @@ await ctx.route(/supabase\.co/, async (route) => {
   if (alvo === 'am_i_bls_admin') return json(false)
   if (alvo === 'professionals') return json([{ id: 'p1', display_name: 'Profissional Teste', active: true }])
   if (alvo === 'availability') return json([0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start_time: '15:00:00', end_time: '20:00:00' })))
-  if (alvo === 'clients') return json(clientes)
+  if (alvo === 'clients') return json(r.headers().accept?.includes('vnd.pgrst.object') ? clientes.find((c) => c.id === u.searchParams.get('id').replace('eq.', '')) : clientes)
+  if (alvo === 'update_client_v1') { const b = r.postDataJSON(); db.cadastro = b; clientes.find((c) => c.id === b.p_client_id).phone = b.p_phone; return json({ id: b.p_client_id }) }
   if (alvo === 'services') return json(servicos)
   if (alvo === 'mgmt_records') {
     if (m === 'POST') { for (const l of r.postDataJSON()) db.mgmt.set(l.entity + l.record_id, l); return json([]) }
@@ -76,6 +77,20 @@ await passo('Adicionar serviço e finalizar: a agenda mostra os dois, o total e 
   await dlg().getByRole('combobox', { name: 'Serviço', exact: true }).nth(1).selectOption({ label: 'Sobrancelha' })
   await dlg().getByLabel('Forma de pagamento').selectOption({ label: 'Pix' })
   await dlg().getByRole('button', { name: 'Finalizar comanda' }).click()
+  // Sem número: cadastra ali mesmo, sem perder o resto do cadastro, e só então aparece o botão. Nada é enviado sozinho.
+  await dlg().getByText('Este cliente está sem WhatsApp.').waitFor()
+  if (shots) await page.screenshot({ path: `${shots}/sem-numero.png` })
+  await dlg().getByLabel('WhatsApp com DDD').fill('11999990001')
+  await dlg().getByRole('button', { name: 'Salvar WhatsApp' }).click()
+  await dlg().getByText('Este telefone já é de outro cliente: Cliente Um.').waitFor()
+  await dlg().getByLabel('WhatsApp com DDD').fill('(11) 99999-0002')
+  await dlg().getByRole('button', { name: 'Salvar WhatsApp' }).click()
+  const zap = dlg().getByRole('link', { name: 'Enviar WhatsApp' })
+  assert.match(decodeURIComponent(await zap.getAttribute('href')), /^https:\/\/wa\.me\/5511999990002\?text=Oi, Cliente! Como foi seu atendimento\? .*https:\/\//)
+  assert.deepEqual([db.cadastro.p_phone, db.cadastro.p_address, db.cadastro.p_city], ['(11) 99999-0002', 'Rua A', 'Itajaí'])
+  assert.equal(ctx.pages().length, 1)
+  if (shots) await page.screenshot({ path: `${shots}/enviar-whatsapp.png` })
+  await dlg().getByRole('button', { name: 'Voltar à agenda' }).click()
   await appt('Cliente Dois').getByText('Corte + barba, Sobrancelha · 75 min').waitFor()
   await page.getByText('2 atendimento(s) · R$ 350,00').waitFor()
   if (shots) { await page.setViewportSize({ width: 390, height: 1250 }); await page.waitForTimeout(200); await page.screenshot({ path: `${shots}/agenda-igual-comanda.png` }) }

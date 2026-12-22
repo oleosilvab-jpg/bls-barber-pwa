@@ -12,6 +12,7 @@ import { errorMessage } from '../lib/supabase'
 import Videoaulas from './Videoaulas.tsx'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
 import { Selo } from '../lib/icones'
+import { EnviarWhatsApp, PosComanda } from './EnviarWhatsApp.tsx'
 
 const PRINCIPAIS = ['Dashboard', 'Agenda', 'Comanda', 'Clientes', 'Caixa', 'Resumo', 'Config', 'Parâmetros', 'Videoaulas'] as const
 const FINANCEIRO = ['Despesas', 'Entradas', 'Taxas', 'A receber', 'Pacotes', 'Estoque', 'Comissões', 'Metas', 'Dias do mês', 'Sincronização'] as const
@@ -27,6 +28,8 @@ type Ctx = {
   say: (s: string, erro?: boolean) => void; go: (t: Tela) => void; abrirComanda: (p: { agendamentoId?: string; comandaId?: string; reabrir?: boolean }) => void
   /** Comanda aberta pela agenda do app: depois de salvar ou finalizar, volta para ela. */
   voltarApp?: () => void
+  /** Comanda finalizada (e já enviada ao app): oferece o WhatsApp para o cliente. */
+  finalizou: (clienteId: string) => void
   /** Barbearia real (id do cadastro). Sem ele, na demonstração, não há visagismo: as fotos precisam do Supabase. */
   orgId?: string
 }
@@ -82,6 +85,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
   const [papel, setPapel] = useState<Papel>(papelInicial)
   const [msg, setMsg] = useState<{ s: string; erro: boolean }>({ s: '', erro: false })
   const [form, setForm] = useState<st.FormComanda | null>(null)
+  const [posComanda, setPosComanda] = useState<string | null>(null) // cliente da comanda que acabou de ser finalizada
   const eu = d.barbeiros[0]?.id ?? ''
   const equipe = d.config.perfil === 'equipe'
   // Comissões e visão de barbeiro só fazem sentido para dono com equipe (pedido da Talita).
@@ -93,7 +97,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
 
   const ctx: Ctx = {
     d, day, setDay, hoje, ro, papel, eu, orgId: contaReal ? orgId : undefined, voltarApp: abrirAgendamento && voltar ? () => { location.href = voltar } : undefined,
-    say: (s, erro = false) => setMsg({ s, erro }),
+    say: (s, erro = false) => setMsg({ s, erro }), finalizou: setPosComanda,
     go: (t) => { setMsg({ s: '', erro: false }); if (t === 'Comanda') ctx.abrirComanda({}); else setTela(t); window.scrollTo(0, 0) },
     abrirComanda: ({ agendamentoId, comandaId, reabrir }) => {
       if (ro) return
@@ -190,6 +194,9 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
         <p className={`g-status${msg.erro ? ' err' : ''}`} role="status" aria-live="polite">{msg.s}</p>
         {telaAtual === 'Agenda' && !ro && papel !== 'barber' && semWhats > 0 && <button className="g-alert" onClick={() => ctx.go('Clientes')}>{semWhats} clientes sem WhatsApp</button>}
         <section aria-label="Área de trabalho">{conteudo[telaAtual]()}</section>
+        <Modal title="WhatsApp para o cliente" open={!!posComanda} onClose={() => { setPosComanda(null); if (posComanda) ctx.voltarApp?.() }}>
+          {posComanda && <PosComanda clienteId={posComanda} fechar="Agora não" onClose={() => { setPosComanda(null); ctx.voltarApp?.() }} />}
+        </Modal>
         <footer className="g-foot">{appNome} · Gestão</footer>
       </main>
     </div>
@@ -305,7 +312,7 @@ function BookForm({ ctx, hora, id, barbeiroId, encaixe, onEncaixe, onDone }: { c
       {encaixe && <p className="g-evidence">Encaixe: entra na agenda mesmo se o horário já estiver ocupado ou bloqueado.</p>}
       {doApp && <p className="g-sub">Este agendamento está no app: aqui você muda o dia, o horário e a duração. Para trocar o cliente ou o serviço, cancele e agende de novo.</p>}
       <div className="g-grid2"><DateField label="Data" value={data} onChange={setData} /><Field label="Hora"><input type="time" value={h} onChange={(e) => setH(e.target.value)} /></Field></div>
-      <Field label="Cliente"><select disabled={doApp} value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome }))], 'Selecionar')}</select></Field>
+      <Field label="Cliente"><select disabled={doApp} value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...opcoesCliente(d, x?.clienteId)], 'Selecionar')}</select></Field>
       {cli === '__novo' && <div className="g-grid2"><Field label="Nome do cliente"><input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} /></Field><Field label="WhatsApp"><input inputMode="tel" value={novo.tel} onChange={(e) => setNovo({ ...novo, tel: e.target.value })} /></Field></div>}
       {d.config.perfil === 'equipe' && d.barbeiros.filter((b) => b.ativo).length > 1 && ctx.papel !== 'barber' && <Field label="Barbeiro"><select value={barb} onChange={(e) => setBarb(e.target.value)}>{options(d.barbeiros.filter((b) => b.ativo).map((b) => ({ v: b.id, l: b.nome })))}</select></Field>}
       {domicilio && <Field label="Endereço do atendimento"><input value={end} onChange={(e) => setEnd(e.target.value)} placeholder="Rua, número, bairro" /></Field>}
@@ -414,7 +421,7 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
           <select value={form.barbeiroId} disabled={papel === 'barber'} onChange={(e) => set({ barbeiroId: e.target.value })}>{options(d.barbeiros.filter((b) => b.ativo).map((b) => ({ v: b.id, l: b.nome })))}</select>
         </Field>}
       </div>
-      <Field label="Cliente"><select value={form.clienteId} onChange={(e) => set({ clienteId: e.target.value, pacoteId: null })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
+      <Field label="Cliente"><select value={form.clienteId} onChange={(e) => set({ clienteId: e.target.value, pacoteId: null })}>{options(opcoesCliente(d, form.clienteId), '')}</select></Field>
       <div>
         {form.itens.map((it, i) => {
           const tipo = tipoDe(it.itemId) ?? it.tipo ?? 'Serviço'
@@ -466,9 +473,10 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
           if (!(await salvarVisagismo('A comanda não foi finalizada porque o visagismo não foi salvo'))) return
           let id: string
           try { id = st.finalizarComanda(form) } catch (e) { ctx.say(st.ErroMsg(e), true); return }
-          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); setSalvando(false); ctx.voltarApp(); return } // conclui no app e volta à agenda
+          if (ctx.voltarApp) { setSalvando(true); ctx.say('Salvando…'); await st.enviarAgora(); setSalvando(false); ctx.finalizou(form.clienteId); return } // conclui no app; ao fechar, volta à agenda
           setForm({ ...form, id }); ctx.setDay(form.data); ctx.go('Agenda')
           ctx.say(editando ? 'Mesma comanda atualizada, sem nova venda.' : `${numCmd(st.getEstado().dados.comandas.find((c) => c.id === id))} gravada.`)
+          ctx.finalizou(form.clienteId)
         }}>Finalizar comanda</button>
         {editando && atual && atual.status !== 'cancelada' && <button className="g-danger" onClick={() => setCancel(true)}>Cancelar comanda</button>}
       </div>
@@ -483,6 +491,11 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
 }
 
 // ---------------- Clientes ----------------
+/** Opções de cliente: os visíveis e o que já está escolhido, mesmo se foi excluído depois. */
+const opcoesCliente = (d: Dados, atual?: string) => {
+  const ids = new Set(calc.clientesVisiveis(d).map((c) => c.id))
+  return d.clientes.filter((c) => ids.has(c.id) || c.id === atual).map((c) => ({ v: c.id, l: c.nome + (c.excluido ? ' (excluído)' : '') }))
+}
 function Clientes({ ctx }: { ctx: Ctx }) {
   const { d, ro, papel } = ctx
   const [q, setQ] = useState('')
@@ -490,7 +503,7 @@ function Clientes({ ctx }: { ctx: Ctx }) {
   const [aberto, setAberto] = useState<string | null>(null)
   const [novo, setNovo] = useState(false)
   const linhas = useMemo(() => calc.diario(d), [d])
-  const lista = d.clientes.filter((c) => c.ativo && c.nome.toLowerCase().includes(q.toLowerCase()))
+  const lista = calc.clientesVisiveis(d, linhas).filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()))
     .map((c) => ({ c, s: calc.saldoCliente(d, c.id, linhas) }))
     .sort((a, b) => (ordem === 'saldo' ? a.s - b.s : a.c.nome.localeCompare(b.c.nome, 'pt-BR')))
   const podeEditar = !ro
@@ -502,7 +515,7 @@ function Clientes({ ctx }: { ctx: Ctx }) {
       <p className="g-sub">{lista.length} clientes</p>
       {lista.map(({ c, s }) => (
         <div className="g-record" key={c.id}>
-          <button onClick={() => setAberto(c.id)}>{c.nome}<small>{c.telefone || 'Sem WhatsApp'} · <SyncBadge s={c.sync} /></small></button>
+          <button onClick={() => setAberto(c.id)}>{c.nome}<small>{c.excluido ? 'Excluído no app, com saldo ou pacote em aberto · ' : ''}{c.telefone || 'Sem WhatsApp'} · <SyncBadge s={c.sync} /></small></button>
           <strong className={`g-money ${s < 0 ? 'g-neg' : s > 0 ? 'g-pos' : ''}`}>{money(s)}</strong>
         </div>
       ))}
@@ -542,12 +555,14 @@ function FichaCliente({ ctx, id, podeMovimentar, podeEditar }: { ctx: Ctx; id: s
     ...d.comandas.filter((x) => x.clienteId === id).map((x) => ({ id: x.id, data: x.data, t: `${x.itens.map((i) => i.nome).join(' + ')}${x.pagamento ? ' · ' + x.pagamento : ''}${x.status === 'finalizada' && x.pagamento !== 'Fiado' && calc.fiadoComanda(x) > 0 ? ` · ${money(calc.fiadoComanda(x))} no fiado` : ''}${x.status === 'cancelada' ? ' · cancelada' : x.status === 'aberta' ? ' · comanda aberta' : ''}`, v: calc.totalComanda(x), off: x.status !== 'finalizada' })),
     ...d.saldos.filter((x) => x.clienteId === id).map((x) => ({ id: x.id, data: x.data, t: `${x.tipo} de saldo${x.motivo ? ' · ' + x.motivo : ''}`, v: x.tipo === 'Entrada' ? x.valor : -x.valor, off: x.status !== 'ativo' })),
   ].sort((a, b) => b.data.localeCompare(a.data))
+  const atendido = d.comandas.some((x) => x.clienteId === id && x.status === 'finalizada')
   if (editar) return <ClienteForm ctx={ctx} id={id} onDone={() => setEditar(false)} />
   return (
     <>
       <p>{c.nome}{c.telefone ? ` · ${c.telefone}` : ''}</p>
       {(c.email || c.endereco || c.observacoes) && <p className="g-sub">{[c.email, c.endereco, c.observacoes].filter(Boolean).join(' · ')}</p>}
       <p><b>Saldo do cliente: {money(calc.saldoCliente(d, id))}</b></p>
+      {podeEditar && atendido && c.ativo && <EnviarWhatsApp cliente={c} />}
       {(podeEditar || podeMovimentar) && <div className="g-actions">{podeEditar && <button onClick={() => setEditar(true)}>Editar dados</button>}{podeMovimentar && <><button onClick={() => setMov('Entrada')}>Entrada</button><button onClick={() => setMov('Saída')}>Saída</button></>}</div>}
       {mov && (
         <div className="g-box">
@@ -679,7 +694,7 @@ function EntradaForm({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
         <Field label="Forma"><select value={f.pagamento} onChange={(e) => setF({ ...f, pagamento: e.target.value as Pagamento })}>{options(formas(d, 'caixa').map((p) => ({ v: p, l: p })))}</select></Field>
       </div>
       <PreviaTaxa valor={Number(f.valor) || 0} data={day} taxa={calc.taxaDaForma(d, f.pagamento)} />
-      <Field label="Cliente (opcional, abate o fiado)"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), 'Sem cliente')}</select></Field>
+      <Field label="Cliente (opcional, abate o fiado)"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(opcoesCliente(d), 'Sem cliente')}</select></Field>
       {aviso}
       <button className="g-primary" onClick={() => { if (tentar(naJanela, () => st.movimentarSaldo({ clienteId: f.clienteId, data: day, tipo: 'Entrada', valor: Number(f.valor), pagamento: f.pagamento, motivo: f.motivo.trim() }), 'Entrada registrada.')) onDone() }}>Salvar entrada</button>
     </>
@@ -1139,7 +1154,7 @@ function PacoteForm({ ctx, id, onDone }: { ctx: Ctx; id?: string; onDone: () => 
   } : { clienteId: '', barbeiroId: d.barbeiros[0]?.id ?? '', nome: 'Pacote', creditosCabelo: '4', creditosBarba: '0', valor: '', pagamento: (formas(d, 'caixa')[0] ?? '') as Pagamento, vendidoEm: ctx.day })
   return (
     <>
-      <Field label="Cliente"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(d.clientes.filter((c) => c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
+      <Field label="Cliente"><select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })}>{options(opcoesCliente(d, f.clienteId), '')}</select></Field>
       <Field label="Barbeiro (comissão da venda)"><select value={f.barbeiroId} onChange={(e) => setF({ ...f, barbeiroId: e.target.value })}>{options(d.barbeiros.map((b) => ({ v: b.id, l: b.nome })))}</select></Field>
       <Field label="Nome do pacote"><input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></Field>
       <div className="g-grid2">
