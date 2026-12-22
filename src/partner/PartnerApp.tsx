@@ -21,6 +21,7 @@ import Plans from './Plans'
 import { APP_NAME, MODE } from './mode'
 import Blocks from '../pages/admin/Blocks'
 import Hours from '../pages/admin/Hours'
+import MyShowcase from '../pages/admin/MyShowcase'
 import { appOfUser, goToApp, PRODUCT_LABEL, type AppKind } from '../lib/homeApp'
 import { logoPublicUrl, useOrgLogo } from '../lib/orgLogo'
 import { Ico, ICO, Selo } from '../lib/icones'
@@ -193,9 +194,11 @@ export default function PartnerApp() {
     // Barbeiro da equipe: app reduzido com a própria agenda e o que o gestor liberou.
     const perms = permsOf(myOrg)
     const pro = myOrg?.professional_id ?? null
-    const tabs = (perms.block_own_hours || perms.edit_own_hours) ? <>
+    const ownHours = perms.block_own_hours || perms.edit_own_hours
+    const tabs = (ownHours || pro) ? <>
       <NavLink to="/" end><Ico i={ICO.agenda} />Agenda</NavLink>
-      <NavLink to="/horarios"><Ico i={ICO.horarios} />Horários</NavLink>
+      {ownHours && <NavLink to="/horarios"><Ico i={ICO.horarios} />Horários</NavLink>}
+      {pro && <NavLink to="/trabalhos"><Ico i={ICO.trabalhos} />Trabalhos</NavLink>}
     </> : undefined
     return (
       <Shell tabs={tabs}>
@@ -209,6 +212,7 @@ export default function PartnerApp() {
               {perms.block_own_hours && <Blocks org={membership.organization_id} professionalId={pro} />}
             </div>
           } />}
+          {pro && <Route path="/trabalhos" element={<MyShowcase org={membership.organization_id} professionalId={pro} />} />}
           <Route path="/folgas" element={<Navigate to="/horarios" replace />} />
           <Route path="*" element={
             <div className="stack">

@@ -13,6 +13,7 @@ import Settings from './Settings'
 import BrandPage from './Brand'
 import Import from './Import'
 import Portability from './Portability'
+import MyShowcase from './MyShowcase'
 
 const dateBR = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—')
 
@@ -24,6 +25,7 @@ export default function Account({ org, myOrg, base }: { org: string; myOrg: MyOr
       <Route index element={<AccountHome org={org} myOrg={myOrg} base={base} />} />
       <Route path="dados" element={<div className="stack">{back}<Business org={org} exclusive={myOrg?.account_kind === 'exclusive'} /></div>} />
       <Route path="regioes" element={<div className="stack">{back}<Areas org={org} /></div>} />
+      <Route path="trabalhos" element={<div className="stack">{back}<MyShowcase org={org} /></div>} />
       <Route path="horarios" element={<div className="stack">{back}<Hours org={org} /><hr className="sep" /><Blocks org={org} /></div>} />
       <Route path="ajustes" element={<div className="stack">{back}<Settings org={org} /></div>} />
       <Route path="importar" element={<div className="stack">{back}<Import org={org} /></div>} />
@@ -38,6 +40,7 @@ function AccountHome({ org, myOrg, base }: { org: string; myOrg: MyOrg | null; b
   const items: [string, string, string][] = [
     exclusive ? ['dados', 'Meus dados', 'Logo, nome e telefone'] : ['dados', 'Dados do estabelecimento', 'Logo, nome, endereço, telefone e região'],
     ...(exclusive ? [['regioes', 'Regiões que você atende', 'Cidades e bairros em que os clientes encontram você'] as [string, string, string]] : []),
+    ['trabalhos', 'Meus trabalhos', 'Fotos dos seus cortes na vitrine que o cliente vê'],
     ['horarios', 'Horário de funcionamento e folgas', 'Dias e horários de atendimento; bloqueios na agenda'],
     ['ajustes', 'Ajustes', 'Deslocamento, permissões da equipe e link de agendamento'],
     ['plano', 'Meu plano', 'Plano contratado, valor, vencimento e marca'],

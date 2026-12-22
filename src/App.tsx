@@ -9,6 +9,7 @@ import Admin from './pages/admin/Admin'
 import NewPassword from './pages/NewPassword'
 import { RETURN_KEY } from './pages/Login'
 import Shops from './pages/Shops'
+import Showcase from './pages/Showcase'
 import { resolveHostOrg, useOrg } from './lib/org'
 import { supabase } from './lib/supabase'
 import { displayName, logoUrl, useCatalog } from './lib/catalog'
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="/" element={org ? <Home /> : <Shops />} />
           <Route path="/barbearias" element={<Shops />} />
           <Route path="/agendar" element={org ? <Book /> : <Shops />} />
+          <Route path="/vitrine" element={org ? <Showcase /> : <Shops />} />
           <Route path="/entrar" element={<Login />} />
           <Route path="/conta" element={<MyBookings />} />
           <Route path="/painel/*" element={<Admin />} />
