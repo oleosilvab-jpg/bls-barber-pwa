@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Avatar from '../lib/Avatar'
 import { displayName, useCatalog } from '../lib/catalog'
-import { setOrg, useOrg } from '../lib/org'
+import { setOrg, useOrg, useOwnHost } from '../lib/org'
 import { brl } from '../lib/format'
 import { ShowcasePreview } from './Showcase'
 
@@ -10,6 +10,7 @@ type BIPEvent = Event & { prompt: () => Promise<void> }
 
 export default function Home() {
   const org = useOrg()
+  const ownHost = useOwnHost()
   const { catalog, error, notFound } = useCatalog(org?.slug)
   // Barbearia guardada que não existe mais (ou link errado): volta para a busca.
   useEffect(() => { if (notFound) setOrg(null) }, [notFound])
@@ -26,6 +27,7 @@ export default function Home() {
 
   return (
     <div className="stack">
+      {!ownHost && <Link to="/" className="link left">← Voltar para as barbearias</Link>}
       <section className="hero">
         <p className="eyebrow">A barbearia mais próxima de você</p>
         <div className="feed-head">

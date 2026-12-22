@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth'
-import { useCatalog } from '../lib/catalog'
+import { displayName, useCatalog } from '../lib/catalog'
 import { useOrg } from '../lib/org'
 import { addDays, brl, dayLabel, fmtPhone, longDate, onlyDigits, todayISO } from '../lib/format'
 import { errorMessage, isNetworkError, supabase } from '../lib/supabase'
@@ -156,7 +156,11 @@ export default function Book() {
 
   return (
     <div className="stack">
-      <h1>Agendar</h1>
+      <Link to="/perfil" className="link left">← Voltar</Link>
+      <div>
+        <h1>Agendar</h1>
+        <p className="muted">{displayName(catalog) ?? org?.name}</p>
+      </div>
       {catalogError && !catalog && <p className="alert">{catalogError}</p>}
 
       <section>

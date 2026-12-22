@@ -108,7 +108,7 @@ export default function Showcase() {
 
   return (
     <div className="stack">
-      <Link to="/" className="link left">← Voltar</Link>
+      <Link to="/perfil" className="link left">← Voltar</Link>
       <div className="feed-head">
         {/* A foto é da conta: vale para o barbeiro que atende sozinho; na equipe, cada barbeiro fica com as iniciais. */}
         <Avatar path={pros.length > 1 && pro ? null : catalog?.organization.logo_path} name={name} />

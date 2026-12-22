@@ -19,8 +19,13 @@ if (direct) {
     sessionStorage.removeItem('bls.draft')
   }
   window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/agendar')
+} else if (current && !window.location.hash && /^\/(index\.html)?$/.test(window.location.pathname)) {
+  // Abriu o app de novo: quem já escolheu uma barbearia cai na página dela. O Início (#/) é sempre a lista.
+  window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/perfil')
 }
 
+// Endereço próprio da barbearia: o app é só dela, sem lista de barbearias para onde voltar.
+let ownHost = false
 
 export function setOrg(o: OrgChoice | null) {
   current = o
@@ -31,6 +36,10 @@ export function setOrg(o: OrgChoice | null) {
 
 export function useOrg(): OrgChoice | null {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => current)
+}
+
+export function useOwnHost(): boolean {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => ownHost)
 }
 
 /** Endereço público da barbearia no app do cliente (blsbarber.com.br/<slug>). */
@@ -45,5 +54,8 @@ export async function resolveHostOrg(rpc: (host: string) => Promise<string | nul
   const host = window.location.hostname.toLowerCase()
   if (PLATFORM_HOSTS.test(host) || direct) return
   const slug = await rpc(host)
-  if (slug && current?.slug !== slug) setOrg({ slug, name: '' })
+  if (!slug) return
+  ownHost = true
+  if (current?.slug !== slug) setOrg({ slug, name: '' })
+  else listeners.forEach((l) => l())
 }

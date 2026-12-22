@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { setOrg } from '../lib/org'
 import { ORG_SLUG, errorMessage, supabase } from '../lib/supabase'
 
@@ -6,6 +7,8 @@ type Shop = { name: string; slug: string; organization_type: string; account_kin
 type Kind = 'all' | 'fixed' | 'home'
 
 export default function Shops() {
+  const nav = useNavigate()
+  const open = (s: Shop) => { setOrg({ slug: s.slug, name: s.name }); nav('/perfil'); window.scrollTo(0, 0) }
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<Kind>('all')
   const [rows, setRows] = useState<Shop[] | null>(null)
@@ -42,7 +45,7 @@ export default function Shops() {
         <h1>Escolha onde cortar</h1>
         <p className="muted">Barbearias com ponto fixo ou barbeiros que vão até você. Busque pelo nome ou pela sua região.</p>
       </div>
-      <input type="search" placeholder="Nome da barbearia, cidade ou bairro" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+      <input type="search" placeholder="Nome da barbearia, cidade ou bairro" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="chips">
         <button type="button" className={'chip' + (kind === 'all' ? ' on' : '')} onClick={() => setKind('all')}>Todos</button>
         <button type="button" className={'chip' + (kind === 'fixed' ? ' on' : '')} onClick={() => setKind('fixed')}>Barbearias</button>
@@ -53,7 +56,7 @@ export default function Shops() {
       {rows?.length === 0 && !error && <p className="muted">Nada encontrado{q ? ` para “${q}”` : ''}.</p>}
       <div className="list">
         {rows?.map((s) => (
-          <button key={s.slug} className="card row selectable" onClick={() => setOrg({ slug: s.slug, name: s.name })}>
+          <button key={s.slug} className="card row selectable" onClick={() => open(s)}>
             <div>
               <strong>{s.name}</strong>
               <div className="muted small">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth'
+import { useOrg } from '../lib/org'
 import { appUrl, errorMessage, supabase } from '../lib/supabase'
 
 export const RETURN_KEY = 'bls.return'
@@ -8,8 +9,9 @@ export const RETURN_KEY = 'bls.return'
 export default function Login({ gate = false }: { gate?: boolean }) {
   const { session } = useAuth()
   const nav = useNavigate()
+  const org = useOrg()
   const [params] = useSearchParams()
-  const back = params.get('voltar') || (gate ? '/' : '/conta')
+  const back = params.get('voltar') || (gate ? (org ? '/perfil' : '/') : '/conta')
   const [mode, setMode] = useState<'in' | 'up' | 'reset'>('in')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
