@@ -9,8 +9,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test tests/gestao-calc.test.ts tests/planilha.test.ts tests/importer.test.ts tests/gestao-taxas.test.ts",
-    "test:e2e": "node tests/e2e-gestao.mjs"
+    "test": "node --test tests/gestao-calc.test.ts tests/planilha.test.ts tests/importer.test.ts tests/gestao-taxas.test.ts tests/agenda-dia.test.ts",
+    "test:e2e": "node tests/e2e-gestao.mjs && node tests/e2e-agenda.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",
