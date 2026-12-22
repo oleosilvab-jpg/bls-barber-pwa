@@ -1,7 +1,7 @@
 -- Cliente que agenda pelo link com o mesmo telefone de um cadastro da barbearia passa a usar esse cadastro, em vez de criar outro.
 -- A linha de clients continua a mesma (mesmo id): agenda, comandas, pacotes e fiado ligados a ela não mudam.
--- O telefone não é confirmado por código. Por isso a conta só enxerga o que foi marcado depois da ligação (clients.linked_at);
--- o histórico anterior continua só com a barbearia.
+-- Decisão da dona do projeto: a conta ligada vê também o histórico antigo do cadastro. O telefone não é confirmado por código,
+-- então quem digitar o número de outra pessoa vê os horários dela. private.client_links permite achar e desfazer esses casos.
 -- Depende de 20261222050000_editar_excluir_cliente (private.phone_key e clients.deleted_at).
 -- Desfazer: 20261222060000_juntar_cliente_pelo_telefone.down.sql
 do $$ begin
@@ -10,9 +10,6 @@ do $$ begin
     raise exception 'Aplique antes a migração 20261222050000_editar_excluir_cliente.';
   end if;
 end $$;
-
-alter table public.clients add column if not exists linked_at timestamptz;
-comment on column public.clients.linked_at is 'Quando a conta do cliente foi ligada a este cadastro pelo telefone. Nulo: cadastro sem conta ou criado pela própria conta.';
 
 -- Como estava o cadastro antes de cada ligação, para desfazer à mão se o telefone era de outra pessoa.
 create table if not exists private.client_links (
@@ -65,7 +62,7 @@ begin
   select c.id, p_user_id, jsonb_build_object('name', c.name, 'phone', c.phone, 'email', c.email, 'address', c.address,
          'number', c.number, 'neighborhood', c.neighborhood, 'city', c.city, 'deleted_at', c.deleted_at)
   from public.clients c where c.id = v_id;
-  update public.clients set auth_user_id = p_user_id, linked_at = now() where id = v_id;
+  update public.clients set auth_user_id = p_user_id where id = v_id;
   return v_id;
 end $$;
 revoke all on function private.link_client_by_phone(uuid, uuid, text, text) from public, anon, authenticated;
@@ -81,22 +78,4 @@ begin
     raise exception 'submit_authenticated_booking_request_v1 mudou: revise esta migração.';
   end if;
   execute replace(v_def, v_old, '  PERFORM private.link_client_by_phone(v_org_id, v_user_id, p_name, p_phone);' || E'\n\n' || v_old);
-end $$;
-
--- Meus horários e avaliações: só o que foi marcado a partir da ligação.
-do $$
-declare
-  v_def text := pg_get_functiondef('public.get_my_booking_history_v1(integer,integer)'::regprocedure);
-  v_old text := '  WHERE c.auth_user_id = v_user_id';
-begin
-  if position('c.linked_at' in v_def) = 0 then
-    if position(v_old in v_def) = 0 then raise exception 'get_my_booking_history_v1 mudou: revise esta migração.'; end if;
-    execute replace(v_def, v_old, v_old || E'\n    AND (c.linked_at IS NULL OR a.created_at >= c.linked_at)');
-  end if;
-  v_def := pg_get_functiondef('public.get_my_reviews_v1()'::regprocedure);
-  v_old := 'where c.auth_user_id = auth.uid() and a.status = ''completed''';
-  if position('c.linked_at' in v_def) = 0 then
-    if position(v_old in v_def) = 0 then raise exception 'get_my_reviews_v1 mudou: revise esta migração.'; end if;
-    execute replace(v_def, v_old, v_old || E'\n        and (c.linked_at is null or a.created_at >= c.linked_at)');
-  end if;
 end $$;

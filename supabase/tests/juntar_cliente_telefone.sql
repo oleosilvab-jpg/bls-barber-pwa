@@ -29,13 +29,12 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', u[1], 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   select appointment_id into v from public.submit_authenticated_booking_request_v2(slug, p, 'Pedro Henrique Alves', '+5547988887777', 'pedro@teste.local', srv, dia, 'Rua Nova', '10', 'Centro', 'Itajaí', gen_random_uuid());
-  n := n + 1; if (select count(*) from public.get_my_booking_history_v1()) = 1 and (select appointment_id from public.get_my_booking_history_v1()) = v then ok := ok + 1; else r := r || ' [vê horário anterior à ligação]'; end if;
-  n := n + 1; if public.get_my_reviews_v1() = '[]'::jsonb then ok := ok + 1; else r := r || ' [avalia visita anterior]'; end if;
-  n := n + 1; begin perform public.submit_review_v1(antigo, 1, null); r := r || ' [avaliou visita anterior]'; exception when insufficient_privilege then ok := ok + 1; end;
+  n := n + 1; if (select array_agg(h.appointment_id order by h.appointment_id) from public.get_my_booking_history_v1() h) = (select array_agg(x order by x) from unnest(array[v, antigo, futuro]) x) then ok := ok + 1; else r := r || ' [histórico antigo não aparece]'; end if;
+  n := n + 1; if public.get_my_reviews_v1() -> 0 -> 'appointment_ids' ? antigo::text then ok := ok + 1; else r := r || ' [visita antiga recente não pede avaliação]'; end if;
   n := n + 1; begin perform private.link_client_by_phone(o, u[1], 'x', '47966665555'); r := r || ' [função aberta]'; exception when insufficient_privilege then ok := ok + 1; end;
   reset role;
   select * into c from public.clients where id = pedro;
-  n := n + 1; if c.auth_user_id = u[1] and c.name = 'Pedro Henrique Alves' and c.email = 'pedro@teste.local' and c.notes = 'corta baixo' and c.linked_at is not null then ok := ok + 1; else r := r || ' [Pedro não ligou]'; end if;
+  n := n + 1; if c.auth_user_id = u[1] and c.name = 'Pedro Henrique Alves' and c.email = 'pedro@teste.local' and c.notes = 'corta baixo' then ok := ok + 1; else r := r || ' [Pedro não ligou]'; end if;
   n := n + 1; if (select count(*) from public.appointments where client_id = pedro) = 3 then ok := ok + 1; else r := r || ' [histórico da casa]'; end if;
   n := n + 1; if (select count(*) from public.clients where organization_id = o) = total then ok := ok + 1; else r := r || ' [duplicou]'; end if;
   n := n + 1; if (select before ->> 'name' from private.client_links where client_id = pedro) = 'Pedro' then ok := ok + 1; else r := r || ' [registro]'; end if;
@@ -43,7 +42,7 @@ begin
   -- Segundo agendamento da mesma conta: mesmo cadastro, sem nova ligação.
   perform set_config('request.jwt.claims', json_build_object('sub', u[1], 'role', 'authenticated')::text, true);
   perform public.submit_authenticated_booking_request_v2(slug, p, 'Pedro Henrique Alves', '47988887777', null, srv, dia + interval '1 hour', 'Rua Nova', '10', 'Centro', 'Itajaí', gen_random_uuid());
-  n := n + 1; if (select count(*) from private.client_links where client_id = pedro) = 1 and (select count(*) from public.get_my_booking_history_v1()) = 2 then ok := ok + 1; else r := r || ' [segundo agendamento]'; end if;
+  n := n + 1; if (select count(*) from private.client_links where client_id = pedro) = 1 and (select count(*) from public.get_my_booking_history_v1()) = 4 then ok := ok + 1; else r := r || ' [segundo agendamento]'; end if;
 
   -- Outra conta com o telefone do Pedro, já ligado: cadastro separado, sem ver nada dele.
   perform set_config('request.jwt.claims', json_build_object('sub', u[2], 'role', 'authenticated')::text, true);
@@ -71,7 +70,7 @@ begin
   -- Telefone novo: cadastro novo, e a conta vê tudo o que é dela.
   perform set_config('request.jwt.claims', json_build_object('sub', u[7], 'role', 'authenticated')::text, true);
   perform public.submit_authenticated_booking_request_v2(slug, p, 'Novo', '47933332222', null, srv, dia + interval '7 hours', 'R', '1', 'Centro', 'Itajaí', gen_random_uuid());
-  n := n + 1; if (select linked_at from public.clients where auth_user_id = u[7]) is null and (select count(*) from public.get_my_booking_history_v1()) = 1 then ok := ok + 1; else r := r || ' [novo]'; end if;
+  n := n + 1; if not exists (select 1 from private.client_links where auth_user_id = u[7]) and (select count(*) from public.get_my_booking_history_v1()) = 1 then ok := ok + 1; else r := r || ' [novo]'; end if;
   -- Falha no agendamento (horário ocupado) desfaz a ligação junto.
   perform set_config('request.jwt.claims', json_build_object('sub', u[8], 'role', 'authenticated')::text, true);
   begin perform public.submit_authenticated_booking_request_v2(slug, p, 'João', '47966665555', null, srv, dia, 'R', '1', 'Centro', 'Itajaí', gen_random_uuid()); r := r || ' [ocupado aceito]'; exception when others then null; end;
