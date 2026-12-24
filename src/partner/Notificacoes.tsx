@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
+import { useAoVivo } from '../lib/aoVivo'
 import { apptServices, type ApptItem } from '../lib/apptItems'
 import { fmtDateTime, fmtTime, localDateOf, longDate, STATUS_LABEL } from '../lib/format'
 import { errorMessage, supabase } from '../lib/supabase'
@@ -45,17 +46,7 @@ export default function Notificacoes({ org, userId, destino, comProfissional = f
   const atual = useRef(carregar)
   useEffect(() => { atual.current = carregar; void carregar() }, [carregar])
 
-  // Tempo real. Ao (re)conectar, ao voltar para o app e a cada minuto confere de novo, para não perder nada numa queda.
-  useEffect(() => {
-    let espera: ReturnType<typeof setTimeout> | undefined
-    const atualizar = () => { clearTimeout(espera); espera = setTimeout(() => { if (document.visibilityState === 'visible') void atual.current() }, 150) }
-    const canal = supabase.channel(`avisos-${org}-${crypto.randomUUID()}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_notifications', filter: `organization_id=eq.${org}` }, atualizar)
-      .subscribe((s) => { if (s === 'SUBSCRIBED') atualizar() })
-    const t = setInterval(atualizar, 60_000)
-    document.addEventListener('visibilitychange', atualizar)
-    return () => { clearTimeout(espera); clearInterval(t); document.removeEventListener('visibilitychange', atualizar); void supabase.removeChannel(canal) }
-  }, [org])
+  useAoVivo('booking_notifications', `organization_id=eq.${org}`, () => void carregar())
 
   const fechar = useCallback(() => { setAberta(false); setAvisos(null); setLimite(PAGINA); setErro(null) }, [])
 

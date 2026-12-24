@@ -14,6 +14,7 @@
     "test:e2e:visagismo": "node tests/e2e-visagismo.mjs",
     "test:e2e:navegacao": "npm run build && node tests/e2e-navegacao.mjs",
     "test:e2e:notificacoes": "node tests/e2e-notificacoes.mjs",
+    "test:e2e:aviso-cliente": "node tests/e2e-aviso-cliente.mjs",
     "test:e2e:nova-versao": "npm run build && node tests/e2e-nova-versao.mjs",
     "test:e2e": "node tests/e2e-gestao.mjs && node tests/e2e-agenda.mjs && node tests/e2e-agenda-comanda.mjs"
   },

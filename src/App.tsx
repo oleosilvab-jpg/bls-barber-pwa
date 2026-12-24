@@ -10,6 +10,7 @@ import NewPassword from './pages/NewPassword'
 import { RETURN_KEY } from './pages/Login'
 import Shops from './pages/Shops'
 import Showcase from './pages/Showcase'
+import AvisosCliente from './lib/AvisosCliente'
 import ReviewForm from './pages/ReviewForm'
 import { postpone, postponed, useMyReviews, type MyReview } from './lib/reviews'
 import { resolveHostOrg, useOrg, useOwnHost } from './lib/org'
@@ -102,6 +103,7 @@ export default function App() {
         <Link to="/conta" className="chip"><Ico i={ICO.conta} />Minha conta</Link>
       </header>
       <main className="content">
+        {uid && <AvisosCliente key={uid} uid={uid} />}
         <Routes>
           <Route path="/" element={org && ownHost ? <Home /> : <Shops />} />
           <Route path="/perfil" element={org ? <Home /> : <Navigate to="/" replace />} />
