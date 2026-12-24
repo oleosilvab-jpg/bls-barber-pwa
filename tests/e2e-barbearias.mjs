@@ -1,5 +1,5 @@
 // Ida e volta entre a lista de barbearias e a página da barbearia, com o Supabase simulado (dados fictícios). Rodar com o servidor no ar:
-//   npx vite --port 5179 & node tests/e2e-barbearias.mjs
+//   __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=barbearia-propria.test npx vite --port 5179 --host 127.0.0.1 & node tests/e2e-barbearias.mjs
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)('playwright')
 import { readFile } from 'node:fs/promises'
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 
 const URL = process.env.APP_URL ?? 'http://localhost:5179/'
 const shots = process.env.SHOTS
-const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP barbearia-propria.test 127.0.0.1'] })
+const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP barbearia-propria.test 127.0.0.1', '--unsafely-treat-insecure-origin-as-secure=http://barbearia-propria.test:5179'] })
 const user = { id: '11111111-0000-4000-8000-000000000003', email: 'cliente@bls.local', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }
 const exp = Math.floor(Date.now() / 1000) + 36000
 const jwt = ['{"alg":"HS256"}', JSON.stringify({ sub: user.id, exp }), 'x'].map((x) => Buffer.from(x).toString('base64url')).join('.')
