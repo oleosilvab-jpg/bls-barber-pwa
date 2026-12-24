@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test tests/gestao-calc.test.ts tests/planilha.test.ts tests/importer.test.ts tests/gestao-taxas.test.ts tests/agenda-dia.test.ts tests/agenda-comanda.test.ts tests/caixa-fechado.test.ts tests/aulas.test.ts tests/regioes.test.ts",
+    "test": "node --test tests/gestao-calc.test.ts tests/planilha.test.ts tests/importer.test.ts tests/gestao-taxas.test.ts tests/agenda-dia.test.ts tests/agenda-comanda.test.ts tests/caixa-fechado.test.ts tests/aulas.test.ts tests/regioes.test.ts tests/emails.test.ts",
     "test:e2e:visagismo": "node tests/e2e-visagismo.mjs",
     "test:e2e:navegacao": "npm run build && node tests/e2e-navegacao.mjs",
     "test:e2e:notificacoes": "node tests/e2e-notificacoes.mjs",
