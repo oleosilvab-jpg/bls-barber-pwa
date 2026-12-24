@@ -143,7 +143,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
     setOpen(null); load()
   }
 
-  /** Põe, troca ou tira a região de um horário já marcado e mostra o valor novo na mesma janela. */
+  /** Aplica o ajuste da cidade em um horário já marcado e mostra o valor novo na mesma janela. */
   async function mudarRegiao(a: Appt, areaId: string) {
     setMudandoRegiao(true); setError(null)
     const { error } = await supabase.rpc('set_appointment_area_v1', { p_appointment_id: a.id, p_area_id: areaId || null })
@@ -263,29 +263,14 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
           </div>
           {visagismo && <LembreteFotos tela={visagismo} registros={vis.filter((v) => v.client_id === open.client_id)} cliente={{ id: open.client_id, nome: open.clients?.name ?? 'Cliente' }} data={localDateOf(open.starts_at)} />}
           {error && <p className="alert">{error}</p>}
-          {canChangeStatus && regioes.length > 0 && ['pending', 'approved'].includes(open.status) && (
-            <div className="stack tight">
-              {sugerida && (
-                <div className="note stack tight">
-                  <span>O cadastro do cliente é de {nomeRegiao(sugerida)}, mas este horário está com o preço normal.</span>
-                  <button className="btn small primary" disabled={mudandoRegiao} onClick={() => mudarRegiao(open, sugerida.id)}>{mudandoRegiao ? 'Aplicando…' : `Aplicar ${rotuloAjuste(sugerida.adjustment_type, sugerida.adjustment_value)}`}</button>
-                </div>
-              )}
-              <label>Cidade do atendimento
-                <select value={open.area_adjustment?.area_id ?? ''} disabled={mudandoRegiao} onChange={(e) => mudarRegiao(open, e.target.value)}>
-                  <option value="">Preço normal</option>
-                  {open.area_adjustment?.area_id && !regioes.some((r) => r.id === open.area_adjustment!.area_id) && <option value={open.area_adjustment.area_id}>{open.area_adjustment.name}</option>}
-                  {regioes.filter((r) => r.adjustment_type || r.id === open.area_adjustment?.area_id).map((r) => <option key={r.id} value={r.id}>{nomeRegiao(r)} · {rotuloAjuste(r.adjustment_type, r.adjustment_value)}</option>)}
-                </select>
-              </label>
-            </div>
-          )}
           {canChangeStatus && (
             <div className="actions">
               {open.status === 'pending' && <button className="btn small primary" onClick={() => setStatus(open, 'approved')}>Confirmar</button>}
               {comanda
                 ? <button className="btn small primary" onClick={() => { setComandaDe(open); setOpen(null) }}>{open.status === 'completed' ? 'Reabrir comanda' : 'Abrir comanda'}</button>
                 : open.status === 'approved' && <button className="btn small primary" onClick={() => setStatus(open, 'completed')}>Concluir</button>}
+              {/* Só enquanto o desconto ou acréscimo da cidade ainda não entrou neste horário; depois de aplicado, some. */}
+              {sugerida && ['pending', 'approved'].includes(open.status) && <button className="btn small" disabled={mudandoRegiao} onClick={() => mudarRegiao(open, sugerida.id)}>{mudandoRegiao ? 'Aplicando…' : `Aplicar ${rotuloAjuste(sugerida.adjustment_type, sugerida.adjustment_value)} · ${nomeRegiao(sugerida)}`}</button>}
               {open.status !== 'completed' && !moving && <button className="btn small" onClick={() => setMoving({ date: localDateOf(open.starts_at), time: fmtTime(open.starts_at) })}>Editar agendamento</button>}
               {open.status !== 'completed' && <button className="btn small danger" onClick={() => setStatus(open, open.status === 'pending' ? 'rejected' : 'cancelled')}>{open.status === 'pending' ? 'Recusar' : 'Cancelar'}</button>}
             </div>
