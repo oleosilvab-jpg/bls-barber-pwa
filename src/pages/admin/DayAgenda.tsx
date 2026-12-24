@@ -4,7 +4,7 @@ import { apptMerged, apptPrice, apptServices, type ApptItem } from '../../lib/ap
 import { acharRegiao, avisoRegiao, cobraPorRegiao, nomeRegiao, precosComAjuste, REGIAO_COLS, rotuloAjuste, type AjusteGravado, type Regiao } from '../../lib/regioes'
 import { errorMessage, supabase } from '../../lib/supabase'
 import BlockModal, { type Block } from './BlockModal'
-import ClientForm from './ClientForm'
+import ClientForm, { type ClientData } from './ClientForm'
 import { colunas, MIN_VISIVEL, trechoNoDia } from './dayLayout'
 import Modal from './Modal'
 
@@ -332,6 +332,7 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
   const [at, setAt] = useState(time)
   const [notes, setNotes] = useState('')
   const [newClient, setNewClient] = useState(false)
+  const [editClient, setEditClient] = useState<ClientData | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -353,6 +354,13 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
   const regiao = regioes.find((r) => r.id === regiaoId)
   const price = precosComAjuste(regiao, chosen.map((x) => Number(x.price))).reduce((s, x) => s + x, 0)
   const end = toHM(toMin(at) + minutes)
+
+  /** Abre o cadastro completo do cliente escolhido, sem perder o que já foi preenchido no agendamento. */
+  async function abrirCadastro() {
+    const { data, error } = await supabase.from('clients').select('id, name, phone, email, address, number, neighborhood, city, notes').eq('id', client!.id).single()
+    if (error) return setError(errorMessage(error))
+    setEditClient(data as ClientData)
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
@@ -406,6 +414,12 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
           <button type="button" className="btn small ghost" onClick={() => setPicked([...picked, ''])} disabled={picked.length >= 10}>+ Mais serviço</button>
         </div>
 
+        {regioes.length > 0 && client && !client.city?.trim() && (
+          <div className="note stack tight">
+            <span>{client.name} está sem cidade no cadastro. Preencha para o preço seguir a região.</span>
+            <button type="button" className="btn small" onClick={abrirCadastro}>Preencher cidade</button>
+          </div>
+        )}
         {regioes.length > 0 && (
           <label>Região do atendimento
             <select value={regiaoId} onChange={(e) => setRegiaoId(e.target.value)}>
@@ -423,6 +437,9 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
         )}
         <button className={'btn ' + (fit ? 'encaixe' : 'primary')} disabled={busy}>{busy ? 'Agendando…' : fit ? 'Confirmar encaixe' : 'Confirmar agendamento'}</button>
       </form>
+      {editClient && <ClientForm org={org} client={editClient} onClose={() => setEditClient(null)} onSaved={(c) => {
+        setEditClient(null); setClients((l) => l.map((x) => (x.id === c.id ? { ...x, ...c } : x))); setClient(c)
+      }} />}
       {newClient && <ClientForm org={org} onClose={() => setNewClient(false)} onSaved={(c) => {
         setNewClient(false); setClients((l) => l.some((x) => x.id === c.id) ? l : [...l, c]); setClient(c)
       }} />}
