@@ -86,7 +86,10 @@ export const temSaude = (d: Diagnostico) => !!soDoServico(d).saude?.length || !!
 
 /** Fotos da ficha, todas obrigatórias para finalizar a comanda com visagismo e para gerar o dossiê. */
 export const FOTOS = [['antes1', 'Antes: frente'], ['antes2', 'Antes: lado'], ['antes3', 'Antes: costas'], ['resultado', 'Depois: frente'], ['depois2', 'Depois: lado'], ['depois3', 'Depois: costas']] as const
-export type Slot = (typeof FOTOS)[number][0]
+/** Foto do papel que o cliente assina autorizando guardar as imagens. Opcional; fica só com a barbearia, fora do PDF e da conta do cliente. */
+export const TERMO = ['termo', 'Termo assinado'] as const
+export const FOTOS_E_TERMO = [...FOTOS, TERMO]
+export type Slot = (typeof FOTOS_E_TERMO)[number][0]
 
 export type Visagismo = {
   id: string; comanda_id: string; mgmt_client_id: string; client_id: string | null; attended_on: string; professional_name: string | null
@@ -132,7 +135,8 @@ export async function resumosVisagismo(org: string): Promise<VisagismoResumo[]> 
   return (data ?? []) as VisagismoResumo[]
 }
 
-export const prepararFoto = (f: File) => shrink(f)
+/** O termo vai maior, para dar para ler o texto e a assinatura. */
+export const prepararFoto = (f: File, slot: Slot) => shrink(f, slot === 'termo' ? 2200 : undefined)
 
 export async function baixarFoto(path: string): Promise<Blob> {
   const { data, error } = await supabase.storage.from(BUCKET).download(path)
@@ -207,9 +211,9 @@ export async function exportarVisagismo(cliente: string, lista: Visagismo[]) {
     arquivos[pasta + 'diagnostico.txt'] = strToU8(['\ufeffVisagismo', `Cliente: ${cliente}`, `Data: ${dataBR(v.attended_on)}`, `Profissional: ${v.professional_name ?? '-'}`, '',
       ...respostas(v.diagnosis).map(([rot, t]) => `${rot}: ${t}`),
       ...PARTES.flatMap(([parte, titulo]) => { const r = respostasProjeto(v.project, v.diagnosis.servico, parte); return r.length ? ['', `Projeto, ${titulo.toLowerCase()}`, ...r.map(([rot, t]) => `${rot}: ${t}`)] : [] })].join('\r\n'))
-    for (const [slot, rot] of FOTOS) {
+    for (const [slot, rot] of FOTOS_E_TERMO) {
       const path = v.photos[slot]
-      if (path) arquivos[pasta + rot.toLowerCase().replace(': ', '-') + '.jpg'] = new Uint8Array(await (await baixarFoto(path)).arrayBuffer())
+      if (path) arquivos[pasta + rot.toLowerCase().replace(/:? /, '-') + '.jpg'] = new Uint8Array(await (await baixarFoto(path)).arrayBuffer())
     }
   }
   const url = URL.createObjectURL(new Blob([zipSync(arquivos, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }))

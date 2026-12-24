@@ -17,7 +17,7 @@ const PERMISSOES: [string, string][] = [
   ['view_clients', 'Ver os clientes que atendeu'],
   ['close_comandas', 'Finalizar comandas pelo app (concluir o atendimento)'],
   ['reopen_comandas', 'Reabrir comanda (atendimento concluído volta a confirmado)'],
-  ['view_visagismo', 'Ver o resumo e o dossiê de visagismo dos clientes que atendeu'],
+  ['view_visagismo', 'Ver todo o visagismo (fotos, projeto e saúde) dos clientes com horário dele'],
 ]
 type Membro = { kind: string; id: string; user_id: string | null; role: string; status: string; display_name: string | null; email: string | null; permissions: Record<string, boolean> | null }
 

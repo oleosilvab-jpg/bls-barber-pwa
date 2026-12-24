@@ -8,27 +8,33 @@ export type Dossie = {
   diagnosis: Diagnostico; project: Projeto; photos: Partial<Record<Slot, string>>
 }
 
-export async function meusDossies(): Promise<{ pending: boolean; dossiers: Dossie[] }> {
+/** Dossiês que a barbearia liberou para a conta de quem está vendo. */
+export async function meusDossies(): Promise<Dossie[]> {
   const { data, error } = await supabase.rpc('list_my_visagismos_v1')
   if (error) throw error
-  return data as { pending: boolean; dossiers: Dossie[] }
-}
-export async function usarCodigo(codigo: string): Promise<boolean> {
-  const { data, error } = await supabase.rpc('redeem_visagismo_code_v1', { p_code: codigo })
-  if (error) throw error
-  return data === true
+  return data as Dossie[]
 }
 export async function dossieDoAtendimento(id: string): Promise<Dossie> {
   const { data, error } = await supabase.rpc('get_visagismo_dossier_v1', { p_id: id })
   if (error) throw error
   return data as Dossie
 }
-/** linked: a conta do cliente já está ligada. code nulo sem linked: cliente sem cadastro no app. */
-export type Codigo = { linked: boolean; code: string | null; expires_at?: string }
-export async function gerarDossie(id: string, novoCodigo = false): Promise<Codigo> {
-  const { data, error } = await supabase.rpc('finish_visagismo_v1', { p_id: id, p_new_code: novoCodigo })
+/** Conta do app ligada ao cadastro do cliente. in_app falso: cliente só na Gestão. account nulo: ele ainda não tem conta. */
+export type ContaDoCliente = { in_app: boolean; account: { user_id: string; name: string; email: string; confirmed: boolean; released: boolean } | null }
+export async function gerarDossie(id: string) {
+  const { error } = await supabase.rpc('finish_visagismo_v1', { p_id: id })
   if (error) throw error
-  return data as Codigo
+}
+export async function contaDoCliente(id: string): Promise<ContaDoCliente> {
+  const { data, error } = await supabase.rpc('get_visagismo_account_v1', { p_id: id })
+  if (error) throw error
+  return data as ContaDoCliente
+}
+/** Vale para a conta que está na tela: se ela mudou, o banco recusa. */
+export async function liberarDossie(id: string, conta: string, liberar: boolean): Promise<ContaDoCliente> {
+  const { data, error } = await supabase.rpc('release_visagismo_v1', { p_id: id, p_user_id: conta, p_release: liberar })
+  if (error) throw error
+  return data as ContaDoCliente
 }
 
 export const dataBR = (iso: string) => iso.split('-').reverse().join('/')

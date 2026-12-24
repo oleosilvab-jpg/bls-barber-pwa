@@ -8,7 +8,7 @@ import {
   fotosQueFaltam, novoIdAvulso, respostas, resumosVisagismo, salvarVisagismo, ultimosVisagismos, type Diagnostico, type Visagismo,
 } from '../lib/visagismo'
 import DossieVisagismo from '../lib/DossieVisagismo'
-import { gerarDossie, type Codigo } from '../lib/dossie'
+import { contaDoCliente, gerarDossie, liberarDossie, type ContaDoCliente } from '../lib/dossie'
 import { projetoDoServico, type Projeto } from '../lib/projetoVisagismo'
 import ClientForm from '../pages/admin/ClientForm'
 import { CamposVisagismo, faltaAutorizar, type FotosNovas } from './Visagismo.tsx'
@@ -35,7 +35,6 @@ export default function VisagismoNoApp({ org, loja, profissionalId }: { org: str
   const [lista, setLista] = useState<(Visagismo & { nome: string })[] | null>(null)
   const [ficha, setFicha] = useState<Ficha | null>(() => rascunhos.get(org) ?? null)
   const [busca, setBusca] = useState('')
-  const [codigo, setCodigo] = useState<Codigo | null>(null)
   const [novoCliente, setNovoCliente] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -72,7 +71,7 @@ export default function VisagismoNoApp({ org, loja, profissionalId }: { org: str
 
   const mudar = (p: Partial<Ficha>) => setFicha((f) => f && { ...f, ...p, mudou: true })
   function abrir(v?: Visagismo & { nome: string }, aba: Aba = !v ? 'diagnostico' : v.dossier_at ? 'dossie' : 'projeto') {
-    setCodigo(null); setMsg(null); setErro(null); setBusca('')
+    setMsg(null); setErro(null); setBusca('')
     setFicha(v
       ? { registro: v, chave: v.comanda_id, cliente: { id: v.mgmt_client_id, appId: v.client_id ?? undefined, nome: v.nome }, data: v.attended_on, profissional: v.professional_name ?? '', diagnostico: v.diagnosis, projeto: v.project, fotos: {}, autorizado: false, mudou: false, aba }
       : { registro: null, chave: novoIdAvulso(), cliente: null, data: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), profissional: (profs.find((p) => p.id === profissionalId) ?? profs[0])?.display_name ?? '', diagnostico: {}, projeto: {}, fotos: {}, autorizado: false, mudou: false, aba })
@@ -105,7 +104,7 @@ export default function VisagismoNoApp({ org, loja, profissionalId }: { org: str
       for (const f of Object.values(ficha.fotos)) URL.revokeObjectURL(f.url)
       setFicha({ ...ficha, registro: novo, diagnostico: novo.diagnosis, projeto: novo.project, fotos: {}, autorizado: false, mudou: false, aba: 'projeto' })
       if (gerar) {
-        setCodigo(await gerarDossie(novo.id))
+        await gerarDossie(novo.id)
         setFicha((f) => f && { ...f, aba: 'dossie', registro: { ...f.registro!, dossier_at: f.registro!.dossier_at ?? new Date().toISOString() } })
       } else setMsg(ficha.aba === 'diagnostico' ? 'Diagnóstico salvo. Depois do atendimento, tire as fotos do depois e preencha o projeto. Pode sair: ele fica na lista.' : 'Projeto salvo.')
       window.scrollTo(0, 0)
@@ -163,11 +162,7 @@ export default function VisagismoNoApp({ org, loja, profissionalId }: { org: str
           </div>
         )}
       {ficha.aba === 'dossie' && ficha.registro ? <>
-        <CodigoDoCliente codigo={codigo} ocupado={salvando} gerar={async (novaConta) => {
-          setSalvando(true); setErro(null)
-          try { setCodigo(await gerarDossie(ficha.registro!.id, novaConta)) } catch (e) { setErro(errorMessage(e)) }
-          setSalvando(false)
-        }} />
+        <LiberarParaCliente key={ficha.registro.id} id={ficha.registro.id} />
         {ficha.mudou && <p className="alert">Há mudanças ainda não salvas. Salve no Projeto para elas entrarem no dossiê.</p>}
         {erro && <p className="alert" role="alert">{erro}</p>}
         <DossieVisagismo d={{ ...ficha.registro, shop: loja, client_name: ficha.cliente?.nome ?? '' }} />
@@ -199,21 +194,39 @@ export default function VisagismoNoApp({ org, loja, profissionalId }: { org: str
   )
 }
 
-/** O cliente digita este código uma vez, na Minha Conta dele, para o dossiê aparecer lá. */
-function CodigoDoCliente({ codigo, ocupado, gerar }: { codigo: Codigo | null; ocupado: boolean; gerar: (novaConta: boolean) => void }) {
-  if (codigo?.linked) return (
-    <div className="note stack tight" role="status"><div>O dossiê já está na conta do cliente.</div>
-      <button type="button" className="btn small" disabled={ocupado} onClick={() => gerar(true)}>Cliente trocou de conta: gerar código</button></div>
-  )
+/** O telefone da conta não é confirmado: o dono ou gestor confere o e-mail com o cliente antes de liberar. */
+function LiberarParaCliente({ id }: { id: string }) {
+  const [c, setC] = useState<ContaDoCliente | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  useEffect(() => {
+    let vivo = true
+    contaDoCliente(id).then((x) => { if (vivo) setC(x) }, (e) => { if (vivo) setErro(errorMessage(e)) })
+    return () => { vivo = false }
+  }, [id])
+  const conta = c?.account
+  async function mudar(liberar: boolean) {
+    if (!liberar && !confirm('Tirar os dossiês de visagismo da conta deste cliente? Eles continuam na ficha dele aqui.')) return
+    setOcupado(true); setErro(null)
+    try { setC(await liberarDossie(id, conta!.user_id, liberar)) } catch (e) {
+      setErro(errorMessage(e))
+      await contaDoCliente(id).then(setC, () => {})
+    }
+    setOcupado(false)
+  }
+  if (!c && !erro) return <div className="card skeleton" />
   return (
-    <div className="card stack tight" role="status">
-      {codigo?.code ? <>
-        <div>Mostre este código ao cliente, na barbearia:</div>
-        <div className="codigo">{codigo.code.slice(0, 3)} {codigo.code.slice(3)}</div>
-        <div className="muted small">Ele digita em Minha Conta, no app dele. O telefone da conta precisa ser o mesmo do cadastro aqui. Vale por 7 dias e só pode ser usado uma vez.</div>
-      </> : codigo ? <div>Este cliente ainda não tem cadastro no app. Baixe o PDF e entregue a ele.</div>
-        : <div>Se o cliente ainda não abriu o dossiê na conta dele, gere um código para mostrar a ele.</div>}
-      {(!codigo || codigo.code) && <button type="button" className="btn small" disabled={ocupado} onClick={() => gerar(false)}>{codigo ? 'Gerar outro código' : 'Gerar código'}</button>}
-    </div>
+    <section className={(conta?.released ? 'note' : 'card') + ' stack tight'} aria-label="Conta do cliente">
+      {c && !conta && <div>{c.in_app ? 'Este cliente ainda não tem conta no app. Quando ele tiver, volte aqui para liberar o dossiê. Enquanto isso, baixe o PDF e entregue a ele.' : 'Este cliente está só na Gestão, sem cadastro no app. Baixe o PDF e entregue a ele.'}</div>}
+      {conta && <>
+        <div>{conta.released ? 'O cliente já vê o dossiê em Minha Conta, no app dele.' : 'Conta do app ligada a este cliente:'}</div>
+        <div><strong>{conta.name}</strong><div className="muted small" style={{ overflowWrap: 'anywhere' }}>{conta.email}</div></div>
+        {!conta.released && <div className="muted small">{conta.confirmed ? 'Confira o e-mail com o cliente antes de liberar. Ele vai ver as fotos, as respostas e o projeto. Os próximos dossiês aparecem sozinhos.' : 'O cliente ainda não confirmou este e-mail. Peça para ele confirmar e volte aqui.'}</div>}
+        {conta.released
+          ? <button type="button" className="btn small" disabled={ocupado} onClick={() => mudar(false)}>Tirar da conta do cliente</button>
+          : <button type="button" className="btn primary" disabled={ocupado || !conta.confirmed} onClick={() => mudar(true)}>{ocupado ? 'Liberando…' : 'Liberar para o cliente'}</button>}
+      </>}
+      {erro && <p className="alert" role="alert">{erro}</p>}
+    </section>
   )
 }

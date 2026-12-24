@@ -53,12 +53,12 @@ begin
   if n = 0 then v_ok := v_ok + 1; else v_res := v_res || ' 9FALHOU'; end if;
   execute 'reset role';
 
-  -- barbeiro liberado: só o resumo do cliente que atendeu e só a foto do resultado dele
+  -- barbeiro liberado: só o resumo e as fotos do cliente que atendeu
   perform set_config('request.jwt.claims', json_build_object('sub', v_dono, 'role', 'authenticated')::text, true); execute 'set local role authenticated';
   perform public.set_member_permissions_v1(v_mem, '{"view_visagismo": true}');
   perform set_config('request.jwt.claims', json_build_object('sub', v_barb, 'role', 'authenticated')::text, true);
   if (select string_agg(client_name || face_shape || recommendation || result_path, '|') from public.list_visagismo_summary_v1(v_org)) = 'Cliente UmOvalLaterais baixas' || r then v_ok := v_ok + 1; else v_res := v_res || ' 10FALHOU'; end if;
-  if (select string_agg(name, ',') from storage.objects where bucket_id = 'visagismo') = r and (select count(*) from public.visagismo) = 0 then v_ok := v_ok + 1; else v_res := v_res || ' 11FALHOU'; end if;
+  if (select string_agg(name, ',' order by name) from storage.objects where bucket_id = 'visagismo') = a || ',' || r and (select count(*) from public.visagismo) = 0 then v_ok := v_ok + 1; else v_res := v_res || ' 11FALHOU'; end if;
   delete from storage.objects where bucket_id = 'visagismo'; get diagnostics n = row_count;
   if n = 0 then v_ok := v_ok + 1; else v_res := v_res || ' 12FALHOU'; end if;
 
@@ -108,32 +108,54 @@ begin
   begin perform public.save_visagismo_project_v1(v_id, '{"cpf":"1"}'); n := n + 1; exception when others then null; end;
   perform public.save_visagismo_project_v1(v_id, '{"corte_tipo":["Social"],"retorno":"15 dias","corte_descricao":" "}');
   if n = 0 and (select project = '{"corte_tipo":["Social"],"retorno":"15 dias"}' from public.visagismo where id = v_id) then v_ok := v_ok + 1; else v_res := v_res || format(' 19FALHOU(%s)', n); end if;
-  a := public.finish_visagismo_v1(v_id) ->> 'code'; -- o segundo código substitui o primeiro
-  r := public.finish_visagismo_v1(v_id, true) ->> 'code';
-  if r ~ '^\d{6}$' then v_ok := v_ok + 1; else v_res := v_res || ' 20FALHOU'; end if;
-  s := lpad(((r::int + 1) % 1000000)::text, 6, '0');
-  -- conta com outro telefone: nem com o código certo
-  perform set_config('request.jwt.claims', json_build_object('sub', v_dono_outra, 'role', 'authenticated')::text, true);
-  if not public.redeem_visagismo_code_v1(r) and public.list_my_visagismos_v1() = '{"pending":false,"dossiers":[]}' then v_ok := v_ok + 1; else v_res := v_res || ' 21FALHOU'; end if;
-  -- mesmo telefone sem código: sabe que há um código, mas não vê nada; depois de usar, vê o dossiê e as 6 fotos
+  -- sem conta ligada não há o que liberar; com conta, o gestor vê o e-mail e só libera a conta que viu
+  n := 0;
+  begin perform public.release_visagismo_v1(v_id, v_cli, true); n := n + 1; exception when others then if sqlerrm not like 'Gere o PDF%' then n := n + 1; end if; end;
+  perform public.finish_visagismo_v1(v_id);
+  if public.get_visagismo_account_v1(v_id) <> '{"in_app":true,"account":null}' then n := n + 1; end if;
+  begin perform public.release_visagismo_v1(v_id, v_cli, true); n := n + 1; exception when others then if sqlerrm not like 'A conta ligada%' then n := n + 1; end if; end;
+  execute 'reset role'; update public.clients set auth_user_id = v_cli where id = c1; update auth.users set email_confirmed_at = null where id = v_cli; execute 'set local role authenticated';
+  begin perform public.release_visagismo_v1(v_id, v_dono_outra, true); n := n + 1; exception when others then if sqlerrm not like 'A conta ligada%' then n := n + 1; end if; end;
+  begin perform public.release_visagismo_v1(v_id, v_cli, true); n := n + 1; exception when others then if sqlerrm not like '%confirmou o e-mail%' then n := n + 1; end if; end;
+  execute 'reset role'; update auth.users set email_confirmed_at = now() where id = v_cli; execute 'set local role authenticated';
+  j := public.get_visagismo_account_v1(v_id) -> 'account';
+  if n = 0 and j ->> 'user_id' = v_cli::text and j ->> 'email' is not null and not (j ->> 'released')::boolean then v_ok := v_ok + 1; else v_res := v_res || format(' 20FALHOU(%s %s)', n, j); end if;
+  -- antes de liberar, a conta ligada não vê nada nem libera a si mesma
   perform set_config('request.jwt.claims', json_build_object('sub', v_cli, 'role', 'authenticated')::text, true);
-  if public.list_my_visagismos_v1() = '{"pending":true,"dossiers":[]}' and not public.redeem_visagismo_code_v1(s) and (select count(*) from storage.objects where bucket_id = 'visagismo') = 0 then v_ok := v_ok + 1; else v_res := v_res || ' 22FALHOU'; end if;
-  n := 0; if not public.redeem_visagismo_code_v1(substr(r, 1, 3) || ' ' || substr(r, 4)) then n := 1; end if;
-  if public.redeem_visagismo_code_v1(r) then n := n + 1; end if;
-  j := public.list_my_visagismos_v1();
-  if n = 0 and jsonb_array_length(j -> 'dossiers') = 1 and not (j -> 'pending')::boolean and j #>> '{dossiers,0,project,retorno}' = '15 dias' and j #> '{dossiers,0,diagnosis}' = '{"servico":"Cabelo","saude":["Caspa"]}'
-     and (select count(*) from storage.objects where bucket_id = 'visagismo') = 6 and (select count(*) from public.visagismo) = 0 then v_ok := v_ok + 1; else v_res := v_res || format(' 23FALHOU(%s %s)', n, j); end if;
-  begin perform public.get_visagismo_dossier_v1(v_id); v_res := v_res || ' 24FALHOU'; exception when others then v_ok := v_ok + 1; end;
-  -- barbeiro liberado que atende: dossiê sem saúde; 5 erros invalidam o código
-  perform set_config('request.jwt.claims', json_build_object('sub', v_barb, 'role', 'authenticated')::text, true);
-  j := public.get_visagismo_dossier_v1(v_id);
+  n := (select count(*) from storage.objects where bucket_id = 'visagismo');
+  begin perform public.release_visagismo_v1(v_id, v_cli, true); n := n + 1; exception when others then null; end;
+  begin perform public.get_visagismo_account_v1(v_id); n := n + 1; exception when others then null; end;
+  if n = 0 and public.list_my_visagismos_v1() = '[]' then v_ok := v_ok + 1; else v_res := v_res || format(' 21FALHOU(%s)', n); end if;
+  -- liberado: vê o dossiê e as 6 fotos, sem as observações, sem o termo assinado e sem a tabela
   perform set_config('request.jwt.claims', json_build_object('sub', v_dono, 'role', 'authenticated')::text, true);
-  n := 0; if not (public.finish_visagismo_v1(v_id) ->> 'linked')::boolean then n := 1; end if;
-  r := public.finish_visagismo_v1(v_id, true) ->> 'code'; s := lpad(((r::int + 1) % 1000000)::text, 6, '0');
+  insert into storage.objects(bucket_id, name) values ('visagismo', v_org || '/termo.jpg');
+  perform public.save_visagismo_v1(v_org, 'cmd-5', 'cli-local', null, current_date, 'Dono', '{"servico":"Cabelo","saude":["Caspa"],"observacoes":"Interno"}', jsonb_build_object('termo', v_org || '/termo.jpg'));
+  if not (public.release_visagismo_v1(v_id, v_cli, true) #>> '{account,released}')::boolean then v_res := v_res || ' 22aFALHOU'; end if;
   perform set_config('request.jwt.claims', json_build_object('sub', v_cli, 'role', 'authenticated')::text, true);
-  for i in 1..5 loop if public.redeem_visagismo_code_v1(s) then n := n + 1; end if; end loop;
-  if public.redeem_visagismo_code_v1(r) then n := n + 1; end if;
-  if n = 0 and j -> 'diagnosis' = '{"servico":"Cabelo"}' then v_ok := v_ok + 1; else v_res := v_res || format(' 25FALHOU(%s)', n); end if;
+  j := public.list_my_visagismos_v1();
+  if jsonb_array_length(j) = 1 and not (j #> '{0,photos}') ? 'termo' and j #>> '{0,project,retorno}' = '15 dias' and j #> '{0,diagnosis}' = '{"servico":"Cabelo","saude":["Caspa"]}'
+     and (select count(*) from storage.objects where bucket_id = 'visagismo') = 6 and (select count(*) from public.visagismo) = 0 then v_ok := v_ok + 1; else v_res := v_res || format(' 22FALHOU(%s)', j); end if;
+  begin perform public.get_visagismo_dossier_v1(v_id); v_res := v_res || ' 23FALHOU'; exception when others then v_ok := v_ok + 1; end;
+  -- o cadastro passa para outra conta: nenhuma das duas vê até liberar de novo; o gestor também pode tirar
+  execute 'reset role'; update public.clients set auth_user_id = v_dono_outra where id = c1; execute 'set local role authenticated';
+  n := jsonb_array_length(public.list_my_visagismos_v1()) + (select count(*) from storage.objects where bucket_id = 'visagismo');
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dono_outra, 'role', 'authenticated')::text, true);
+  n := n + jsonb_array_length(public.list_my_visagismos_v1());
+  execute 'reset role'; update public.clients set auth_user_id = v_cli where id = c1; execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dono, 'role', 'authenticated')::text, true);
+  perform public.release_visagismo_v1(v_id, null, false);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_cli, 'role', 'authenticated')::text, true);
+  n := n + jsonb_array_length(public.list_my_visagismos_v1());
+  if n = 0 then v_ok := v_ok + 1; else v_res := v_res || format(' 24FALHOU(%s)', n); end if;
+  -- profissional com permissão e agendamento: histórico feito por outro, com as 6 fotos, o termo e a saúde; sem agendamento ou sem permissão, nada
+  perform set_config('request.jwt.claims', json_build_object('sub', v_barb, 'role', 'authenticated')::text, true);
+  j := public.get_visagismo_dossier_v1(v_id); n := (select count(*) from storage.objects where bucket_id = 'visagismo' and name in (select value from jsonb_each_text(j -> 'photos'))) - 7;
+  begin perform public.get_visagismo_dossier_v1((select id from public.list_visagismo_summary_v1(v_org) where client_id = c2)); n := n + 1; exception when others then null; end;
+  if exists (select 1 from public.list_visagismo_summary_v1(v_org) where client_id = c2) then n := n + 1; end if;
+  execute 'reset role'; set local session_replication_role = replica; update public.appointments set status = 'cancelled' where client_id = c1; set local session_replication_role = origin; execute 'set local role authenticated';
+  begin perform public.get_visagismo_dossier_v1(v_id); n := n + 1; exception when others then null; end;
+  if (select count(*) from storage.objects where bucket_id = 'visagismo') > 0 then n := n + 1; end if;
+  if n = 0 and j -> 'diagnosis' = '{"servico":"Cabelo","saude":["Caspa"],"observacoes":"Interno"}' then v_ok := v_ok + 1; else v_res := v_res || format(' 25FALHOU(%s %s)', n, j -> 'diagnosis'); end if;
   execute 'reset role';
   if not (select public from storage.buckets where id = 'visagismo') then v_ok := v_ok + 1; else v_res := v_res || ' 15FALHOU'; end if;
   raise exception 'RESULTADO: %/28 %', v_ok, v_res;

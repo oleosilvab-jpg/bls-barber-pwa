@@ -6,8 +6,8 @@ import { dossieDoAtendimento, type Dossie } from '../../lib/dossie'
 import { errorMessage } from '../../lib/supabase'
 import { resumosVisagismo, type VisagismoResumo } from '../../lib/visagismo'
 
-/** Abre o dossiê ali mesmo. O banco decide o que cada um vê: o barbeiro da equipe não recebe as respostas de saúde. */
-function VerDossie({ id }: { id: string }) {
+/** Abre o dossiê ali mesmo. O banco só entrega a quem pode: dono, gestor ou profissional liberado com horário com o cliente. */
+function VerDossie({ id, pronto }: { id: string; pronto: boolean }) {
   const [d, setD] = useState<Dossie | null>(null)
   const [aberto, setAberto] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
@@ -17,7 +17,7 @@ function VerDossie({ id }: { id: string }) {
   }
   return (
     <>
-      <button type="button" className="btn small" aria-expanded={aberto} onClick={alternar}>{aberto ? 'Fechar dossiê' : 'Ver dossiê de visagismo'}</button>
+      <button type="button" className="btn small" aria-expanded={aberto} onClick={alternar}>{aberto ? 'Fechar' : pronto ? 'Ver dossiê' : 'Ver fotos e projeto'}</button>
       {aberto && (erro ? <p className="alert" role="alert">{erro}</p> : d ? <DossieVisagismo d={d} /> : <p className="muted small">Carregando…</p>)}
     </>
   )
@@ -33,9 +33,21 @@ export function ResumoCard({ v }: { v: VisagismoResumo }) {
         Formato do rosto: {v.face_shape ?? 'não informado'}<br />
         Recomendação: {v.recommendation ?? 'não informada'}
       </div>
-      {v.has_dossier && <VerDossie id={v.id} />}
+      <VerDossie id={v.id} pronto={v.has_dossier} />
       {v.result_path && <FotoPrivada className="feed-photo" path={v.result_path} alt="Resultado do visagismo" />}
     </div>
+  )
+}
+
+/** No atendimento: tudo o que já foi feito com o cliente, por qualquer profissional. */
+export function HistoricoNoAtendimento({ registros }: { registros: VisagismoResumo[] }) {
+  const [aberto, setAberto] = useState(false)
+  if (!registros.length) return null
+  return (
+    <>
+      <button type="button" className="btn small" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>{aberto ? 'Fechar histórico' : 'Ver histórico de visagismo'}</button>
+      {aberto && registros.map((v) => <ResumoCard key={v.id} v={v} />)}
+    </>
   )
 }
 
@@ -44,17 +56,16 @@ export function LembreteFotos({ tela, registros, cliente, data }: { tela: string
   if (!registros.length) return null
   const feito = registros.some((v) => v.attended_on === data)
   const ultima = registros.map((v) => v.attended_on).sort().at(-1)!.split('-').reverse().join('/')
-  const comDossie = registros.filter((v) => v.has_dossier).sort((a, b) => b.attended_on.localeCompare(a.attended_on))[0]
   return (
     <div className="note stack tight">
       <span>{feito ? 'O visagismo deste atendimento já foi registrado.' : `Cliente com visagismo. Tire fotos atualizadas neste atendimento. Último registro: ${ultima}.`}</span>
       <Link className="btn small" to={tela} state={{ atualizar: { ...cliente, data } }}>{feito ? 'Abrir visagismo' : 'Atualizar fotos'}</Link>
-      {comDossie && <VerDossie key={comDossie.id} id={comDossie.id} />}
+      <HistoricoNoAtendimento registros={registros} />
     </div>
   )
 }
 
-/** Barbeiro da equipe liberado pelo dono: só os clientes que ele atendeu (o banco filtra). */
+/** Barbeiro da equipe liberado pelo dono: só os clientes com horário dele (o banco filtra). */
 export default function VisagismoEquipe({ org }: { org: string }) {
   const [lista, setLista] = useState<VisagismoResumo[] | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -65,7 +76,7 @@ export default function VisagismoEquipe({ org }: { org: string }) {
   return (
     <div className="stack">
       <h1>Visagismo dos clientes</h1>
-      <p className="muted small">Resumo dos clientes que você atendeu. Não publique nem compartilhe as fotos sem a autorização do cliente.</p>
+      <p className="muted small">Histórico dos clientes que têm horário com você, mesmo que outro profissional tenha feito. Não publique nem compartilhe as fotos sem a autorização do cliente.</p>
       {erro && <p className="alert">{erro}</p>}
       {lista === null && !erro && <div className="card skeleton" />}
       {!!lista?.length && <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente" />}

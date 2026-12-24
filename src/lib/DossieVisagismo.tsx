@@ -27,6 +27,9 @@ export default function DossieVisagismo({ d }: { d: Dossie }) {
           <dl className="dossie">{linhas.map(([rot, t]) => <div key={rot}><dt className="muted small">{rot}</dt><dd>{t}</dd></div>)}</dl>
         </section>
       ))}
+      {d.photos.termo && <section className="stack tight"><h3>Termo assinado</h3><p className="muted small">Só a barbearia vê. Não vai no PDF nem na conta do cliente.</p><FotoPrivada className="feed-photo" path={d.photos.termo} alt="Termo assinado" /></section>}
+      {/* O banco não manda as observações para a conta do cliente. */}
+      {d.diagnosis.observacoes && <section className="stack tight"><h3>Observações internas</h3><p className="muted small">Só a barbearia vê. Não vão no PDF nem na conta do cliente.</p><p style={{ whiteSpace: 'pre-wrap' }}>{d.diagnosis.observacoes}</p></section>}
     </div>
   )
 }

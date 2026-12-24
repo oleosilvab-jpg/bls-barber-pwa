@@ -238,6 +238,7 @@ export default function PartnerApp() {
                 canChangeStatus={perms.manage_own_appointments && (myOrg?.barbers_manage_own_appointments ?? false)}
                 canComplete={perms.close_comandas}
                 canReopen={perms.reopen_comandas}
+                visagismo={perms.view_visagismo}
               />
             </div>
           } />
