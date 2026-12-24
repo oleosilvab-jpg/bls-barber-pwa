@@ -1,4 +1,4 @@
-// Visagismo na comanda, na ficha da Gestão e no resumo do app. Supabase simulado e desenhos no lugar de fotos: nada vai para o banco real.
+// Visagismo ligado em Minha Conta, na tela inicial, na comanda, na ficha da Gestão e no resumo do app. Supabase simulado e desenhos no lugar de fotos: nada vai para o banco real.
 //   npx vite --port 5179 & node tests/e2e-visagismo.mjs
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
@@ -17,7 +17,7 @@ const servicos = [
 ]
 const ap = (id, h, client_id, service_id) => ({ id, starts_at: ts(h), duration_minutes: 60, status: 'approved', address: '', notes: null, professional_id: 'p1', client_id, service_id, items: null })
 const clientes = [{ id: 'c1', name: 'Cliente Um', phone: '11999990001', created_at: ts('00:00') }, { id: 'c2', name: 'Cliente Dois', phone: '11999990002', created_at: ts('00:00') }]
-const db = { appts: [ap('a1', '16:00', 'c1', 's1'), ap('a2', '18:00', 'c2', 's2')], mgmt: new Map(), vis: [], arquivos: new Map(), falharFotos: false, papel: 'owner', permissoes: null }
+const db = { appts: [ap('a1', '16:00', 'c1', 's1'), ap('a2', '18:00', 'c2', 's2')], mgmt: new Map(), vis: [], arquivos: new Map(), falharFotos: false, ativo: false, papel: 'owner', permissoes: null }
 const comJuncao = (a) => ({ ...a, clients: clientes.find((c) => c.id === a.client_id), services: servicos.find((s) => s.id === a.service_id) })
 
 const browser = await chromium.launch()
@@ -51,6 +51,11 @@ await ctx.route(/supabase\.co/, async (route) => {
     if (m === 'POST') { for (const l of r.postDataJSON()) db.mgmt.set(l.entity + l.record_id, l); return json([]) }
     return json([...db.mgmt.values()])
   }
+  if (alvo === 'app_settings') {
+    if (m === 'PATCH') { const b = r.postDataJSON(); if ('visagismo_enabled' in b) db.ativo = b.visagismo_enabled; return json([{ id: 'cfg' }]) }
+    return json([{ id: 'cfg', travel_minutes: 30, visagismo_enabled: db.ativo }])
+  }
+  if (alvo === 'create_client_v1') { const b = r.postDataJSON(), id = 'c' + (clientes.length + 1); clientes.push({ id, name: b.p_name, phone: b.p_phone, created_at: ts('00:00') }); return json({ id, existing: false }) }
   if (alvo === 'visagismo') {
     const f = (k) => u.searchParams.get(k)?.replace('eq.', '')
     return json(db.vis.filter((v) => ['comanda_id', 'mgmt_client_id', 'client_id'].every((k) => !f(k) || v[k] === f(k))))
@@ -103,15 +108,117 @@ const comanda = () => [...db.mgmt.values()].find((l) => l.entity === 'comandas' 
 await page.goto(BASE + '/barbearia/#/painel')
 await page.getByRole('button', { name: 'Próximo dia' }).click()
 
-await passo('Comanda sem visagismo não mostra o bloco', async () => {
-  await abrir('Cliente Dois')
+const incluir = () => dlg().getByRole('button', { name: '+ visagismo' })
+const aba = () => page.locator('.subtabs').getByRole('link', { name: 'Visagismo' })
+await passo('Desligado: sem aba e sem visagismo na comanda, mesmo com um serviço chamado Visagismo', async () => {
+  assert.equal(await aba().count(), 0)
+  await abrir('Cliente Um')
   assert.equal(await bloco().count(), 0)
+  assert.equal(await incluir().count(), 0)
+  await dlg().getByRole('button', { name: 'Fechar' }).first().click()
+})
+
+await passo('Minha Conta: ligar "Usar visagismo" mostra a aba na tela inicial', async () => {
+  await page.goto(BASE + '/barbearia/#/painel/conta')
+  await page.getByRole('link', { name: /^🪞.*Visagismo/ }).or(page.locator('a.card', { hasText: 'Ligue para registrar' })).first().click()
+  await page.getByLabel('Usar visagismo').click()
+  await aba().waitFor()
+  assert.equal(db.ativo, true)
+  await page.waitForTimeout(200); await shot('minha-conta')
+  await page.goto(BASE + '/barbearia/#/painel'); await page.reload()
+  await aba().waitFor()
+  await page.locator('.day-grid, .slot-appt').first().waitFor()
+  await page.waitForTimeout(300); await shot('tela-inicial')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'a tela não pode rolar para o lado')
+})
+
+const salvar = () => page.getByRole('button', { name: 'Salvar visagismo' })
+await passo('Tela Visagismo: preenche sem comanda; o rascunho resiste a trocar de aba', async () => {
+  await aba().click()
+  await page.getByRole('button', { name: 'Novo visagismo' }).click()
+  assert.ok(await salvar().isDisabled())
+  await page.getByLabel('Cliente', { exact: true }).fill('dois')
+  await page.getByRole('button', { name: /Cliente Dois/ }).click()
+  await page.getByLabel('Formato do rosto').selectOption('Redondo')
+  await page.getByLabel('Recomendação').fill('Topo com altura')
+  for (const r of ['Antes: frente', 'Antes: lado', 'Antes: costas']) await page.getByLabel(r, { exact: true }).setInputFiles(imgs[r])
+  await page.locator('.g-foto img').nth(2).waitFor()
+  await page.getByText(/marque a autorização/).waitFor()
+  assert.ok(await salvar().isDisabled())
+  await page.locator('.subtabs').getByRole('link', { name: 'Clientes' }).click()
+  await aba().click()
+  assert.equal(await page.getByLabel('Recomendação').inputValue(), 'Topo com altura')
+  assert.equal(await page.locator('.g-foto img').count(), 3)
+  await page.getByLabel(/O cliente autorizou guardar/).check()
+  if (shots) { await page.waitForTimeout(200); await page.screenshot({ path: shots + '/visagismo-preencher.png', fullPage: true }) }
+})
+
+await passo('Falha no envio mantém tudo; salvar de novo grava um registro só, marcado como incompleto', async () => {
+  db.falharFotos = true
+  await salvar().click()
+  await page.getByRole('alert').waitFor()
+  assert.equal(db.vis.length, 0)
+  db.falharFotos = false
+  await salvar().click()
+  await page.getByText(/salvo na ficha. Ainda falta: resultado/).waitFor()
+  assert.equal(db.vis.length, 1)
+  assert.match(db.vis[0].comanda_id, /^avulso-/)
+  assert.equal(db.vis[0].client_id, 'c2')
+  assert.equal(db.vis[0].professional_name, 'Profissional Teste')
+  assert.equal(db.arquivos.size, 3)
+  assert.equal([...db.mgmt.values()].filter((l) => l.entity === 'comandas').length, 0)
+  await page.getByText('Incompleto').waitFor()
+})
+
+await passo('Completar depois com o resultado; o rascunho não volta', async () => {
+  await page.locator('button.card', { hasText: 'Cliente Dois' }).click()
+  await page.locator('.g-foto img').nth(2).waitFor()
+  await page.getByLabel('Resultado', { exact: true }).setInputFiles(imgs.Resultado)
+  await salvar().click()
+  await page.getByText('Completo', { exact: true }).waitFor()
+  assert.equal(db.vis.length, 1)
+  assert.equal(db.arquivos.size, 4)
+  await page.waitForTimeout(200); await shot('visagismo-lista')
+  await page.locator('.subtabs').getByRole('link', { name: 'Clientes' }).click()
+  await aba().click()
+  await page.getByRole('button', { name: 'Novo visagismo' }).waitFor()
+})
+
+await passo('Cliente novo pode ser cadastrado ali mesmo; sair sem salvar pede confirmação', async () => {
+  await page.getByRole('button', { name: 'Novo visagismo' }).click()
+  await page.getByRole('button', { name: '+ Novo cliente' }).click()
+  await dlg().getByLabel('Nome *').fill('Cliente Três')
+  await dlg().getByLabel('Telefone *').fill('11999990003')
+  await dlg().getByRole('button', { name: 'Cadastrar cliente' }).click()
+  await page.getByText('Cliente Três').waitFor()
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: '← Visagismo' }).click()
+  await page.getByRole('button', { name: 'Novo visagismo' }).waitFor()
+  assert.equal(db.vis.length, 1)
+  // o resto do teste confere a comanda do Cliente Um sozinha
+  db.vis = []; db.arquivos.clear()
+  await page.goto(BASE + '/barbearia/#/painel')
+  await page.getByRole('button', { name: 'Próximo dia' }).click()
+})
+
+await passo('Comanda: o visagismo só entra quando incluído, e pode ser tirado', async () => {
+  await abrir('Cliente Dois')
+  await dlg().getByLabel('Forma de pagamento').selectOption({ label: 'Pix' })
+  assert.equal(await bloco().count(), 0)
+  assert.ok(await finalizar().isEnabled())
+  await incluir().click()
+  await bloco().waitFor()
+  assert.ok(await finalizar().isDisabled())
+  await bloco().getByRole('button', { name: 'Tirar da comanda' }).click()
+  await incluir().waitFor()
+  assert.ok(await finalizar().isEnabled())
   await dlg().getByRole('button', { name: 'Fechar' }).first().click()
 })
 
 await passo('Visagismo: só finaliza com as 4 fotos e a autorização', async () => {
   await abrir('Cliente Um')
   await dlg().getByLabel('Forma de pagamento').selectOption({ label: 'Pix' })
+  await incluir().click()
   await dlg().getByText(/falta: fotos do visagismo \(antes: frente, antes: lado, antes: costas, resultado\)/).waitFor()
   assert.ok(await finalizar().isDisabled())
   await bloco().getByLabel('Formato do rosto').selectOption('Oval')

@@ -1,29 +1,34 @@
 // Visagismo na comanda (diagnóstico e fotos) e no histórico da ficha do cliente, na Gestão.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import FotoPrivada from '../lib/FotoPrivada'
 import { errorMessage } from '../lib/supabase'
 import {
-  CAMPOS, FOTOS, ROSTOS, ehVisagismo, exportarVisagismo, prepararFoto, removerFoto, removerVisagismo, salvarVisagismo, visagismoDaComanda, visagismosDoCliente,
+  CAMPOS, FOTOS, ROSTOS, exportarVisagismo, fotosQueFaltam, prepararFoto, removerFoto, removerVisagismo, salvarVisagismo, visagismoDaComanda, visagismosDoCliente,
   type Campo, type Diagnostico, type Slot, type Visagismo,
 } from '../lib/visagismo'
+import { useVisagismoAtivo } from '../lib/visagismoAtivo'
 import type { FormComanda } from './store.ts'
 import type { Dados } from './types.ts'
 import { Field, Modal, br, options } from './ui.tsx'
 
-type Rascunho = { diagnostico?: Diagnostico; fotos: Partial<Record<Slot, { blob: Blob; url: string }>>; autorizado: boolean }
+export type FotosNovas = Partial<Record<Slot, { blob: Blob; url: string }>>
+/** anexado: incluído nesta comanda. fora: tirado dela, mesmo que já tenha algo salvo na ficha. */
+type Rascunho = { diagnostico?: Diagnostico; fotos: FotosNovas; autorizado: boolean; anexado?: boolean; fora?: boolean }
 const VAZIO: Rascunho = { fotos: {}, autorizado: false }
 /** O que foi preenchido e ainda não foi salvo, por comanda: sair da tela e voltar não perde as fotos. */
 const rascunhos = new Map<string, Rascunho>()
 
-/** Visagismo da comanda aberta. Sem orgId (demonstração) fica desligado. */
+/** Visagismo da comanda aberta: entra quando a pessoa inclui, com a ferramenta ligada em Minha Conta. Sem orgId (demonstração) fica desligado. */
 export function useVisagismo(orgId: string | undefined, d: Dados, form: FormComanda) {
   const comandaId = form.id ?? ''
   const [carga, setCarga] = useState<{ id: string; registro: Visagismo | null; erro?: string } | null>(null)
   const [tentativa, setTentativa] = useState(0)
   const [, redesenhar] = useState(0)
-  const temServico = !!orgId && form.itens.some((i) => ehVisagismo(d.catalogo.find((c) => c.id === i.itemId)?.nome))
+  const ativo = useVisagismoAtivo(orgId)
+  const rasc = rascunhos.get(comandaId) ?? VAZIO
+  const anexado = !!orgId && !!rasc.anexado
   const jaExiste = d.comandas.some((c) => c.id === comandaId)
-  const buscar = !!orgId && !!comandaId && (temServico || jaExiste)
+  const buscar = !!orgId && !!comandaId && (anexado || jaExiste)
 
   useEffect(() => {
     if (!buscar) return
@@ -36,7 +41,8 @@ export function useVisagismo(orgId: string | undefined, d: Dados, form: FormComa
 
   const atual = carga?.id === comandaId ? carga : null
   const registro = atual?.registro ?? null
-  const rasc = rascunhos.get(comandaId) ?? VAZIO
+  const visivel = !rasc.fora && (anexado || !!registro)
+  const exigido = !rasc.fora && (anexado || (ativo && !!registro))
   const mudar = (p: Partial<Rascunho>) => { rascunhos.set(comandaId, { ...(rascunhos.get(comandaId) ?? VAZIO), ...p }); redesenhar((n) => n + 1) }
   const diagnostico = rasc.diagnostico ?? registro?.diagnosis ?? {}
   const profissional = d.barbeiros.find((b) => b.id === form.barbeiroId)?.nome ?? ''
@@ -46,24 +52,31 @@ export function useVisagismo(orgId: string | undefined, d: Dados, form: FormComa
     || (!!registro && (registro.mgmt_client_id !== form.clienteId || registro.attended_on !== form.data || (registro.professional_name ?? '') !== profissional))
 
   const falta: string[] = []
-  if (temServico) {
+  if (exigido) {
     if (!atual) falta.push('carregar o visagismo')
     else if (atual.erro) falta.push('carregar o visagismo (toque em Tentar de novo)')
     else {
-      const semFoto = FOTOS.filter(([s]) => !rasc.fotos[s] && !registro?.photos[s]).map(([, r]) => r.toLowerCase())
+      const semFoto = fotosQueFaltam(rasc.fotos, registro?.photos ?? {})
       if (semFoto.length) falta.push(`fotos do visagismo (${semFoto.join(', ')})`)
       if (temFotoNova && precisaAutorizar && !rasc.autorizado) falta.push('marcar a autorização do cliente para guardar as fotos')
     }
   }
 
   return {
-    visivel: temServico || !!registro, registro, erro: temServico ? atual?.erro : undefined, carregando: temServico && !atual, rasc, mudar, diagnostico, precisaAutorizar, temFotoNova, falta, jaExiste,
-    mudou: (temServico || !!registro) && !!atual && !atual.erro && mudou,
+    visivel, exigido, podeIncluir: ativo && !visivel, registro, erro: anexado ? atual?.erro : undefined, carregando: anexado && !atual, rasc, mudar, diagnostico, precisaAutorizar, temFotoNova, falta, jaExiste,
+    mudou: (anexado || !!registro) && !!atual && !atual.erro && mudou,
     /** Parte do rascunho atual, não do desenhado na tela: duas fotos escolhidas em sequência não se atropelam. */
     porFoto(slot: Slot, blob: Blob) {
       const fotos = rascunhos.get(comandaId)?.fotos ?? {}
       if (fotos[slot]) URL.revokeObjectURL(fotos[slot].url)
       mudar({ fotos: { ...fotos, [slot]: { blob, url: URL.createObjectURL(blob) } } })
+    },
+    incluir: () => mudar({ anexado: true, fora: false }),
+    /** Tira da comanda o que não foi salvo. O que já está na ficha continua lá. */
+    tirar() {
+      for (const f of Object.values(rasc.fotos)) URL.revokeObjectURL(f.url)
+      rascunhos.set(comandaId, { ...VAZIO, fora: !!registro })
+      redesenhar((n) => n + 1)
     },
     tentarDeNovo: () => { setCarga(null); setTentativa((n) => n + 1) },
     async salvar() {
@@ -74,61 +87,81 @@ export function useVisagismo(orgId: string | undefined, d: Dados, form: FormComa
         fotos: Object.fromEntries(Object.entries(rasc.fotos).map(([s, f]) => [s, f.blob])), autorizado: rasc.autorizado, atual: registro,
       })
       for (const f of Object.values(rasc.fotos)) URL.revokeObjectURL(f.url)
-      rascunhos.delete(comandaId)
+      if (rasc.fora) rascunhos.set(comandaId, { ...VAZIO, fora: true }); else rascunhos.delete(comandaId)
       setCarga({ id: comandaId, registro: novo })
     },
   }
 }
 
-export function VisagismoComanda({ v, ocupado, say }: { v: ReturnType<typeof useVisagismo>; ocupado: boolean; say: (s: string, erro?: boolean) => void }) {
-  const [salvando, setSalvando] = useState(false)
-  if (!v.visivel) return null
-  const campo = (k: Campo, valor: string) => v.mudar({ diagnostico: { ...v.diagnostico, [k]: valor } })
+/** Os 6 campos, as 4 fotos e a autorização. Usado na comanda e na tela Visagismo. */
+export function CamposVisagismo({ diagnostico, campo, novas, salvas, porFoto, pedirAutorizacao, autorizado, autorizar, falhou, children }: {
+  diagnostico: Diagnostico; campo: (k: Campo, valor: string) => void
+  novas: FotosNovas; salvas: Visagismo['photos']; porFoto: (slot: Slot, blob: Blob) => void
+  pedirAutorizacao: boolean; autorizado: boolean; autorizar: (v: boolean) => void; falhou: (e: string) => void; children?: ReactNode
+}) {
   async function escolher(slot: Slot, f: File | undefined) {
     if (!f) return
-    try {
-      const blob = await prepararFoto(f)
-      v.porFoto(slot, blob)
-    } catch (e) { say(errorMessage(e), true) }
+    try { porFoto(slot, await prepararFoto(f)) } catch (e) { falhou(errorMessage(e)) }
   }
+  return (
+    <>
+      {CAMPOS.map(([k, rot]) => (
+        <Field key={k} label={rot}>
+          {k === 'rosto'
+            ? <select value={diagnostico.rosto ?? ''} onChange={(e) => campo(k, e.target.value)}>{options(ROSTOS.map((r) => ({ v: r, l: r })), 'Selecionar')}</select>
+            : k === 'cabelo' || k === 'barba'
+              ? <input maxLength={1000} value={diagnostico[k] ?? ''} onChange={(e) => campo(k, e.target.value)} />
+              : <textarea rows={2} maxLength={1000} value={diagnostico[k] ?? ''} onChange={(e) => campo(k, e.target.value)} />}
+        </Field>
+      ))}
+      <div className="g-fotos">
+        {FOTOS.map(([slot, rot]) => {
+          const nova = novas[slot], salva = salvas[slot]
+          return (
+            <label key={slot} className="g-foto">
+              <span>{rot}</span>
+              {nova ? <img src={nova.url} alt={rot} /> : salva ? <FotoPrivada path={salva} alt={rot} /> : <i aria-hidden="true">+</i>}
+              <small>{nova || salva ? 'Trocar foto' : 'Adicionar foto'}</small>
+              <input type="file" accept="image/*" aria-label={rot} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void escolher(slot, f) }} />
+            </label>
+          )
+        })}
+      </div>
+      {pedirAutorizacao && (
+        <label className="g-label g-check"><input type="checkbox" checked={autorizado} onChange={(e) => autorizar(e.target.checked)} /> O cliente autorizou guardar estas fotos na ficha</label>
+      )}
+      {children}
+    </>
+  )
+}
+
+export function VisagismoComanda({ v, ocupado, say }: { v: ReturnType<typeof useVisagismo>; ocupado: boolean; say: (s: string, erro?: boolean) => void }) {
+  const [salvando, setSalvando] = useState(false)
+  if (v.podeIncluir) return <div className="g-actions"><button onClick={v.incluir}>+ visagismo</button></div>
+  if (!v.visivel) return null
   return (
     <div className="g-box g-visagismo" role="group" aria-label="Visagismo">
       <h3>Visagismo</h3>
       {v.carregando && <p className="g-sub">Carregando…</p>}
       {v.erro && <p className="g-status err" role="alert">Não consegui carregar o visagismo: {v.erro} <button onClick={v.tentarDeNovo}>Tentar de novo</button></p>}
-      {!v.carregando && !v.erro && <>
-        {CAMPOS.map(([k, rot]) => (
-          <Field key={k} label={rot}>
-            {k === 'rosto'
-              ? <select value={v.diagnostico.rosto ?? ''} onChange={(e) => campo(k, e.target.value)}>{options(ROSTOS.map((r) => ({ v: r, l: r })), 'Selecionar')}</select>
-              : k === 'cabelo' || k === 'barba'
-                ? <input maxLength={1000} value={v.diagnostico[k] ?? ''} onChange={(e) => campo(k, e.target.value)} />
-                : <textarea rows={2} maxLength={1000} value={v.diagnostico[k] ?? ''} onChange={(e) => campo(k, e.target.value)} />}
-          </Field>
-        ))}
-        <div className="g-fotos">
-          {FOTOS.map(([slot, rot]) => {
-            const nova = v.rasc.fotos[slot], salva = v.registro?.photos[slot]
-            return (
-              <label key={slot} className="g-foto">
-                <span>{rot}</span>
-                {nova ? <img src={nova.url} alt={rot} /> : salva ? <FotoPrivada path={salva} alt={rot} /> : <i aria-hidden="true">+</i>}
-                <small>{nova || salva ? 'Trocar foto' : 'Adicionar foto'}</small>
-                <input type="file" accept="image/*" aria-label={rot} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void escolher(slot, f) }} />
-              </label>
-            )
-          })}
-        </div>
-        {v.temFotoNova && v.precisaAutorizar && (
-          <label className="g-label g-check"><input type="checkbox" checked={v.rasc.autorizado} onChange={(e) => v.mudar({ autorizado: e.target.checked })} /> O cliente autorizou guardar estas fotos na ficha</label>
-        )}
-        <p className="g-sub">As 4 fotos são obrigatórias para finalizar. Elas ficam só na ficha do cliente. Guardar aqui não autoriza publicar.</p>
+      {!v.carregando && !v.erro && (
+        <CamposVisagismo diagnostico={v.diagnostico} campo={(k, valor) => v.mudar({ diagnostico: { ...v.diagnostico, [k]: valor } })}
+          novas={v.rasc.fotos} salvas={v.registro?.photos ?? {}} porFoto={v.porFoto} falhou={(e) => say(e, true)}
+          pedirAutorizacao={v.temFotoNova && v.precisaAutorizar} autorizado={v.rasc.autorizado} autorizar={(autorizado) => v.mudar({ autorizado })}>
+          <p className="g-sub">{v.exigido && 'As 4 fotos são obrigatórias para finalizar. '}Elas ficam só na ficha do cliente. Guardar aqui não autoriza publicar.</p>
+        </CamposVisagismo>
+      )}
+      <div className="g-actions">
         {v.jaExiste && v.mudou && <button disabled={ocupado || salvando} onClick={async () => {
           setSalvando(true)
           try { await v.salvar(); say('Visagismo salvo na ficha do cliente.') } catch (e) { say(errorMessage(e), true) }
           setSalvando(false)
         }}>{salvando ? 'Salvando…' : 'Salvar só o visagismo'}</button>}
-      </>}
+        <button disabled={ocupado || salvando} onClick={() => {
+          if (!v.mudou || confirm('Tirar o visagismo desta comanda? O que você preencheu e ainda não salvou será perdido.')) v.tirar()
+        }}>Tirar da comanda</button>
+      </div>
+      {v.registro && <p className="g-sub">Tirar da comanda não apaga o que já foi salvo na ficha do cliente.</p>}
     </div>
   )
 }
