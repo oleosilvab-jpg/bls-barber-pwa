@@ -261,7 +261,7 @@ function Booking() {
   const serviceStep = (n: number) => (
     <section id="passo-servico">
       <h2><span className="step">{n}</span> Serviço</h2>
-      {exclusive && <BarraRegiao regiao={regiao} semRegiao="Preço normal" />}
+      {exclusive && <BarraRegiao regiao={regiao} semRegiao="Região não escolhida" />}
       <AvisoPrecos regiao={regiao} precos={precos} falhou={falhou} />
       <div className="list">
         {services.map((s) => (
@@ -380,7 +380,7 @@ function Booking() {
                 {team && <div><span className="muted">Barbeiro</span><strong>{professional?.display_name}</strong></div>}
                 <div><span className="muted">Quando</span><strong>{longDate(date!)} · {slot.local_time}</strong></div>
                 <div><span className="muted">Valor</span><strong>{priceKey && !priced ? 'Calculando…' : brl(total)}</strong></div>
-                {!!priced?.price?.amount && <p className="muted small">{brl(Number(priced.price.base))} do serviço {priced.price.amount < 0 ? 'com desconto' : 'com acréscimo'} de {brl(Math.abs(priced.price.amount))} para {priced.price.area}.</p>}
+                {priced?.price?.area && <p className="muted small">Valor para {priced.price.area}.</p>}
                 {priced?.price && !mesmaRegiao && <p className="muted small">O valor segue o endereço do atendimento, que está fora da região escolhida.</p>}
                 {priced?.price?.outside && <p className="muted small">Seu endereço está fora das regiões cadastradas. O profissional confere antes de confirmar.</p>}
               </div>

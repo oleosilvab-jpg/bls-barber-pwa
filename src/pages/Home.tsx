@@ -63,7 +63,7 @@ export default function Home() {
 
       <section>
         <h2>Serviços</h2>
-        {home && <BarraRegiao regiao={regiao} semRegiao="Preço normal" />}
+        {home && <BarraRegiao regiao={regiao} semRegiao="Região não escolhida" />}
         <AvisoPrecos regiao={regiao} precos={precos} falhou={falhou} />
         <div className="list">
           {(catalog?.services ?? []).map((s) => (

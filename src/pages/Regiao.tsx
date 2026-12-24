@@ -97,10 +97,9 @@ export function BarraRegiao({ regiao, semRegiao = 'Todas as regiões' }: { regia
   )
 }
 
-/** Preço da lista: com desconto, o normal riscado ao lado; com acréscimo, só o valor da região. */
+/** Preço da lista: só o valor da região, sem dizer que houve desconto ou acréscimo. */
 export function Preco({ base, area, carregando }: { base: number; area?: AreaPrice | null; carregando: boolean }) {
   if (carregando) return <span className="price" aria-label="Calculando o preço">…</span>
-  if (area && area.amount < 0) return <span className="price"><s className="muted small" aria-label={`Preço normal ${brl(base)}`}>{brl(base)}</s> {brl(Number(area.total))}</span>
   return <span className="price">{brl(Number(area?.total ?? base))}</span>
 }
 

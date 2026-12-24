@@ -212,4 +212,3 @@ table.small th { color: var(--muted); font-weight: 600; }
 .barra-regiao { padding: 10px 14px; }
 section > .barra-regiao, section > .barra-regiao + p { margin-bottom: 10px; }
 section > h2 + .barra-regiao { margin-top: 10px; }
-.price s { font-weight: 400; margin-right: 4px; }
