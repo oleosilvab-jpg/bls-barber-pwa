@@ -60,6 +60,8 @@ export default function App() {
     const t = setTimeout(() => { preloadBookings(uid); if (!ownHost) preloadShops() }, 300)
     return () => clearTimeout(t)
   }, [uid, checked, ownHost])
+  // Conta nova de cliente: pede o e-mail de cadastro. O servidor decide se vale e envia uma vez só; se falhar, a tela não muda.
+  useEffect(() => { if (uid && checked) supabase.rpc('request_welcome_email_v1').then(() => {}, () => {}) }, [uid, checked])
   // Saiu da conta: as reservas dela não ficam na memória.
   useEffect(() => { if (uid) return () => forgetBookings(uid) }, [uid])
   useEffect(() => {
