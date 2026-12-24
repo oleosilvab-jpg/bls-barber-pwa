@@ -88,7 +88,7 @@ export default function MyAccount() {
           <div className="grid2">
             <label className="span2">Rua<input maxLength={200} value={form.address} onChange={set('address')} autoComplete="address-line1" placeholder="Rua, avenida…" /></label>
             <label>Número<input maxLength={30} value={form.number} onChange={set('number')} inputMode="numeric" /></label>
-            <label>Bairro ou região<input maxLength={100} value={form.neighborhood} onChange={set('neighborhood')} /></label>
+            <label>Bairro<input maxLength={100} value={form.neighborhood} onChange={set('neighborhood')} /></label>
             <label className="span2">Cidade<input maxLength={100} value={form.city} onChange={set('city')} autoComplete="address-level2" /></label>
           </div>
           <p className="muted small">Estes dados já aparecem preenchidos quando você agenda. Horários já marcados não mudam.</p>

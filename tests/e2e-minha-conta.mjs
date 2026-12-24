@@ -70,7 +70,7 @@ await passo('Edita e salva; telefone sem DDD e erro do servidor aparecem', async
   await campo('E-mail').fill('novo@exemplo.com')
   await campo('Rua').fill('Rua Nova')
   await campo('Número').fill('')
-  await campo('Bairro ou região').fill('Bela Vista')
+  await campo('Bairro').fill('Bela Vista')
   falhar = true
   await page.getByRole('button', { name: 'Salvar' }).click()
   await page.getByText('Confira o e-mail.').waitFor()

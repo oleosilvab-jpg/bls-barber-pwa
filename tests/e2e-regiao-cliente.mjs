@@ -53,7 +53,7 @@ async function abrir(url, { logado = true, dados = conta } = {}) {
 let atual
 const passo = async (nome, f) => { try { await f(); console.log('ok  ', nome) } catch (e) { console.log('FALHOU', nome, '\n   ', e.message.split('\n').slice(0, 6).join(' | ')); process.exitCode = 1; if (shots && atual) await atual.screenshot({ path: `${shots}/falha.png` }) } }
 const shot = async (p, n) => { if (shots) { await p.waitForTimeout(300); await p.screenshot({ path: `${shots}/${n}.png` }) } }
-const pergunta = (p) => p.getByRole('heading', { name: 'Qual é a sua região?' }).waitFor()
+const pergunta = (p) => p.getByRole('heading', { name: 'Qual é a sua cidade?' }).waitFor()
 const lista = (p) => p.getByRole('heading', { name: 'Escolha onde cortar' }).waitFor()
 const entrar = async (p) => {
   await p.getByLabel('E-mail').fill(user.email); await p.getByLabel('Senha').fill('segredo1')
@@ -89,13 +89,13 @@ await passo('A página da barbearia mostra os preços da região', async () => {
   await shot(p, '4-precos')
 })
 await passo('Trocar a região muda os preços sem sair da barbearia', async () => {
-  await p.getByRole('link', { name: 'Trocar região' }).click(); await pergunta(p)
+  await p.getByRole('link', { name: 'Trocar cidade' }).click(); await pergunta(p)
   await p.getByRole('button', { name: /Navegantes/ }).click()
   await p.getByRole('heading', { name: 'Qual bairro de Navegantes?' }).waitFor()
   await p.getByRole('button', { name: 'Gravatá' }).click()
   await p.getByText('Preços para Gravatá, Navegantes.').waitFor()
   await espera(() => preco(p, 'Corte'), 'R$ 110,00')
-  await p.getByRole('link', { name: 'Trocar região' }).click()
+  await p.getByRole('link', { name: 'Trocar cidade' }).click()
   await p.getByRole('button', { name: /Penha/ }).click()
   await p.getByText('Preços para Penha.').waitFor()
 })
@@ -133,7 +133,7 @@ await passo('Cidade sem barbearia: avisa e deixa ver todas com o preço normal',
   await p.getByText(/Ainda não temos barbearia em “Curitiba”/).waitFor()
   await shot(p, '6-sem-barbearia')
   await p.getByRole('button', { name: 'Ver todas as barbearias' }).click(); await lista(p)
-  await p.getByText('Todas as regiões').waitFor()
+  await p.getByText('Todas as cidades').waitFor()
   assert.equal(await p.getByRole('article').count(), 2)
   await p.getByRole('button', { name: 'Agendar: Rafael Lima' }).click()
   await espera(() => preco(p, 'Corte'), 'R$ 100,00')
@@ -143,7 +143,7 @@ await passo('Link direto da barbearia não é interrompido e oferece a escolha',
   await entrar(d); await d.getByRole('heading', { name: 'Agendar' }).waitFor()
   await espera(() => preco(d, 'Corte'), 'R$ 100,00')
   await shot(d, '7-link-direto')
-  await d.getByRole('link', { name: 'Escolher região' }).click()
+  await d.getByRole('link', { name: 'Escolher cidade' }).click()
   await d.getByRole('button', { name: /Penha/ }).click()
   await d.getByRole('heading', { name: 'Agendar' }).waitFor()
   await espera(() => preco(d, 'Corte'), 'R$ 60,00')

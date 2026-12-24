@@ -99,10 +99,10 @@ export default function Detail({ base }: { base: string }) {
           </section>
 
           <section className="card stack tight">
-            <strong>Endereço e região</strong>
+            <strong>Endereço e cidade</strong>
             <div className="muted small">
               {info.address || 'Endereço não informado'}<br />
-              {[info.region, info.city].filter(Boolean).join(', ') || 'Região não informada'}
+              {[info.region, info.city].filter(Boolean).join(', ') || 'Cidade não informada'}
               {info.areas.length > 0 && <><br />Atende a domicílio em: {info.areas.map((a) => [a.region, a.city].filter(Boolean).join(', ')).join(' · ')}</>}
               <br />Link para clientes: {publicOrgUrl(info.slug)}
             </div>

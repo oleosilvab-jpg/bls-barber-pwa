@@ -46,7 +46,7 @@ export default function Business({ org, exclusive = false }: { org: string; excl
         {msg && <p className="note">{msg}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar dados'}</button>
       </form>
-      <p className="muted small">Você atende a domicílio, então não precisa de endereço. As cidades e bairros ficam em Minha Conta, em Regiões que você atende.</p>
+      <p className="muted small">Você atende a domicílio, então não precisa de endereço. As cidades e bairros ficam em Minha Conta, em Cidades que você atende.</p>
     </div>
   )
 
@@ -61,9 +61,9 @@ export default function Business({ org, exclusive = false }: { org: string; excl
       <label>Telefone<input type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} placeholder="(11) 99999-9999" /></label>
       <div className="grid2">
         <label>Cidade<input value={f.city} onChange={set('city')} placeholder="Ex.: São Paulo" /></label>
-        <label>Região ou bairros<input value={f.region} onChange={set('region')} placeholder="Ex.: Zona Sul, Moema" /></label>
+        <label>Bairros<input value={f.region} onChange={set('region')} placeholder="Ex.: Zona Sul, Moema" /></label>
       </div>
-      <p className="muted small">Os clientes encontram você na busca pelo nome, pela cidade e pela região.</p>
+      <p className="muted small">Os clientes encontram você na busca pelo nome, pela cidade e pelo bairro.</p>
       {error && <p className="alert">{error}</p>}
       {msg && <p className="note">{msg}</p>}
       <button className="btn primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar dados'}</button>

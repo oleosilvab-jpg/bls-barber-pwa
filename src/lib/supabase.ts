@@ -19,6 +19,9 @@ export function errorMessage(e: unknown): string {
   if (/User already registered/i.test(m)) return 'Este e-mail já tem conta. Use "Entrar".'
   if (/Password should be at least/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.'
   if (/permission denied/i.test(m)) return 'Você não tem permissão para isso. Entre com sua conta.'
+  // Mensagem do banco, que chama de região a cidade atendida.
+  if (/^Região não encontrada/.test(m)) return m.replace('Região', 'Cidade')
+  if (/^Só dá para mudar a região/.test(m)) return m.replace('região', 'cidade')
   return m
 }
 

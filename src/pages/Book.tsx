@@ -202,7 +202,7 @@ function Booking() {
         const price = await askPrice(priceKey)
         const now = price?.total ?? Number(service.price)
         setQuote({ key: priceKey, price })
-        if (now !== total) { setSending(false); setError(`Na sua região o valor é ${brl(now)}. Confira e toque em Confirmar de novo.`); return }
+        if (now !== total) { setSending(false); setError(`Na sua cidade o valor é ${brl(now)}. Confira e toque em Confirmar de novo.`); return }
       } catch (e) {
         setSending(false); setError(isNetworkError(e) ? 'Sem conexão. Toque em Confirmar de novo.' : errorMessage(e)); return
       }
@@ -249,7 +249,7 @@ function Booking() {
           {service?.name}{team && professional ? ` com ${professional.display_name}` : ''} · {date && longDate(date)} às {draft.slot?.local_time}.
         </p>
         {done.status !== 'approved' && (
-          <p className="note">Seu horário depende da confirmação do profissional, que pode ajustar o intervalo entre atendimentos e o deslocamento conforme a sua região. Você recebe a confirmação em Meus horários.</p>
+          <p className="note">Seu horário depende da confirmação do profissional, que pode ajustar o intervalo entre atendimentos e o deslocamento conforme o seu endereço. Você recebe a confirmação em Meus horários.</p>
         )}
         <Link to="/conta" className="btn primary">Ver meus horários</Link>
         <button className="btn ghost" onClick={() => { setDone(null); setDraft({}); }}>Fazer outro agendamento</button>
@@ -261,7 +261,7 @@ function Booking() {
   const serviceStep = (n: number) => (
     <section id="passo-servico">
       <h2><span className="step">{n}</span> Serviço</h2>
-      {exclusive && <BarraRegiao regiao={regiao} semRegiao="Região não escolhida" />}
+      {exclusive && <BarraRegiao regiao={regiao} semRegiao="Cidade não escolhida" />}
       <AvisoPrecos regiao={regiao} precos={precos} falhou={falhou} />
       <div className="list">
         {services.map((s) => (
@@ -381,8 +381,8 @@ function Booking() {
                 <div><span className="muted">Quando</span><strong>{longDate(date!)} · {slot.local_time}</strong></div>
                 <div><span className="muted">Valor</span><strong>{priceKey && !priced ? 'Calculando…' : brl(total)}</strong></div>
                 {priced?.price?.area && <p className="muted small">Valor para {priced.price.area}.</p>}
-                {priced?.price && !mesmaRegiao && <p className="muted small">O valor segue o endereço do atendimento, que está fora da região escolhida.</p>}
-                {priced?.price?.outside && <p className="muted small">Seu endereço está fora das regiões cadastradas. O profissional confere antes de confirmar.</p>}
+                {priced?.price && !mesmaRegiao && <p className="muted small">O valor segue o endereço do atendimento, não a cidade escolhida no início.</p>}
+                {priced?.price?.outside && <p className="muted small">Seu endereço está fora das cidades e bairros cadastrados. O profissional confere antes de confirmar.</p>}
               </div>
               <p className="muted small">O pedido fica pendente até o profissional confirmar o horário.</p>
               {error && <p className="alert">{error}</p>}
