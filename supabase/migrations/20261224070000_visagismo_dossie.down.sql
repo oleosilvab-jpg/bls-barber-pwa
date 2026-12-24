@@ -1,12 +1,10 @@
 -- Volta ao diagnóstico sem projeto nem dossiê. Não apaga nada preenchido: se já houver projeto ou foto nova, para e avisa.
-do $$
-declare v_def text := pg_get_functiondef('public.save_visagismo_v1(uuid, text, text, uuid, date, text, jsonb, jsonb, boolean)'::regprocedure);
-begin
-  if exists (select 1 from public.visagismo where project <> '{}'::jsonb or dossier_at is not null or photos ?| array['depois2', 'depois3', 'termo']) then
-    raise exception 'Há projetos ou dossiês gravados. Exporte antes de desfazer.';
+do $$ begin
+  if exists (select 1 from public.visagismo where project <> '{}'::jsonb or dossier_at is not null or image_choice_at is not null or photos ?| array['depois2', 'depois3', 'termo']) then
+    raise exception 'Há projetos, dossiês ou escolhas de imagem gravados. Exporte antes de desfazer.';
   end if;
-  execute replace(v_def, $x$'antes3', 'resultado', 'depois2', 'depois3', 'termo')$x$, $x$'antes3', 'resultado')$x$);
 end $$;
+drop function public.save_visagismo_v2(uuid, text, text, uuid, date, text, jsonb, jsonb, boolean, boolean, boolean);
 drop function public.get_visagismo_dossier_v1(uuid), public.list_my_visagismos_v1(), public.release_visagismo_v1(uuid, uuid, boolean),
   public.get_visagismo_account_v1(uuid), public.finish_visagismo_v1(uuid), public.save_visagismo_project_v1(uuid, jsonb), public.list_visagismo_summary_v1(uuid, uuid);
 create or replace function private.can_read_visagismo_file(p_name text)
@@ -36,4 +34,5 @@ revoke execute on function public.list_visagismo_summary_v1(uuid, uuid) from pub
 grant execute on function public.list_visagismo_summary_v1(uuid, uuid) to authenticated;
 drop function private.visagismo_account(uuid, uuid);
 drop table private.visagismo_accounts;
-alter table public.visagismo drop column project, drop column dossier_at;
+alter table public.visagismo drop constraint visagismo_photo_consent, drop column project, drop column dossier_at, drop column allow_archive, drop column allow_promo, drop column image_choice_at,
+  add constraint visagismo_check check (photos = '{}'::jsonb or photo_consent_at is not null);

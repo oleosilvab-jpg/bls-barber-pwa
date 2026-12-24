@@ -100,10 +100,10 @@ begin
   set local session_replication_role = origin; execute 'set local role authenticated';
   select jsonb_object_agg(k, v_org || '/' || k || '.jpg') into j from unnest(array['antes1', 'antes2', 'antes3', 'resultado', 'depois2', 'depois3']) k;
   insert into storage.objects(bucket_id, name) select 'visagismo', value from jsonb_each_text(j);
-  v_id := public.save_visagismo_v1(v_org, 'cmd-5', 'cli-local', null, current_date, 'Dono', '{"servico":"Cabelo","saude":["Caspa"],"observacoes":"Interno"}', j - 'depois3', true);
+  v_id := public.save_visagismo_v2(v_org, 'cmd-5', 'cli-local', null, current_date, 'Dono', '{"servico":"Cabelo","saude":["Caspa"],"observacoes":"Interno"}', j - 'depois3', true, false, true);
   n := 0;
   begin perform public.finish_visagismo_v1(v_id); n := n + 1; exception when others then if sqlerrm not like 'Faltam fotos%' then n := n + 1; end if; end;
-  perform public.save_visagismo_v1(v_org, 'cmd-5', 'cli-local', null, current_date, 'Dono', '{"servico":"Cabelo","saude":["Caspa"],"observacoes":"Interno"}', j);
+  perform public.save_visagismo_v2(v_org, 'cmd-5', 'cli-local', null, current_date, 'Dono', '{"servico":"Cabelo","saude":["Caspa"],"observacoes":"Interno"}', j, true, false);
   begin perform public.finish_visagismo_v1(v_id); n := n + 1; exception when others then if sqlerrm not like 'Preencha a ficha%' then n := n + 1; end if; end;
   begin perform public.save_visagismo_project_v1(v_id, '{"cpf":"1"}'); n := n + 1; exception when others then null; end;
   perform public.save_visagismo_project_v1(v_id, '{"corte_tipo":["Social"],"retorno":"15 dias","corte_descricao":" "}');
@@ -129,7 +129,7 @@ begin
   -- liberado: vê o dossiê e as 6 fotos, sem as observações, sem o termo assinado e sem a tabela
   perform set_config('request.jwt.claims', json_build_object('sub', v_dono, 'role', 'authenticated')::text, true);
   insert into storage.objects(bucket_id, name) values ('visagismo', v_org || '/termo.jpg');
-  perform public.save_visagismo_v1(v_org, 'cmd-5', 'cli-local', null, current_date, 'Dono', '{"servico":"Cabelo","saude":["Caspa"],"observacoes":"Interno"}', jsonb_build_object('termo', v_org || '/termo.jpg'));
+  perform public.save_visagismo_v2(v_org, 'cmd-5', 'cli-local', null, current_date, 'Dono', '{"servico":"Cabelo","saude":["Caspa"],"observacoes":"Interno"}', jsonb_build_object('termo', v_org || '/termo.jpg'), true, false);
   if not (public.release_visagismo_v1(v_id, v_cli, true) #>> '{account,released}')::boolean then v_res := v_res || ' 22aFALHOU'; end if;
   perform set_config('request.jwt.claims', json_build_object('sub', v_cli, 'role', 'authenticated')::text, true);
   j := public.list_my_visagismos_v1();
@@ -156,7 +156,20 @@ begin
   begin perform public.get_visagismo_dossier_v1(v_id); n := n + 1; exception when others then null; end;
   if (select count(*) from storage.objects where bucket_id = 'visagismo') > 0 then n := n + 1; end if;
   if n = 0 and j -> 'diagnosis' = '{"servico":"Cabelo","saude":["Caspa"],"observacoes":"Interno"}' then v_ok := v_ok + 1; else v_res := v_res || format(' 25FALHOU(%s %s)', n, j -> 'diagnosis'); end if;
+  -- cliente recusou as fotos: diagnóstico, termo e PDF seguem sem elas; foto é recusada; sem escolha não gera PDF
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dono, 'role', 'authenticated')::text, true); n := 0;
+  insert into storage.objects(bucket_id, name) values ('visagismo', v_org || '/t2.jpg'), ('visagismo', v_org || '/f2.jpg');
+  v_id2 := public.save_visagismo_v2(v_org, 'cmd-6', c2::text, c2, current_date, 'Dono', '{"servico":"Barba"}');
+  perform public.save_visagismo_project_v1(v_id2, '{"barba_tipo":["Curta"]}');
+  begin perform public.finish_visagismo_v1(v_id2); n := n + 1; exception when others then if sqlerrm not like 'Registre a escolha%' then n := n + 1; end if; end;
+  begin perform public.save_visagismo_v2(v_org, 'cmd-6', c2::text, c2, current_date, 'Dono', '{"servico":"Barba"}', jsonb_build_object('antes1', v_org || '/f2.jpg'), false, true); n := n + 1; exception when others then if sqlerrm not like '%não autorizou%' then n := n + 1; end if; end;
+  perform public.save_visagismo_v2(v_org, 'cmd-6', c2::text, c2, current_date, 'Dono', '{"servico":"Barba"}', jsonb_build_object('termo', v_org || '/t2.jpg'), false, true);
+  perform public.finish_visagismo_v1(v_id2);
+  if n = 0 and (select not allow_archive and allow_promo and image_choice_at is not null and photo_consent_at is null and dossier_at is not null from public.visagismo where id = v_id2) then v_ok := v_ok + 1; else v_res := v_res || format(' 26FALHOU(%s)', n); end if;
+  -- voltou atrás: as fotos saem do registro na mesma gravação
+  perform public.save_visagismo_v2(v_org, 'cmd-5', 'cli-local', null, current_date, 'Dono', '{"servico":"Cabelo"}', '{"antes1":null,"antes2":null,"antes3":null,"resultado":null,"depois2":null,"depois3":null}', false, false);
+  if (select photos = jsonb_build_object('termo', v_org || '/termo.jpg') and photo_consent_at is null and dossier_at is not null from public.visagismo where id = v_id) then v_ok := v_ok + 1; else v_res := v_res || ' 27FALHOU'; end if;
   execute 'reset role';
   if not (select public from storage.buckets where id = 'visagismo') then v_ok := v_ok + 1; else v_res := v_res || ' 15FALHOU'; end if;
-  raise exception 'RESULTADO: %/28 %', v_ok, v_res;
+  raise exception 'RESULTADO: %/30 %', v_ok, v_res;
 end $t$;

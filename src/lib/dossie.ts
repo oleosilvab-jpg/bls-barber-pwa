@@ -1,11 +1,12 @@
 // Dossiê de visagismo: junta o diagnóstico, a ficha do projeto e as fotos do antes e do depois. O PDF é montado no aparelho de quem abre.
 import { PARTES, respostasProjeto, type Projeto } from './projetoVisagismo'
 import { supabase } from './supabase'
-import { FOTOS, baixarFoto, respostas, type Diagnostico, type Slot } from './visagismo'
+import { FOTOS, baixarFoto, imagensDe, respostas, respostasImagens, type Diagnostico, type Slot } from './visagismo'
 
 export type Dossie = {
   id: string; shop: string; client_name: string; attended_on: string; professional_name: string | null
   diagnosis: Diagnostico; project: Projeto; photos: Partial<Record<Slot, string>>
+  allow_archive: boolean | null; allow_promo: boolean | null
 }
 
 /** Dossiês que a barbearia liberou para a conta de quem está vendo. */
@@ -42,7 +43,7 @@ export const dataBR = (iso: string) => iso.split('-').reverse().join('/')
 export const rotuloFoto = (rot: string) => rot.split(': ')[1].replace(/^./, (l) => l.toUpperCase())
 export const GRUPOS_FOTOS = [['Antes', FOTOS.slice(0, 3)], ['Depois', FOTOS.slice(3)]] as const
 export const secoes = (d: Dossie): [string, [string, string][]][] =>
-  ([['Diagnóstico', respostas({ ...d.diagnosis, observacoes: '' })], ...PARTES.map(([p, t]) => [t, respostasProjeto(d.project, d.diagnosis.servico, p)])] as [string, [string, string][]][])
+  ([['Diagnóstico', respostas({ ...d.diagnosis, observacoes: '' })], ...PARTES.map(([p, t]) => [t, respostasProjeto(d.project, d.diagnosis.servico, p)]), ['Autorização de imagens', respostasImagens(imagensDe(d))]] as [string, [string, string][]][])
     .filter(([, l]) => l.length)
 
 const dataUrl = (b: Blob) => new Promise<string>((ok, erro) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => erro(r.error); r.readAsDataURL(b) })

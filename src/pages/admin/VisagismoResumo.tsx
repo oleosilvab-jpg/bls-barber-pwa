@@ -4,7 +4,7 @@ import FotoPrivada from '../../lib/FotoPrivada'
 import DossieVisagismo from '../../lib/DossieVisagismo'
 import { dossieDoAtendimento, type Dossie } from '../../lib/dossie'
 import { errorMessage } from '../../lib/supabase'
-import { resumosVisagismo, type VisagismoResumo } from '../../lib/visagismo'
+import { imagensDe, respostasImagens, resumosVisagismo, type VisagismoResumo } from '../../lib/visagismo'
 
 /** Abre o dossiê ali mesmo. O banco só entrega a quem pode: dono, gestor ou profissional liberado com horário com o cliente. */
 function VerDossie({ id, pronto }: { id: string; pronto: boolean }) {
@@ -32,6 +32,7 @@ export function ResumoCard({ v }: { v: VisagismoResumo }) {
         {v.professional_name && <>Com {v.professional_name}<br /></>}
         Formato do rosto: {v.face_shape ?? 'não informado'}<br />
         Recomendação: {v.recommendation ?? 'não informada'}
+        {respostasImagens(imagensDe(v)).map(([rot, t]) => <div key={rot}>{rot}: {t.toLowerCase()}</div>)}
       </div>
       <VerDossie id={v.id} pronto={v.has_dossier} />
       {v.result_path && <FotoPrivada className="feed-photo" path={v.result_path} alt="Resultado do visagismo" />}
@@ -43,8 +44,10 @@ export function ResumoCard({ v }: { v: VisagismoResumo }) {
 export function HistoricoNoAtendimento({ registros }: { registros: VisagismoResumo[] }) {
   const [aberto, setAberto] = useState(false)
   if (!registros.length) return null
+  const ultima = registros.reduce((a, b) => (b.attended_on > a.attended_on ? b : a)) // a escolha mais recente é a que vale
   return (
     <>
+      <div className="muted small">{respostasImagens(imagensDe(ultima)).map(([rot, t]) => <div key={rot}>{rot}: {t.toLowerCase()}</div>)}</div>
       <button type="button" className="btn small" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>{aberto ? 'Fechar histórico' : 'Ver histórico de visagismo'}</button>
       {aberto && registros.map((v) => <ResumoCard key={v.id} v={v} />)}
     </>
@@ -58,8 +61,8 @@ export function LembreteFotos({ tela, registros, cliente, data }: { tela: string
   const ultima = registros.map((v) => v.attended_on).sort().at(-1)!.split('-').reverse().join('/')
   return (
     <div className="note stack tight">
-      <span>{feito ? 'O visagismo deste atendimento já foi registrado.' : `Cliente com visagismo. Tire fotos atualizadas neste atendimento. Último registro: ${ultima}.`}</span>
-      <Link className="btn small" to={tela} state={{ atualizar: { ...cliente, data } }}>{feito ? 'Abrir visagismo' : 'Atualizar fotos'}</Link>
+      <span>{feito ? 'O visagismo deste atendimento já foi registrado.' : `Cliente com visagismo. ${registros.reduce((a, b) => (b.attended_on > a.attended_on ? b : a)).allow_archive ? 'Tire fotos atualizadas neste atendimento.' : 'Ele não aceitou o arquivamento das fotos.'} Último registro: ${ultima}.`}</span>
+      <Link className="btn small" to={tela} state={{ atualizar: { ...cliente, data } }}>{feito ? 'Abrir visagismo' : 'Atualizar visagismo'}</Link>
       <HistoricoNoAtendimento registros={registros} />
     </div>
   )

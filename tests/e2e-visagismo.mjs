@@ -61,12 +61,14 @@ await ctx.route(/supabase\.co/, async (route) => {
     const f = (k) => u.searchParams.get(k)?.replace('eq.', '')
     return json(db.vis.filter((v) => ['comanda_id', 'mgmt_client_id', 'client_id'].every((k) => !f(k) || v[k] === f(k))))
   }
-  if (alvo === 'save_visagismo_v1') {
+  if (alvo === 'save_visagismo_v2') {
     const b = r.postDataJSON()
     let v = db.vis.find((x) => x.comanda_id === b.p_comanda_id)
     if (!v) db.vis.push(v = { id: 'v' + (db.vis.length + 1), comanda_id: b.p_comanda_id, photos: {}, photo_consent_at: null, project: {}, dossier_at: null })
     Object.assign(v, { mgmt_client_id: b.p_mgmt_client_id, client_id: b.p_client_id, attended_on: b.p_attended_on, professional_name: b.p_professional_name, diagnosis: b.p_diagnosis, photos: { ...v.photos, ...b.p_photos } })
-    if (b.p_photo_consent) { v.photo_consent_at = ts('16:00'); if (b.p_diagnosis.saude) v.health_consent_at = ts('16:00') }
+    for (const k of Object.keys(v.photos)) if (!v.photos[k]) delete v.photos[k]
+    Object.assign(v, { allow_archive: b.p_allow_archive, allow_promo: b.p_allow_promo, photo_consent_at: b.p_allow_archive ? ts('16:00') : null })
+    if (b.p_health_consent && b.p_diagnosis.saude) v.health_consent_at = ts('16:00')
     return json(v.id)
   }
   if (alvo === 'save_visagismo_project_v1') { if (db.falharProjeto) return json({ message: 'falha simulada' }, 400); const b = r.postDataJSON(); db.vis.find((v) => v.id === b.p_id).project = b.p_project; return json(null) }
@@ -76,7 +78,7 @@ await ctx.route(/supabase\.co/, async (route) => {
   if (alvo === 'get_visagismo_dossier_v1') { const v = db.vis.find((x) => x.id === r.postDataJSON().p_id); return json({ ...v, shop: 'Barbearia Teste', client_name: clientes.find((c) => c.id === v.client_id).name }) }
   if (alvo === 'remove_visagismo_photo_v1') { const b = r.postDataJSON(); delete db.vis.find((v) => v.id === b.p_id).photos[b.p_slot]; return json(null) }
   if (alvo === 'delete_visagismo_v1') { db.vis = db.vis.filter((v) => v.id !== r.postDataJSON().p_id); return json(null) }
-  if (alvo === 'list_visagismo_summary_v1') return json(db.vis.map((v) => ({ id: v.id, client_id: v.client_id, client_name: clientes.find((c) => c.id === v.client_id).name, attended_on: v.attended_on, professional_name: v.professional_name, face_shape: v.diagnosis.rosto ?? null, recommendation: v.diagnosis.recomendacao ?? null, result_path: v.photos.resultado ?? null, has_dossier: !!v.dossier_at })))
+  if (alvo === 'list_visagismo_summary_v1') return json(db.vis.map((v) => ({ id: v.id, client_id: v.client_id, client_name: clientes.find((c) => c.id === v.client_id).name, attended_on: v.attended_on, professional_name: v.professional_name, face_shape: v.diagnosis.rosto ?? null, recommendation: v.diagnosis.recomendacao ?? null, result_path: v.photos.resultado ?? null, has_dossier: !!v.dossier_at, allow_archive: !!v.allow_archive, allow_promo: !!v.allow_promo })))
   if (alvo === 'appointments') {
     if (m === 'PATCH') { Object.assign(db.appts.find((a) => a.id === u.searchParams.get('id').replace('eq.', '')), r.postDataJSON()); return json([]) }
     return json(db.appts.map(comJuncao))
@@ -138,6 +140,7 @@ await passo('Minha Conta: ligar "Usar visagismo" mostra a aba na tela inicial', 
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'a tela não pode rolar para o lado')
 })
 
+const aceite = (qual, onde = page) => onde.getByRole('button', { name: new RegExp('Cliente aceita ' + qual) })
 const salvar = () => page.getByRole('button', { name: /^Salvar (diagnóstico|projeto)$/ })
 await passo('Tela Visagismo: preenche sem comanda; o rascunho resiste a trocar de aba', async () => {
   await aba().click()
@@ -185,17 +188,19 @@ await passo('Tela Visagismo: preenche sem comanda; o rascunho resiste a trocar d
   await op('Nada a relatar').click()
   await op('Ressecamento').click()
   assert.equal(await op('Nada a relatar').getAttribute('aria-pressed'), 'false')
-  await page.getByText(/marque a autorização/).waitFor()
+  await page.getByText(/marque a autorização das respostas/).waitFor()
   await page.getByLabel('Recomendação').fill('Topo com altura')
+  assert.equal(await page.getByLabel('Antes: frente', { exact: true }).count(), 0, 'sem o arquivamento não há fotos')
+  await aceite('arquivamento').click()
   for (const r of ['Antes: frente', 'Antes: lado', 'Antes: costas']) await page.getByLabel(r, { exact: true }).setInputFiles(imgs[r])
   await page.locator('.g-foto img').nth(2).waitFor()
-  await page.getByText(/marque a autorização/).waitFor()
+  await page.getByText(/marque a autorização das respostas/).waitFor()
   assert.ok(await salvar().isDisabled())
   await page.locator('.subtabs').getByRole('link', { name: 'Clientes' }).click()
   await aba().click()
   assert.equal(await page.getByLabel('Recomendação').inputValue(), 'Topo com altura')
   assert.equal(await page.locator('.g-foto img').count(), 3)
-  await page.getByLabel(/foi informado e autorizou/).check()
+  await page.getByLabel(/autorizou guardar as respostas de saúde/).check()
   if (shots) { await page.waitForTimeout(200); await page.screenshot({ path: shots + '/visagismo-preencher.png', fullPage: true }) }
 })
 
@@ -213,6 +218,7 @@ await passo('Falha no envio mantém tudo; salvar de novo grava um registro só, 
   assert.equal(db.vis[0].professional_name, 'Profissional Teste')
   assert.equal(db.arquivos.size, 3)
   const g = db.vis[0].diagnosis
+  assert.deepEqual([db.vis[0].allow_archive, db.vis[0].allow_promo], [true, false])
   assert.deepEqual([g.servico, g.barba, g.usa], ['Cabelo e barba', 'Cheia', ['Óleo de barba', 'Secador']])
   assert.deepEqual([g.cabelo_cor, g.cabelo_brancos, g.barba_cor, g.barba_brancos], ['5.0 Castanho claro', '25%', '3.0 Castanho escuro', '50%'])
   assert.deepEqual([g.rosto, g.cabelo_tipo, g.imagem, g.caracteristicas, g.saude, g.vestimenta], ['Redondo', '3B', 'Austero', ['Seriedade', 'Autoridade', 'Força', 'Disciplina'], ['Ressecamento'], ['Social', 'Camiseta']])
@@ -300,17 +306,50 @@ await passo('No próximo atendimento, o lembrete abre um registro novo com as re
   await dlg().getByRole('button', { name: 'Ver dossiê', exact: true }).click()
   await dlg().locator('.dossie-fotos img').nth(5).waitFor()
   await dlg().getByText('Degradê baixo', { exact: true }).waitFor()
-  await dlg().getByRole('link', { name: 'Atualizar fotos' }).click()
+  await dlg().getByRole('link', { name: 'Atualizar visagismo' }).click()
   await page.getByRole('heading', { name: 'Novo visagismo' }).waitFor()
   await page.getByText('Cliente Dois').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Redondo', exact: true }).getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('.g-foto img').count(), 0)
-  await page.getByLabel(/foi informado e autorizou/).check()
+  await page.getByLabel(/autorizou guardar as respostas de saúde/).check()
   await salvar().click()
   await page.getByText(/Diagnóstico salvo/).waitFor()
   await page.getByRole('button', { name: '← Visagismo' }).click()
+  assert.deepEqual([db.vis[1].allow_archive, db.vis[1].allow_promo], [true, false], 'a escolha vale para o próximo atendimento')
   assert.deepEqual(db.vis[1].project, {}, 'o projeto do atendimento novo começa vazio')
   assert.deepEqual(db.vis.map((v) => v.attended_on), ['2020-01-10', dia])
+  db.vis.pop()
+})
+
+await passo('Cliente que não autoriza fotos: diagnóstico, projeto e PDF seguem sem elas; mudar de ideia apaga as salvas', async () => {
+  // o registro com 6 fotos e termo passa a "não autoriza"
+  await page.locator('button.card', { hasText: 'Dossiê pronto' }).click()
+  await page.getByRole('button', { name: 'Diagnóstico', exact: true }).click()
+  page.once('dialog', (d) => d.accept())
+  await aceite('arquivamento').click()
+  await aceite('divulgação').click()
+  await page.getByText(/o diagnóstico é salvo sem fotos/).waitFor()
+  await page.waitForTimeout(200); if (shots) await page.getByRole('region', { name: 'Autorização de imagens' }).screenshot({ path: shots + '/escolha.png' })
+  await salvar().click()
+  await page.getByText(/Diagnóstico salvo/).waitFor()
+  assert.deepEqual(Object.keys(db.vis[0].photos), ['termo'])
+  assert.equal(db.vis[0].allow_promo, true)
+  assert.equal(db.arquivos.size, 1)
+  await page.getByRole('button', { name: '← Visagismo' }).click()
+  // registro novo, nenhuma das duas
+  await page.getByRole('button', { name: 'Novo visagismo' }).click()
+  await page.getByLabel('Cliente', { exact: true }).fill('um')
+  await page.getByRole('button', { name: /Cliente Um/ }).click()
+  await page.getByRole('button', { name: 'Barba', exact: true }).click()
+  await salvar().click()
+  await page.getByText(/Diagnóstico salvo/).waitFor()
+  await page.getByRole('button', { name: 'Cheia', exact: true }).click()
+  await page.getByRole('button', { name: 'Gerar PDF' }).click()
+  await page.getByRole('heading', { name: 'Autorização de imagens' }).waitFor()
+  assert.equal(await page.locator('.dossie-fotos').count(), 0)
+  const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar PDF' }).click()])
+  if (shots) await pdf.saveAs(shots + '/dossie-sem-fotos.pdf')
+  await page.getByRole('button', { name: '← Visagismo' }).click()
   db.vis.pop()
 })
 
@@ -349,7 +388,7 @@ await passo('Visagismo: só finaliza com as 6 fotos e a autorização', async ()
   await abrir('Cliente Um')
   await dlg().getByLabel('Forma de pagamento').selectOption({ label: 'Pix' })
   await incluir().click()
-  await dlg().getByText(/falta: escolher o serviço do visagismo; fotos do visagismo \(antes: frente, antes: lado, antes: costas, depois: frente, depois: lado, depois: costas\)/).waitFor()
+  await dlg().getByText(/falta: escolher o serviço do visagismo\./).waitFor()
   assert.ok(await finalizar().isDisabled())
   await bloco().getByRole('button', { name: 'Barba', exact: true }).click()
   await bloco().getByLabel('Como é a barba').fill('Não deve ser salva')
@@ -359,14 +398,15 @@ await passo('Visagismo: só finaliza com as 6 fotos e a autorização', async ()
   await bloco().getByRole('button', { name: '2B Ondas em S' }).click()
   await bloco().getByRole('button', { name: 'Caspa' }).click()
   await bloco().getByLabel('Recomendação').fill('Laterais baixas e volume no topo')
+  await aceite('arquivamento', bloco()).click()
   for (const r of ['Antes: frente', 'Antes: lado', 'Antes: costas']) await bloco().getByLabel(r, { exact: true }).setInputFiles(imgs[r])
   await dlg().getByText(/fotos do visagismo \(depois: frente, depois: lado, depois: costas\)/).waitFor()
   for (const r of ['Depois: frente', 'Depois: lado', 'Depois: costas']) await bloco().getByLabel(r, { exact: true }).setInputFiles(imgs[r])
   assert.equal(await bloco().getByRole('region', { name: 'Projeto: Barba' }).count(), 0)
   await bloco().getByRole('region', { name: 'Projeto: Cabelo' }).getByRole('button', { name: 'Social' }).click()
-  await dlg().getByText(/falta: marcar a autorização/).waitFor()
+  await dlg().getByText(/falta: marcar a autorização das respostas de saúde/).waitFor()
   assert.ok(await finalizar().isDisabled())
-  await bloco().getByLabel(/foi informado e autorizou/).check()
+  await bloco().getByLabel(/autorizou guardar as respostas de saúde/).check()
   assert.ok(await finalizar().isEnabled())
   if (shots) { await page.setViewportSize({ width: 390, height: 8000 }); await page.waitForTimeout(200); await shot('comanda-visagismo', bloco()); await page.setViewportSize({ width: 390, height: 844 }) }
 })
@@ -450,8 +490,9 @@ await passo('Barbeiro da equipe: aba Visagismo só aparece quando o dono libera'
   await page.getByRole('link', { name: /Horários/ }).waitFor()
   assert.equal(await page.getByRole('link', { name: /Visagismo/ }).count(), 0)
   db.permissoes = { view_visagismo: true }
-  db.vis = [{ id: 'v9', client_id: 'c1', attended_on: dia, professional_name: 'Outro Profissional', project: { corte_tipo: ['Social'] }, diagnosis: { rosto: 'Oval', recomendacao: 'Volume no topo', saude: ['Alergia'], observacoes: 'Usar produto sem amônia' }, photos: {} }]
+  db.vis = [{ id: 'v9', client_id: 'c1', attended_on: dia, professional_name: 'Outro Profissional', project: { corte_tipo: ['Social'] }, diagnosis: { rosto: 'Oval', recomendacao: 'Volume no topo', saude: ['Alergia'], observacoes: 'Usar produto sem amônia' }, photos: {}, allow_archive: false, allow_promo: true }]
   await page.reload()
+  await page.locator('.appt', { hasText: 'Cliente Um' }).getByText('Divulgação das fotos: autorizou').waitFor()
   // no agendamento dele, o histórico feito por outro profissional
   await page.locator('.appt', { hasText: 'Cliente Um' }).getByRole('button', { name: 'Ver histórico de visagismo' }).click()
   await page.getByText('Com Outro Profissional').waitFor()

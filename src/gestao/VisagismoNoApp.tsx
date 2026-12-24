@@ -5,13 +5,13 @@ import './gestao.css'
 import { errorMessage, supabase } from '../lib/supabase'
 import { fmtPhone } from '../lib/format'
 import {
-  fotosQueFaltam, novoIdAvulso, respostas, resumosVisagismo, salvarVisagismo, ultimosVisagismos, type Diagnostico, type Visagismo,
+  fotosQueFaltam, imagensDe, novoIdAvulso, respostas, resumosVisagismo, salvarVisagismo, ultimosVisagismos, type Diagnostico, type Imagens, type Visagismo,
 } from '../lib/visagismo'
 import DossieVisagismo from '../lib/DossieVisagismo'
 import { contaDoCliente, gerarDossie, liberarDossie, type ContaDoCliente } from '../lib/dossie'
 import { projetoDoServico, type Projeto } from '../lib/projetoVisagismo'
 import ClientForm from '../pages/admin/ClientForm'
-import { CamposVisagismo, faltaAutorizar, type FotosNovas } from './Visagismo.tsx'
+import { CamposVisagismo, faltaAutorizarSaude, type FotosNovas } from './Visagismo.tsx'
 import { DateField, Field, br, options } from './ui.tsx'
 
 type Cliente = { id: string; name: string; phone: string | null }
@@ -22,7 +22,7 @@ type Ficha = {
   /** Chave do registro: o ID da comanda ou um ID avulso. Fica igual ao tentar salvar de novo, para não duplicar. */
   chave: string
   cliente: { id: string; appId?: string; nome: string } | null
-  data: string; profissional: string; diagnostico: Diagnostico; projeto: Projeto; fotos: FotosNovas; autorizado: boolean; mudou: boolean
+  data: string; profissional: string; diagnostico: Diagnostico; projeto: Projeto; fotos: FotosNovas; imagens: Imagens; saudeAutorizada: boolean; mudou: boolean
   aba: Aba
 }
 /** Ficha ainda não salva, por barbearia: ir para a agenda e voltar não perde as fotos. */
@@ -66,15 +66,15 @@ export default function VisagismoNoApp({ org, loja, profissionalId }: { org: str
     const doDia = lista.find((v) => v.client_id === atualizar.id && v.attended_on === atualizar.data), ultimo = lista.find((v) => v.client_id === atualizar.id)
     if (doDia) return abrir(doDia, 'diagnostico')
     abrir()
-    setFicha((f) => f && { ...f, cliente: { id: atualizar.id, appId: atualizar.id, nome: atualizar.nome }, data: atualizar.data, diagnostico: ultimo?.diagnosis ?? {} })
+    setFicha((f) => f && { ...f, cliente: { id: atualizar.id, appId: atualizar.id, nome: atualizar.nome }, data: atualizar.data, diagnostico: ultimo?.diagnosis ?? {}, imagens: imagensDe(ultimo ?? null) })
   }, [atualizar, lista]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const mudar = (p: Partial<Ficha>) => setFicha((f) => f && { ...f, ...p, mudou: true })
   function abrir(v?: Visagismo & { nome: string }, aba: Aba = !v ? 'diagnostico' : v.dossier_at ? 'dossie' : 'projeto') {
     setMsg(null); setErro(null); setBusca('')
     setFicha(v
-      ? { registro: v, chave: v.comanda_id, cliente: { id: v.mgmt_client_id, appId: v.client_id ?? undefined, nome: v.nome }, data: v.attended_on, profissional: v.professional_name ?? '', diagnostico: v.diagnosis, projeto: v.project, fotos: {}, autorizado: false, mudou: false, aba }
-      : { registro: null, chave: novoIdAvulso(), cliente: null, data: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), profissional: (profs.find((p) => p.id === profissionalId) ?? profs[0])?.display_name ?? '', diagnostico: {}, projeto: {}, fotos: {}, autorizado: false, mudou: false, aba })
+      ? { registro: v, chave: v.comanda_id, cliente: { id: v.mgmt_client_id, appId: v.client_id ?? undefined, nome: v.nome }, data: v.attended_on, profissional: v.professional_name ?? '', diagnostico: v.diagnosis, projeto: v.project, fotos: {}, imagens: imagensDe(v), saudeAutorizada: false, mudou: false, aba }
+      : { registro: null, chave: novoIdAvulso(), cliente: null, data: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), profissional: (profs.find((p) => p.id === profissionalId) ?? profs[0])?.display_name ?? '', diagnostico: {}, projeto: {}, fotos: {}, imagens: imagensDe(null), saudeAutorizada: false, mudou: false, aba })
     window.scrollTo(0, 0)
   }
   function fechar() {
@@ -82,38 +82,38 @@ export default function VisagismoNoApp({ org, loja, profissionalId }: { org: str
     setFicha(null); setErro(null); setBusca('')
     window.scrollTo(0, 0)
   }
-  const escolher = (c: { id: string; name: string }) => { mudar({ cliente: { id: c.id, appId: c.id, nome: c.name } }); setBusca('') }
+  const escolher = (c: { id: string; name: string }) => { mudar({ cliente: { id: c.id, appId: c.id, nome: c.name }, imagens: imagensDe(lista?.find((v) => v.client_id === c.id) ?? null) }); setBusca('') }
 
   const temFotoNova = !!ficha && Object.keys(ficha.fotos).length > 0
-  const pedirAutorizacao = !!ficha && faltaAutorizar(ficha.diagnostico, temFotoNova, ficha.registro)
+  const autorizarSaude = !!ficha && faltaAutorizarSaude(ficha.diagnostico, ficha.registro)
   const vazia = !!ficha && !ficha.registro && !temFotoNova && !respostas(ficha.diagnostico).length
-  const falta = !ficha ? '' : !ficha.cliente ? 'escolha o cliente' : !ficha.diagnostico.servico ? 'escolha o serviço (cabelo, cabelo e barba ou barba)' : vazia ? 'preencha um campo ou adicione uma foto' : pedirAutorizacao && !ficha.autorizado ? 'marque a autorização do cliente' : ''
+  const falta = !ficha ? '' : !ficha.cliente ? 'escolha o cliente' : !ficha.diagnostico.servico ? 'escolha o serviço (cabelo, cabelo e barba ou barba)' : vazia ? 'preencha um campo ou adicione uma foto' : autorizarSaude && !ficha.saudeAutorizada ? 'marque a autorização das respostas de saúde' : ''
 
   async function salvar(gerar = false) {
     if (!ficha?.cliente) return
     setSalvando(true); setErro(null); setMsg(null)
     try {
       let novo = ficha.registro
-      if (ficha.mudou || !novo) {
+      if (ficha.mudou || !novo || novo.allow_archive === null) {
         novo = await salvarVisagismo(org, {
           comandaId: ficha.chave, clienteId: ficha.cliente.id, clienteAppId: ficha.cliente.appId, data: ficha.data, profissional: ficha.profissional, diagnostico: ficha.diagnostico,
-          fotos: Object.fromEntries(Object.entries(ficha.fotos).map(([s, f]) => [s, f.blob])), autorizado: ficha.autorizado, projeto: ficha.projeto,
+          fotos: Object.fromEntries(Object.entries(ficha.fotos).map(([s, f]) => [s, f.blob])), imagens: ficha.imagens, saudeAutorizada: ficha.saudeAutorizada, projeto: ficha.projeto,
         })
       }
       rascunhos.delete(org) // vale mesmo se a pessoa já saiu desta tela
       for (const f of Object.values(ficha.fotos)) URL.revokeObjectURL(f.url)
-      setFicha({ ...ficha, registro: novo, diagnostico: novo.diagnosis, projeto: novo.project, fotos: {}, autorizado: false, mudou: false, aba: 'projeto' })
+      setFicha({ ...ficha, registro: novo, diagnostico: novo.diagnosis, projeto: novo.project, fotos: {}, imagens: imagensDe(novo), saudeAutorizada: false, mudou: false, aba: 'projeto' })
       if (gerar) {
         await gerarDossie(novo.id)
         setFicha((f) => f && { ...f, aba: 'dossie', registro: { ...f.registro!, dossier_at: f.registro!.dossier_at ?? new Date().toISOString() } })
-      } else setMsg(ficha.aba === 'diagnostico' ? 'Diagnóstico salvo. Depois do atendimento, tire as fotos do depois e preencha o projeto. Pode sair: ele fica na lista.' : 'Projeto salvo.')
+      } else setMsg(ficha.aba === 'diagnostico' ? 'Diagnóstico salvo. Depois do atendimento, abra o projeto para completar. Pode sair: ele fica na lista.' : 'Projeto salvo.')
       window.scrollTo(0, 0)
       await carregar()
     } catch (e) { setErro(errorMessage(e)) }
     setSalvando(false)
   }
 
-  const faltaPdf = ficha ? [...fotosQueFaltam(ficha.fotos, ficha.registro?.photos ?? {}), ...(Object.keys(projetoDoServico(ficha.projeto, ficha.diagnostico.servico)).length ? [] : ['ficha do projeto'])] : []
+  const faltaPdf = ficha ? [...fotosQueFaltam(ficha.imagens, ficha.fotos, ficha.registro?.photos ?? {}), ...(Object.keys(projetoDoServico(ficha.projeto, ficha.diagnostico.servico)).length ? [] : ['ficha do projeto'])] : []
   const termo = busca.trim().toLowerCase(), numeros = termo.replace(/\D/g, '')
   if (!ficha) {
     const achados = (lista ?? []).filter((v) => v.nome.toLowerCase().includes(termo))
@@ -128,7 +128,7 @@ export default function VisagismoNoApp({ org, loja, profissionalId }: { org: str
         {lista && !achados.length && <p className="muted small">{lista.length ? 'Nenhum registro encontrado.' : 'Nenhum visagismo registrado ainda.'}</p>}
         <div className="list">
           {achados.slice(0, 50).map((v) => {
-            const semFoto = fotosQueFaltam(v.photos), falta = [...semFoto, ...(Object.keys(v.project).length ? [] : ['ficha do projeto'])]
+            const semFoto = fotosQueFaltam(imagensDe(v), v.photos), falta = [...semFoto, ...(Object.keys(v.project).length ? [] : ['ficha do projeto'])]
             return (
               <button key={v.id} type="button" className="card row selectable" style={{ textAlign: 'left' }} onClick={() => abrir(v)}>
                 <div style={{ flex: 1 }}><strong>{v.nome}</strong><div className="muted small">{br(v.attended_on)}{v.professional_name ? ` · ${v.professional_name}` : ''}{falta.length ? <><br />Falta: {falta.join(', ')}</> : ''}</div></div>
@@ -175,8 +175,8 @@ export default function VisagismoNoApp({ org, loja, profissionalId }: { org: str
         <CamposVisagismo parte={ficha.aba === 'projeto' ? 'projeto' : 'diagnostico'} projeto={ficha.projeto} mudarProjeto={(p) => setFicha((f) => f && { ...f, mudou: true, projeto: { ...f.projeto, ...p } })} diagnostico={ficha.diagnostico} mudarDiagnostico={(p) => setFicha((f) => f && { ...f, mudou: true, diagnostico: { ...f.diagnostico, ...p } })}
           novas={ficha.fotos} salvas={ficha.registro?.photos ?? {}} falhou={setErro}
           porFoto={(slot, blob) => setFicha((f) => f && { ...f, mudou: true, fotos: { ...f.fotos, [slot]: { blob, url: URL.createObjectURL(blob) } } })}
-          pedirAutorizacao={pedirAutorizacao} autorizado={ficha.autorizado} autorizar={(autorizado) => mudar({ autorizado })}>
-          <p className="g-sub">{ficha.aba === 'projeto' ? 'O PDF junta o diagnóstico, o projeto e as fotos. ' : 'O projeto e as fotos do depois ficam para depois do atendimento. '}Guardar aqui não autoriza publicar as fotos.</p>
+          imagens={ficha.imagens} escolherImagens={(imagens) => mudar({ imagens })} autorizarSaude={autorizarSaude} saudeAutorizada={ficha.saudeAutorizada} marcarSaude={(saudeAutorizada) => mudar({ saudeAutorizada })}>
+          <p className="g-sub">{ficha.aba === 'projeto' ? 'O PDF junta o diagnóstico, o projeto e as fotos autorizadas.' : 'O projeto fica para depois do atendimento.'}</p>
         </CamposVisagismo>
       </div>
       {erro && <p className="alert" role="alert">{erro}</p>}

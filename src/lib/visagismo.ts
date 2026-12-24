@@ -94,18 +94,29 @@ export type Slot = (typeof FOTOS_E_TERMO)[number][0]
 export type Visagismo = {
   id: string; comanda_id: string; mgmt_client_id: string; client_id: string | null; attended_on: string; professional_name: string | null
   diagnosis: Diagnostico; photos: Partial<Record<Slot, string>>; photo_consent_at: string | null; health_consent_at: string | null
+  allow_archive: boolean | null; allow_promo: boolean | null
   project: Projeto; dossier_at: string | null
 }
 export type VisagismoResumo = {
   id: string; client_id: string; client_name: string; attended_on: string; professional_name: string | null
-  face_shape: string | null; recommendation: string | null; result_path: string | null; has_dossier: boolean
+  face_shape: string | null; recommendation: string | null; result_path: string | null; has_dossier: boolean; allow_archive: boolean; allow_promo: boolean
 }
 
 const BUCKET = 'visagismo'
-const COLUNAS = 'id, comanda_id, mgmt_client_id, client_id, attended_on, professional_name, diagnosis, photos, photo_consent_at, health_consent_at, project, dossier_at'
+const COLUNAS = 'id, comanda_id, mgmt_client_id, client_id, attended_on, professional_name, diagnosis, photos, photo_consent_at, health_consent_at, allow_archive, allow_promo, project, dossier_at'
 
-/** Rótulos das fotos que ainda faltam. */
-export const fotosQueFaltam = (...tem: Partial<Record<Slot, unknown>>[]) => FOTOS.filter(([s]) => !tem.some((t) => t[s])).map(([, r]) => r.toLowerCase())
+/** O que o cliente aceitou. Sem marcar, vale como não. As imagens de divulgação são outras, que não ficam no app. */
+export type Imagens = { arquivo: boolean; divulgacao: boolean }
+export const imagensDe = (v: Pick<Visagismo, 'allow_archive' | 'allow_promo'> & { photo_consent_at?: string | null } | null): Imagens =>
+  ({ arquivo: v?.allow_archive ?? !!v?.photo_consent_at, divulgacao: !!v?.allow_promo })
+export const ESCOLHAS = [
+  ['arquivo', 'Arquivamento das fotos', 'Frente, lado e costas, antes e depois do atendimento. Ficam no cadastro e no dossiê e não são usadas para divulgação.'],
+  ['divulgacao', 'Divulgação das fotos', 'Outras fotos e vídeos, para as redes sociais e os materiais de divulgação da barbearia. Não ficam guardados aqui.'],
+] as const
+export const respostasImagens = (i: Imagens) => ESCOLHAS.map(([k, rot]): [string, string] => [rot, i[k] ? 'Autorizou' : 'Não autorizou'])
+
+/** O que falta nas fotos. Quem não autorizou o arquivo segue sem elas. */
+export const fotosQueFaltam = (i: Imagens, ...tem: Partial<Record<Slot, unknown>>[]) => !i.arquivo ? [] : FOTOS.filter(([s]) => !tem.some((t) => t[s])).map(([, r]) => r.toLowerCase())
 
 export async function visagismoDaComanda(org: string, comandaId: string): Promise<Visagismo | null> {
   const { data, error } = await supabase.from('visagismo').select(COLUNAS).eq('organization_id', org).eq('comanda_id', comandaId).limit(1)
@@ -155,22 +166,27 @@ export const novoIdAvulso = () => 'avulso-' + crypto.randomUUID()
 /** Envia as fotos novas e grava o registro da comanda ou avulso (o mesmo, se já existir). */
 export async function salvarVisagismo(org: string, p: {
   comandaId: string; clienteId: string; clienteAppId?: string; data: string; profissional: string
-  diagnostico: Diagnostico; fotos: Partial<Record<Slot, Blob>>; autorizado: boolean; projeto?: Projeto
+  diagnostico: Diagnostico; fotos: Partial<Record<Slot, Blob>>; imagens: Imagens; saudeAutorizada: boolean; projeto?: Projeto
 }): Promise<Visagismo> {
   const enviadas: Partial<Record<Slot, string>> = {}
   let salvo = ''
   // As fotos trocadas saem do que está gravado agora, não do que a tela tinha: vale também ao tentar de novo.
-  const antes = Object.keys(p.fotos).length ? await visagismoDaComanda(org, p.comandaId) : null
+  const guarda = p.imagens.arquivo, fotos = (Object.entries(p.fotos) as [Slot, Blob][]).filter(([s]) => guarda || s === 'termo')
+  const antes = fotos.length || !guarda ? await visagismoDaComanda(org, p.comandaId) : null
+  // Sem a autorização de arquivo, as fotos já salvas são apagadas antes: se falhar, nada muda e dá para tentar de novo.
+  const tirar = guarda ? [] : FOTOS.map(([s]) => s).filter((s) => antes?.photos[s])
+  await apagarArquivos(tirar.map((s) => antes!.photos[s]!))
   try {
-    for (const [slot, blob] of Object.entries(p.fotos) as [Slot, Blob][]) {
+    for (const [slot, blob] of fotos) {
       const path = `${org}/${crypto.randomUUID()}.jpg`
       const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '0', upsert: false })
       if (error) throw error
       enviadas[slot] = path
     }
-    const { data: id, error } = await supabase.rpc('save_visagismo_v1', {
+    const { data: id, error } = await supabase.rpc('save_visagismo_v2', {
       p_organization_id: org, p_comanda_id: p.comandaId, p_mgmt_client_id: p.clienteId, p_client_id: p.clienteAppId ?? null, p_attended_on: p.data,
-      p_professional_name: p.profissional, p_diagnosis: soDoServico(p.diagnostico), p_photos: enviadas, p_photo_consent: p.autorizado,
+      p_professional_name: p.profissional, p_diagnosis: soDoServico(p.diagnostico), p_photos: { ...Object.fromEntries(tirar.map((s) => [s, null])), ...enviadas },
+      p_allow_archive: p.imagens.arquivo, p_allow_promo: p.imagens.divulgacao, p_health_consent: p.saudeAutorizada,
     })
     if (error) throw error
     salvo = id as string
@@ -209,7 +225,7 @@ export async function exportarVisagismo(cliente: string, lista: Visagismo[]) {
   for (const [i, v] of lista.entries()) {
     const pasta = `${v.attended_on}-${i + 1}/`
     arquivos[pasta + 'diagnostico.txt'] = strToU8(['\ufeffVisagismo', `Cliente: ${cliente}`, `Data: ${dataBR(v.attended_on)}`, `Profissional: ${v.professional_name ?? '-'}`, '',
-      ...respostas(v.diagnosis).map(([rot, t]) => `${rot}: ${t}`),
+      ...[...respostas(v.diagnosis), ...respostasImagens(imagensDe(v))].map(([rot, t]) => `${rot}: ${t}`),
       ...PARTES.flatMap(([parte, titulo]) => { const r = respostasProjeto(v.project, v.diagnosis.servico, parte); return r.length ? ['', `Projeto, ${titulo.toLowerCase()}`, ...r.map(([rot, t]) => `${rot}: ${t}`)] : [] })].join('\r\n'))
     for (const [slot, rot] of FOTOS_E_TERMO) {
       const path = v.photos[slot]
