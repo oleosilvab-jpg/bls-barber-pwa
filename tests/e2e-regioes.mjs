@@ -130,7 +130,7 @@ await passo('Na agenda, a região vem do cadastro do cliente e o valor muda', as
   assert.equal(pedidos[0][0], 'create_manual_appointment_v3'); assert.equal(pedidos[0][1].p_area_id, 'r2')
   await dlg().getByText(/Cidade Penha: \+ R\$\s20,00 já no valor/).waitFor()
 })
-await passo('Cidade preenchida depois de marcar: a janela do horário oferece o ajuste e o valor muda', async () => {
+await passo('Cidade preenchida depois de marcar: o botão aplica o ajuste, o valor muda e o botão some', async () => {
   const comAjuste = { items: db.appts[0].items, area_adjustment: db.appts[0].area_adjustment }
   Object.assign(db.appts[0], { items: null, area_adjustment: null, clients: { name: 'Cliente da Penha', phone: '47988880000', neighborhood: null, city: 'penha' } })
   aplicar = () => Object.assign(db.appts[0], comAjuste)
@@ -138,13 +138,14 @@ await passo('Cidade preenchida depois de marcar: a janela do horário oferece o 
   await page.getByRole('button', { name: 'Próximo dia' }).click()
   await page.locator('.slot-appt', { hasText: 'Cliente da Penha' }).click()
   await dlg().getByText(/R\$\s100,00/).first().waitFor()
-  await dlg().getByText(/está com o preço normal/).waitFor()
+  const aplicarAjuste = dlg().getByRole('button', { name: /^Aplicar/ })
+  await aplicarAjuste.waitFor()
+  assert.equal(await dlg().getByLabel('Cidade do atendimento').count(), 0)
   await shot('6-aplicar')
   await dlg().getByRole('button', { name: /Aplicar \+ R\$\s20,00/ }).click()
   await dlg().getByText(/Cidade Penha: \+ R\$\s20,00 já no valor/).waitFor()
   assert.deepEqual(regioesMudadas, [{ p_appointment_id: 'n1', p_area_id: 'r2' }])
-  assert.equal(await dlg().getByLabel('Cidade do atendimento').inputValue(), 'r2')
-  assert.equal(await dlg().getByText(/está com o preço normal/).count(), 0)
+  assert.equal(await aplicarAjuste.count(), 0)
   await shot('7-aplicado')
 })
 await passo('A comanda abre com o valor da região', async () => {
