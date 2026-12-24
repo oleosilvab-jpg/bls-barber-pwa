@@ -416,7 +416,7 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
 
         {regioes.length > 0 && client && !client.city?.trim() && (
           <div className="note stack tight">
-            <span>{client.name} está sem cidade no cadastro. Preencha para o preço seguir a região.</span>
+            <span>{client.name} está sem cidade no cadastro. Preencha para o valor sair certo.</span>
             <button type="button" className="btn small" onClick={abrirCadastro}>Preencher cidade</button>
           </div>
         )}
