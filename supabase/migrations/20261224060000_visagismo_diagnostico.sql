@@ -17,7 +17,7 @@ begin
     raise exception 'Cliente não encontrado nesta barbearia.';
   end if;
   if exists (select 1 from jsonb_each(coalesce(p_diagnosis, '{}'::jsonb)) e where not coalesce(case jsonb_typeof(e.value)
-      when 'string' then length(e.value #>> '{}') <= 1000 and e.key in ('rosto', 'cabelo', 'cabelo_tipo', 'barba', 'gosta', 'nao_gosta', 'objetivo', 'imagem',
+      when 'string' then length(e.value #>> '{}') <= 1000 and e.key in ('servico', 'rosto', 'cabelo', 'cabelo_tipo', 'cabelo_cor', 'cabelo_brancos', 'barba', 'barba_cor', 'barba_brancos', 'gosta', 'nao_gosta', 'objetivo', 'imagem',
         'atividade', 'arruma', 'tempo_arrumar', 'saude_detalhes', 'invest_tempo', 'invest_retorno', 'invest_dinheiro', 'recomendacao', 'observacoes')
       when 'array' then e.key in ('caracteristicas', 'vestimenta', 'usa', 'saude') and jsonb_array_length(e.value) <= 20
         and not exists (select 1 from jsonb_array_elements(e.value) x where jsonb_typeof(x.value) <> 'string' or length(x.value #>> '{}') > 60)

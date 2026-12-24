@@ -61,6 +61,7 @@ export function useVisagismo(orgId: string | undefined, d: Dados, form: FormComa
     if (!atual) falta.push('carregar o visagismo')
     else if (atual.erro) falta.push('carregar o visagismo (toque em Tentar de novo)')
     else {
+      if (!diagnostico.servico) falta.push('escolher o serviço do visagismo')
       const semFoto = fotosQueFaltam(rasc.fotos, registro?.photos ?? {})
       if (semFoto.length) falta.push(`fotos do visagismo (${semFoto.join(', ')})`)
       if (precisaAutorizar && !rasc.autorizado) falta.push('marcar a autorização do cliente')

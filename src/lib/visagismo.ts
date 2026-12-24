@@ -6,9 +6,10 @@ import { supabase } from './supabase'
 
 /** Respostas do diagnóstico, na ordem em que aparecem na ficha. */
 export const CAMPOS = [
-  ['rosto', 'Formato do rosto'], ['cabelo_tipo', 'Tipo de cabelo'], ['cabelo', 'Cabelo'], ['barba', 'Barba'], ['gosta', 'Gosta'], ['nao_gosta', 'Não gosta'],
+  ['servico', 'Serviço'], ['rosto', 'Formato do rosto'], ['cabelo_tipo', 'Tipo de cabelo'], ['cabelo_cor', 'Cor do cabelo'], ['cabelo_brancos', 'Fios brancos no cabelo'], ['cabelo', 'Cabelo'],
+  ['barba', 'Barba'], ['barba_cor', 'Cor da barba'], ['barba_brancos', 'Fios brancos na barba'], ['gosta', 'Gosta'], ['nao_gosta', 'Não gosta'],
   ['imagem', 'Imagem que quer passar'], ['caracteristicas', 'Características'], ['objetivo', 'Sobre a imagem'], ['vestimenta', 'Como se veste'], ['atividade', 'Atividade física'],
-  ['arruma', 'Costuma arrumar'], ['usa', 'O que usa'], ['tempo_arrumar', 'Tempo para arrumar'], ['saude', 'Saúde do cabelo e do couro cabeludo'], ['saude_detalhes', 'Detalhes da saúde'],
+  ['arruma', 'Costuma arrumar'], ['usa', 'O que usa'], ['tempo_arrumar', 'Tempo para arrumar'], ['saude', 'Saúde'], ['saude_detalhes', 'Detalhes da saúde'],
   ['invest_tempo', 'Tempo por dia que quer investir'], ['invest_retorno', 'Volta à barbearia'], ['invest_dinheiro', 'Dinheiro no projeto'],
   ['recomendacao', 'Recomendação'], ['observacoes', 'Observações'],
 ] as const
@@ -16,11 +17,18 @@ export type CampoLista = 'caracteristicas' | 'vestimenta' | 'usa' | 'saude'
 export type CampoTexto = Exclude<(typeof CAMPOS)[number][0], CampoLista>
 export type Diagnostico = Partial<Record<CampoTexto, string> & Record<CampoLista, string[]>>
 
+export const SERVICOS = ['Cabelo', 'Cabelo e barba', 'Barba']
 export const ROSTOS = ['Oval', 'Redondo', 'Quadrado', 'Retangular', 'Triangular', 'Triângulo invertido', 'Losango']
 export const CABELOS = [
   ['Liso', ['Bem liso e fino', 'Liso com algum volume', 'Liso e grosso']], ['Ondulado', ['Ondas leves', 'Ondas em S', 'Ondas marcadas']],
   ['Cacheado', ['Cachos largos', 'Cachos médios', 'Cachos fechados']], ['Crespo', ['Crespo em molas', 'Crespo em Z', 'Crespo bem fechado']],
 ] as const
+/** Altura de tom, na numeração padrão das tinturas, com a cor do desenho. Os fios brancos ficam à parte: a pessoa pode ter as duas coisas. */
+export const CORES = [
+  ['1.0 Preto', '#17130f'], ['2.0 Castanho escuríssimo', '#2a1c14'], ['3.0 Castanho escuro', '#3b261a'], ['4.0 Castanho médio', '#533524'],
+  ['5.0 Castanho claro', '#74502f'], ['6.0 Loiro escuro', '#94703f'], ['7.0 Loiro médio', '#b38f55'], ['8.0 Loiro claro', '#d3b47a'],
+] as const
+export const BRANCOS = ['25%', '50%', '75%', '100%']
 /** Posições da régua, da mais disponível à mais austera, e as características de cada grupo. */
 export const IMAGENS = ['Muito disponível', 'Disponível', 'Médio', 'Austero', 'Muito austero']
 const CARACTERISTICAS = [
@@ -33,13 +41,35 @@ export const NADA_NA_SAUDE = 'Nada a relatar'
 export const OPCOES = {
   vestimenta: ['Social', 'Esporte fino', 'Casual', 'Despojado', 'Camiseta', 'Roupa esportiva', 'Uniforme de trabalho'],
   atividade: ['Sedentário', 'Pratica pouco (1 a 2 vezes por semana)', 'Pratica com frequência (3 ou mais)', 'Atleta'],
-  arruma: ['Só o cabelo', 'Só a barba', 'Os dois', 'Não arruma'],
-  usa: ['Secador', 'Escova ou pente', 'Pomada', 'Gel', 'Óleo de barba', 'Chapinha', 'Nada'],
   tempo_arrumar: ['Até 5 minutos', '5 a 10 minutos', '10 a 20 minutos', 'Mais de 20 minutos'],
-  saude: [NADA_NA_SAUDE, 'Caspa', 'Irritação ou coceira', 'Oleosidade', 'Ressecamento', 'Queda', 'Falhas', 'Calvície', 'Alergia', 'Procedimento químico'],
   invest_tempo: ['Quase nada', 'Até 10 minutos', 'Mais de 10 minutos'],
   invest_retorno: ['Toda semana', 'A cada 15 dias', 'Uma vez por mês'],
+}
+const SAUDE = [NADA_NA_SAUDE, 'Caspa', 'Irritação ou coceira', 'Oleosidade', 'Ressecamento', 'Queda', 'Falhas', 'Calvície', 'Alergia', 'Procedimento químico']
+/** Opções que mudam com o serviço escolhido no começo do diagnóstico. */
+const DO_CABELO = {
+  arruma: ['Sim', 'Não'], usa: ['Secador', 'Escova ou pente', 'Pomada', 'Gel', 'Chapinha', 'Nada'], saude: SAUDE,
   invest_dinheiro: ['Só o corte', 'Corte e produtos', 'Projeto completo'],
+}
+const DA_BARBA: typeof DO_CABELO = {
+  arruma: ['Sim', 'Não'], usa: ['Secador', 'Escova ou pente', 'Óleo de barba', 'Nada'], saude: SAUDE.filter((x) => x !== 'Queda' && x !== 'Calvície'),
+  invest_dinheiro: ['Só a barba', 'Barba e produtos', 'Projeto completo'],
+}
+const DOS_DOIS: typeof DO_CABELO = {
+  arruma: ['Só o cabelo', 'Só a barba', 'Os dois', 'Não arruma'], usa: ['Secador', 'Escova ou pente', 'Pomada', 'Gel', 'Óleo de barba', 'Chapinha', 'Nada'], saude: SAUDE,
+  invest_dinheiro: ['Só corte e barba', 'Corte, barba e produtos', 'Projeto completo'],
+}
+export const opcoesDoServico = (servico: string | undefined) => servico === 'Cabelo' ? DO_CABELO : servico === 'Barba' ? DA_BARBA : DOS_DOIS
+
+/** Tira as respostas que não valem para o serviço escolhido: na tela elas somem, mas voltam se a pessoa trocar de novo antes de salvar. */
+export function soDoServico(d: Diagnostico): Diagnostico {
+  if (!d.servico) return d
+  const r: Diagnostico = { ...d }, op = opcoesDoServico(d.servico)
+  if (d.servico === 'Cabelo') { delete r.barba; delete r.barba_cor; delete r.barba_brancos }
+  if (d.servico === 'Barba') { delete r.cabelo_tipo; delete r.cabelo_cor; delete r.cabelo_brancos; delete r.cabelo }
+  for (const k of ['arruma', 'invest_dinheiro'] as const) if (r[k] && !op[k].includes(r[k])) delete r[k]
+  for (const k of ['usa', 'saude'] as const) if (r[k]) r[k] = r[k].filter((x) => op[k].includes(x))
+  return r
 }
 
 const descricaoCabelo = (t: string) => { const c = CABELOS[Number(t[0]) - 1]; return c ? `${t} · ${c[1]['ABC'.indexOf(t[1])] ?? c[0]}` : t }
@@ -51,7 +81,7 @@ export function respostas(d: Diagnostico): [string, string][] {
   })
 }
 /** Saúde é dado sensível: guardar estas respostas pede a autorização do cliente. */
-export const temSaude = (d: Diagnostico) => !!d.saude?.length || !!d.saude_detalhes?.trim()
+export const temSaude = (d: Diagnostico) => !!soDoServico(d).saude?.length || !!d.saude_detalhes?.trim()
 
 /** Fotos da ficha, todas obrigatórias para finalizar a comanda com visagismo. */
 export const FOTOS = [['antes1', 'Antes: frente'], ['antes2', 'Antes: lado'], ['antes3', 'Antes: costas'], ['resultado', 'Resultado']] as const
@@ -131,7 +161,7 @@ export async function salvarVisagismo(org: string, p: {
     }
     const { error } = await supabase.rpc('save_visagismo_v1', {
       p_organization_id: org, p_comanda_id: p.comandaId, p_mgmt_client_id: p.clienteId, p_client_id: p.clienteAppId ?? null, p_attended_on: p.data,
-      p_professional_name: p.profissional, p_diagnosis: p.diagnostico, p_photos: enviadas, p_photo_consent: p.autorizado,
+      p_professional_name: p.profissional, p_diagnosis: soDoServico(p.diagnostico), p_photos: enviadas, p_photo_consent: p.autorizado,
     })
     if (error) throw error
   } catch (e) {

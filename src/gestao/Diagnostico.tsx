@@ -1,6 +1,6 @@
 // Perguntas do diagnóstico de visagismo, com seleção por toque.
 import type { ReactNode } from 'react'
-import { CABELOS, IMAGENS, NADA_NA_SAUDE, OPCOES, ROSTOS, caracteristicasDe, type CampoLista, type CampoTexto, type Diagnostico } from '../lib/visagismo'
+import { BRANCOS, CABELOS, CORES, IMAGENS, NADA_NA_SAUDE, OPCOES, ROSTOS, SERVICOS, caracteristicasDe, opcoesDoServico, type CampoLista, type CampoTexto, type Diagnostico } from '../lib/visagismo'
 import { Field } from './ui.tsx'
 
 const CONTORNOS: Record<string, string> = {
@@ -28,8 +28,8 @@ export type MudarDiagnostico = (p: Diagnostico) => void
 
 export function PerguntasDiagnostico({ d, mudar }: { d: Diagnostico; mudar: MudarDiagnostico }) {
   /** Tocar de novo na opção marcada desmarca. */
-  const uma = (k: CampoTexto & keyof typeof OPCOES) => (
-    <div className="g-chips">{OPCOES[k].map((o) => <Opcao key={o} on={d[k] === o} escolher={() => mudar({ [k]: d[k] === o ? '' : o })}>{o}</Opcao>)}</div>
+  const uma = (k: CampoTexto, opcoes: string[]) => (
+    <div className="g-chips">{opcoes.map((o) => <Opcao key={o} on={d[k] === o} escolher={() => mudar({ [k]: d[k] === o ? '' : o })}>{o}</Opcao>)}</div>
   )
   const varias = (k: CampoLista, opcoes: string[], max = 20, so?: string) => {
     const tem = d[k] ?? []
@@ -46,6 +46,16 @@ export function PerguntasDiagnostico({ d, mudar }: { d: Diagnostico; mudar: Muda
       ? <textarea rows={linhas} maxLength={1000} value={d[k] ?? ''} onChange={(e) => mudar({ [k]: e.target.value })} />
       : <input maxLength={1000} value={d[k] ?? ''} onChange={(e) => mudar({ [k]: e.target.value })} />}</Field>
   )
+  const cor = (parte: 'cabelo' | 'barba') => {
+    const c = `${parte}_cor` as const
+    return (
+      <>
+        <div className="g-figuras g-fig4 g-cores">{CORES.map(([nome, hex]) => <Opcao key={nome} on={d[c] === nome} escolher={() => mudar({ [c]: d[c] === nome ? '' : nome })}><i style={{ background: hex }} aria-hidden="true" /><b>{nome.slice(0, 3)}</b>{nome.slice(4)}</Opcao>)}</div>
+        <p className="g-sub">Fios brancos (grisalho), se tiver</p>
+        <div role="group" aria-label={parte === 'cabelo' ? 'Fios brancos no cabelo' : 'Fios brancos na barba'}>{uma(`${parte}_brancos`, BRANCOS)}</div>
+      </>
+    )
+  }
   const n = Number(d.cabelo_tipo?.[0] ?? 0), letra = d.cabelo_tipo?.[1] ?? ''
   const mudarImagem = (imagem: string) => {
     if (imagem === d.imagem) return
@@ -54,19 +64,30 @@ export function PerguntasDiagnostico({ d, mudar }: { d: Diagnostico; mudar: Muda
   }
   const naRegua = (e: { currentTarget: HTMLInputElement }) => mudarImagem(IMAGENS[Number(e.currentTarget.value)])
 
+  const servico = (
+    <Bloco titulo="Qual é o serviço?" dica={d.servico ? undefined : 'Escolha para abrir as perguntas certas.'}>
+      <div className="g-figuras g-fig3">{SERVICOS.map((s) => <Opcao key={s} on={d.servico === s} escolher={() => mudar({ servico: s })}>{s}</Opcao>)}</div>
+    </Bloco>
+  )
+  if (!d.servico) return servico
+  const op = opcoesDoServico(d.servico), cabelo = d.servico !== 'Barba', barba = d.servico !== 'Cabelo'
+  const onde = cabelo && barba ? 'no cabelo ou na barba' : cabelo ? 'no cabelo' : 'na barba'
+
   return (
     <>
+      {servico}
       <Bloco titulo="Formato do rosto">
         <div className="g-figuras">{ROSTOS.map((r) => <Opcao key={r} on={d.rosto === r} escolher={() => mudar({ rosto: d.rosto === r ? '' : r })}><Desenho d={CONTORNOS[r]} box="0 0 60 72" />{r}</Opcao>)}</div>
       </Bloco>
-      <Bloco titulo="Tipo de cabelo" dica="Primeiro o número, depois a letra.">
+      {cabelo && <Bloco titulo="Tipo de cabelo" dica="Primeiro o número, depois a letra.">
         <div className="g-figuras g-fig4">{CABELOS.map(([nome], i) => <Opcao key={nome} on={n === i + 1} escolher={() => mudar({ cabelo_tipo: n === i + 1 ? '' : `${i + 1}${letra}` })}><b>{i + 1}</b>{nome}</Opcao>)}</div>
         {n > 0 && <div className="g-figuras g-fig3">{CABELOS[n - 1][1].map((nome, i) => <Opcao key={nome} on={letra === 'ABC'[i]} escolher={() => mudar({ cabelo_tipo: `${n}${'ABC'[i]}` })}><Desenho d={fios(n - 1, i)} box="0 0 60 60" /><b>{n}{'ABC'[i]}</b>{nome}</Opcao>)}</div>}
-      </Bloco>
-      <Bloco titulo="Barba e preferências">
-        {texto('barba', 'Barba')}
-        {texto('gosta', 'O que gosta no cabelo ou na barba', 2)}
-        {texto('nao_gosta', 'O que não gosta no cabelo ou na barba', 2)}
+      </Bloco>}
+      {cabelo && <Bloco titulo="Cor do cabelo">{cor('cabelo')}</Bloco>}
+      {barba && <Bloco titulo="Barba">{texto('barba', 'Como é a barba')}<p className="g-sub">Cor da barba</p>{cor('barba')}</Bloco>}
+      <Bloco titulo="Preferências">
+        {texto('gosta', `O que gosta ${onde}`, 2)}
+        {texto('nao_gosta', `O que não gosta ${onde}`, 2)}
       </Bloco>
       <Bloco titulo="Qual imagem quer passar?" dica={d.imagem ? undefined : 'Arraste ou toque na régua para escolher.'}>
         {d.imagem && <b className="g-imagem">{d.imagem}</b>}
@@ -77,20 +98,20 @@ export function PerguntasDiagnostico({ d, mudar }: { d: Diagnostico; mudar: Muda
         {d.imagem && <><p className="g-sub">Características (até 4)</p>{varias('caracteristicas', caracteristicasDe(d.imagem), 4)}</>}
       </Bloco>
       <Bloco titulo="Como costuma se vestir" dica="Pode marcar mais de uma.">{varias('vestimenta', OPCOES.vestimenta)}</Bloco>
-      <Bloco titulo="Atividade física">{uma('atividade')}</Bloco>
-      <Bloco titulo="Rotina com o cabelo e a barba">
-        <p className="g-sub">Costuma arrumar</p>{uma('arruma')}
-        <p className="g-sub">O que usa</p>{varias('usa', OPCOES.usa, 20, 'Nada')}
-        <p className="g-sub">Tempo que leva</p>{uma('tempo_arrumar')}
+      <Bloco titulo="Atividade física">{uma('atividade', OPCOES.atividade)}</Bloco>
+      <Bloco titulo={`Rotina com ${cabelo && barba ? 'o cabelo e a barba' : cabelo ? 'o cabelo' : 'a barba'}`}>
+        <p className="g-sub">Costuma arrumar</p>{uma('arruma', op.arruma)}
+        <p className="g-sub">O que usa</p>{varias('usa', op.usa, 20, 'Nada')}
+        <p className="g-sub">Tempo que leva</p>{uma('tempo_arrumar', OPCOES.tempo_arrumar)}
       </Bloco>
-      <Bloco titulo="Saúde do cabelo e do couro cabeludo" dica="Opcional. Só entra com a autorização do cliente.">
-        {varias('saude', OPCOES.saude, 20, NADA_NA_SAUDE)}
+      <Bloco titulo={cabelo && barba ? 'Saúde do cabelo, da barba e da pele' : cabelo ? 'Saúde do cabelo e do couro cabeludo' : 'Saúde da barba e da pele'} dica="Opcional. Só entra com a autorização do cliente.">
+        {varias('saude', op.saude, 20, NADA_NA_SAUDE)}
         {texto('saude_detalhes', 'Detalhes (qual alergia, qual química e quando)')}
       </Bloco>
       <Bloco titulo="Disposição para investir">
-        <p className="g-sub">Tempo por dia para arrumar</p>{uma('invest_tempo')}
-        <p className="g-sub">Volta à barbearia</p>{uma('invest_retorno')}
-        <p className="g-sub">Dinheiro no projeto</p>{uma('invest_dinheiro')}
+        <p className="g-sub">Tempo por dia para arrumar</p>{uma('invest_tempo', OPCOES.invest_tempo)}
+        <p className="g-sub">Volta à barbearia</p>{uma('invest_retorno', OPCOES.invest_retorno)}
+        <p className="g-sub">Dinheiro no projeto</p>{uma('invest_dinheiro', op.invest_dinheiro)}
       </Bloco>
     </>
   )

@@ -81,7 +81,7 @@ export default function VisagismoNoApp({ org, profissionalId }: { org: string; p
   const temFotoNova = !!ficha && Object.keys(ficha.fotos).length > 0
   const pedirAutorizacao = !!ficha && faltaAutorizar(ficha.diagnostico, temFotoNova, ficha.registro)
   const vazia = !!ficha && !ficha.registro && !temFotoNova && !respostas(ficha.diagnostico).length
-  const falta = !ficha ? '' : !ficha.cliente ? 'escolha o cliente' : vazia ? 'preencha um campo ou adicione uma foto' : pedirAutorizacao && !ficha.autorizado ? 'marque a autorização do cliente' : ''
+  const falta = !ficha ? '' : !ficha.cliente ? 'escolha o cliente' : !ficha.diagnostico.servico ? 'escolha o serviço (cabelo, cabelo e barba ou barba)' : vazia ? 'preencha um campo ou adicione uma foto' : pedirAutorizacao && !ficha.autorizado ? 'marque a autorização do cliente' : ''
 
   async function salvar() {
     if (!ficha?.cliente) return

@@ -77,9 +77,9 @@ begin
   begin perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"usa":[{"a":1}]}'); n := n + 1; exception when others then null; end;
   begin perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"saude":"Caspa"}', '{}', true); n := n + 1; exception when others then null; end;
   begin perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"rosto":null}'); n := n + 1; exception when others then null; end;
-  perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"cabelo_tipo":"2B","gosta":" Volume ","imagem":"Austero","caracteristicas":["Seriedade"],"usa":[],"saude":["Caspa","Ressecamento"]}', '{}', true);
+  perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"servico":"Cabelo","cabelo_tipo":"2B","cabelo_cor":"5.0 Castanho claro","cabelo_brancos":"25%","gosta":" Volume ","imagem":"Austero","caracteristicas":["Seriedade"],"usa":[],"saude":["Caspa","Ressecamento"]}', '{}', true);
   if n = 0 and exists (select 1 from public.visagismo where comanda_id = 'cmd-3' and health_consent_at is not null and photo_consent_at is null
-      and diagnosis = '{"cabelo_tipo":"2B","gosta":"Volume","imagem":"Austero","caracteristicas":["Seriedade"],"saude":["Caspa","Ressecamento"]}') then v_ok := v_ok + 1; else v_res := v_res || format(' 17FALHOU(%s)', n); end if;
+      and diagnosis = '{"servico":"Cabelo","cabelo_tipo":"2B","cabelo_cor":"5.0 Castanho claro","cabelo_brancos":"25%","gosta":"Volume","imagem":"Austero","caracteristicas":["Seriedade"],"saude":["Caspa","Ressecamento"]}') then v_ok := v_ok + 1; else v_res := v_res || format(' 17FALHOU(%s)', n); end if;
   perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"cabelo_tipo":"2B"}');
   if (select health_consent_at is null from public.visagismo where comanda_id = 'cmd-3') then v_ok := v_ok + 1; else v_res := v_res || ' 18FALHOU'; end if;
 
