@@ -1,6 +1,7 @@
 // Modelo de dados da gestão. Os nomes seguem as abas e colunas do "Modelo de gestão BLS".
 // Datas são AAAA-MM-DD (data local da barbearia); valores em reais.
 
+import type { Regiao, TipoAjuste } from '../lib/regioes.ts'
 import type { Turno } from '../lib/turnos.ts'
 
 export type SyncStatus = 'pendente' | 'sincronizado' | 'erro'
@@ -60,7 +61,9 @@ export type Cliente = Base & { nome: string; telefone: string; email?: string; e
   /** Excluído no app (ativo = false): some das listas, mas dá nome a comandas, pacotes e horários antigos. */
   excluido?: boolean
   /** Observação que o app tinha na última leitura, para saber se ela mudou lá. */
-  obsApp?: string }
+  obsApp?: string
+  /** Exclusive: bairro e cidade do cadastro do app, para achar a região. */
+  bairro?: string; cidade?: string }
 
 export type AgendaStatus = 'Agendado' | 'Feito' | 'Cancelado' | 'Solicitado'
 export type Agendamento = Base & {
@@ -75,7 +78,11 @@ export type Agendamento = Base & {
   endereco?: string
   /** Encaixe: entra mesmo em horário ocupado, bloqueado ou fora do expediente. */
   encaixe?: boolean
+  /** Exclusive: ajuste de preço da região, como ficou no agendamento. */
+  regiao?: RegiaoAgenda
 }
+/** valor: preço já com o ajuste do serviço agendado (servico). fora: cliente de fora das regiões cadastradas. */
+export type RegiaoAgenda = { id?: string; nome: string; tipo: TipoAjuste | null; ajuste: number; valor?: number; servico?: string; fora?: boolean }
 
 export type ComandaItem = {
   id: string
@@ -242,9 +249,11 @@ export type ItemAgenda = { servicoId: string | null; nome: string; tipo: ItemTip
 export type AppLeitura = {
   profissionais: { id: string; nome: string; ativo: boolean }[]
   servicos: { id: string; nome: string; preco: number; duracao: number; ativo: boolean; excluido?: boolean }[]
-  clientes: { id: string; nome: string; telefone: string; email: string; endereco: string; observacoes: string; excluido?: boolean }[]
+  clientes: { id: string; nome: string; telefone: string; email: string; endereco: string; observacoes: string; excluido?: boolean; bairro?: string; cidade?: string }[]
+  /** Regiões do Exclusive, só quando alguma tem ajuste de preço. */
+  regioes?: Regiao[]
   disponibilidade: { dia: number; inicio: string; fim: string }[]
-  agenda: { id: string; data: string; hora: string; duracao: number; servicoId: string | null; clienteId: string | null; profissionalId: string | null; status: string; endereco: string; encaixe?: boolean; itens?: ItemAgenda[] | null }[]
+  agenda: { id: string; data: string; hora: string; duracao: number; servicoId: string | null; clienteId: string | null; profissionalId: string | null; status: string; endereco: string; encaixe?: boolean; itens?: ItemAgenda[] | null; regiao?: RegiaoAgenda }[]
 }
 export type Ponte = {
   ler: () => Promise<AppLeitura>
@@ -252,7 +261,7 @@ export type Ponte = {
   /** Põe ou troca só o telefone do cliente no cadastro do app. */
   salvarTelefone: (clienteId: string, telefone: string) => Promise<void>
   salvarServico: (s: { appId?: string; nome: string; preco: number; duracao: number; ativo: boolean }) => Promise<string>
-  agendar: (p: { profissionalId: string; clienteId: string; data: string; hora: string; servicoIds: string[]; encaixe?: boolean }) => Promise<string[]>
+  agendar: (p: { profissionalId: string; clienteId: string; data: string; hora: string; servicoIds: string[]; encaixe?: boolean; regiaoId?: string }) => Promise<string[]>
   atualizarAgendamento: (id: string, p: { status?: string; data?: string; hora?: string }) => Promise<void>
   /** Deixa o agendamento igual à comanda. ids: as linhas do mesmo atendimento, a principal primeiro (fica com tudo). */
   sincronizarItens: (ids: string[], itens: ItemAgenda[], duracao: number) => Promise<void>

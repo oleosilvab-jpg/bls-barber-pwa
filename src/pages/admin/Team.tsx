@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import type { MyOrg } from '../../lib/myOrgs'
 import { useAuth } from '../../auth'
+import { brl } from '../../lib/format'
+import { nomeRegiao, precosComAjuste, REGIAO_COLS, rotuloAjuste, type Regiao, type TipoAjuste } from '../../lib/regioes'
+import Modal from './Modal'
 
 type Row = {
   kind: 'member' | 'invite'; id: string; user_id: string | null; role: string; status: string; display_name: string | null
   email: string | null; phone: string | null; professional_id: string | null; permissions: Record<string, boolean> | null
   created_at: string; expires_at: string | null; token: string | null
 }
-type Area = { id: string; city: string; region: string | null }
 
 const PERMS: [string, string][] = [
   ['manage_own_appointments', 'Aprovar, concluir e cancelar os próprios atendimentos'],
@@ -178,11 +180,12 @@ export default function Team({ org, myOrg, onChanged }: { org: string; myOrg: My
 
 /** Regiões que o Exclusive atende (Minha Conta). */
 export function Areas({ org }: { org: string }) {
-  const [rows, setRows] = useState<Area[] | null>(null)
+  const [rows, setRows] = useState<Regiao[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [f, setF] = useState({ city: '', region: '' })
-  const load = () => supabase.from('organization_service_areas').select('id, city, region').eq('organization_id', org).order('city')
-    .then(({ data, error }) => { if (error) setError(errorMessage(error)); setRows((data ?? []) as Area[]) })
+  const [edit, setEdit] = useState<Regiao | null>(null)
+  const load = () => supabase.from('organization_service_areas').select(REGIAO_COLS).eq('organization_id', org).order('city')
+    .then(({ data, error }) => { if (error) setError(errorMessage(error)); setRows((data ?? []) as Regiao[]) })
   useEffect(() => { load() }, [org]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function add(e: React.FormEvent) {
@@ -191,7 +194,8 @@ export function Areas({ org }: { org: string }) {
     if (error) return setError(/duplicate|unique/i.test(error.message) ? 'Essa região já está na lista.' : errorMessage(error))
     setF({ city: f.city, region: '' }); load()
   }
-  async function remove(a: Area) {
+  async function remove(a: Regiao) {
+    if (a.adjustment_type && !confirm(`Remover ${nomeRegiao(a)}? O ajuste de preço dela também sai. Os horários já marcados não mudam.`)) return
     const { error } = await supabase.from('organization_service_areas').delete().eq('id', a.id)
     if (error) setError(errorMessage(error)); else load()
   }
@@ -200,6 +204,7 @@ export function Areas({ org }: { org: string }) {
     <div className="stack">
       <h2>Regiões que você atende</h2>
       <p className="muted small">BLS Barber Exclusive: os clientes dessas cidades e bairros encontram você na busca “A domicílio”.</p>
+      <p className="muted small">Cada região pode ter um desconto ou um acréscimo sobre o preço dos serviços. O cliente vê o valor final antes de confirmar.</p>
       {error && <p className="alert">{error}</p>}
       <form className="card stack" onSubmit={add}>
         <div className="grid2">
@@ -212,11 +217,61 @@ export function Areas({ org }: { org: string }) {
       <div className="list">
         {rows?.map((a) => (
           <div key={a.id} className="card row">
-            <span>{a.city}{a.region ? ` · ${a.region}` : ''}</span>
-            <button type="button" className="chip" onClick={() => remove(a)}>Remover</button>
+            <div>{a.city}{a.region ? ` · ${a.region}` : ''}<div className="muted small">{a.adjustment_type ? `${a.adjustment_value < 0 ? 'Desconto' : 'Acréscimo'}: ${rotuloAjuste(a.adjustment_type, a.adjustment_value)}` : 'Preço normal'}</div></div>
+            <div className="actions" style={{ marginTop: 0, flexWrap: 'nowrap', flexShrink: 0 }}>
+              <button type="button" className="chip" onClick={() => setEdit(a)} aria-label={`Ajustar preço de ${nomeRegiao(a)}`}>Ajustar preço</button>
+              <button type="button" className="chip" onClick={() => remove(a)} aria-label={`Remover ${nomeRegiao(a)}`}>Remover</button>
+            </div>
           </div>
         ))}
       </div>
+      {edit && <AjusteRegiao area={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load() }} />}
     </div>
+  )
+}
+
+/** Desconto ou acréscimo de uma região, em R$ (uma vez por atendimento) ou em %. */
+function AjusteRegiao({ area, onClose, onSaved }: { area: Regiao; onClose: () => void; onSaved: () => void }) {
+  const [sinal, setSinal] = useState<'nenhum' | 'desconto' | 'acrescimo'>(!area.adjustment_type ? 'nenhum' : area.adjustment_value < 0 ? 'desconto' : 'acrescimo')
+  const [tipo, setTipo] = useState<TipoAjuste>(area.adjustment_type ?? 'fixed')
+  const [valor, setValor] = useState(area.adjustment_type ? String(Math.abs(area.adjustment_value)) : '')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const n = Number(valor)
+  const v = sinal === 'desconto' ? -n : n
+  const max = tipo === 'fixed' ? 10000 : sinal === 'desconto' ? 100 : 500
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setError(null)
+    const { data, error } = await supabase.from('organization_service_areas')
+      .update(sinal === 'nenhum' ? { adjustment_type: null, adjustment_value: 0 } : { adjustment_type: tipo, adjustment_value: v }).eq('id', area.id).select('id')
+    setBusy(false)
+    if (error || !data?.length) return setError(error ? errorMessage(error) : 'Não foi possível salvar. Só o dono pode mudar o preço da região.')
+    onSaved()
+  }
+
+  return (
+    <Modal title={`Preço em ${nomeRegiao(area)}`} onClose={onClose}>
+      <form className="stack" onSubmit={save}>
+        <label>Ajuste
+          <select value={sinal} onChange={(e) => setSinal(e.target.value as typeof sinal)}>
+            <option value="nenhum">Preço normal</option><option value="desconto">Desconto</option><option value="acrescimo">Acréscimo</option>
+          </select>
+        </label>
+        {sinal !== 'nenhum' && <>
+          <div className="grid2">
+            <label>Em
+              <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoAjuste)}><option value="fixed">Reais (R$)</option><option value="percent">Porcentagem (%)</option></select>
+            </label>
+            <label>Valor<input required type="number" inputMode="decimal" min="0.01" max={max} step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} /></label>
+          </div>
+          <p className="muted small">{tipo === 'fixed' ? 'Conta uma vez por atendimento, mesmo com mais de um serviço.' : 'Conta sobre o total dos serviços.'}</p>
+          {n > 0 && <p className="note">Exemplo: um serviço de {brl(100)} fica {brl(precosComAjuste({ adjustment_type: tipo, adjustment_value: v }, [100])[0])} nesta região.</p>}
+        </>}
+        <p className="muted small">Vale para os próximos agendamentos. Os que já estão marcados não mudam.</p>
+        {error && <p className="alert">{error}</p>}
+        <div className="actions"><button className="btn primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar'}</button><button type="button" className="btn ghost" onClick={onClose}>Cancelar</button></div>
+      </form>
+    </Modal>
   )
 }
