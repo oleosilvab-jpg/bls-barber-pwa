@@ -10,11 +10,13 @@ import Admin from './pages/admin/Admin'
 import NewPassword from './pages/NewPassword'
 import { RETURN_KEY } from './pages/Login'
 import Shops from './pages/Shops'
+import Regiao from './pages/Regiao'
+import { useRegiao } from './lib/regiaoCliente'
 import Showcase from './pages/Showcase'
 import AvisosCliente from './lib/AvisosCliente'
 import ReviewForm from './pages/ReviewForm'
 import { postpone, postponed, useMyReviews, type MyReview } from './lib/reviews'
-import { resolveHostOrg, useOrg, useOwnHost } from './lib/org'
+import { resolveHostOrg, useOrg, useOwnHost, veioPorLink } from './lib/org'
 import { supabase } from './lib/supabase'
 import { displayName, logoUrl, useCatalog } from './lib/catalog'
 import { forgetBookings, preloadBookings } from './lib/bookings'
@@ -37,8 +39,10 @@ export default function App() {
   }, [pathname, state, navType])
   // A lista de barbearias é da BLS: não usa as cores nem a marca da última barbearia aberta.
   const brand = pathname === '/' && !ownHost ? null : catalog?.branding ?? null
+  const [hostChecked, setHostChecked] = useState(false)
   useEffect(() => {
     resolveHostOrg(async (host) => (await supabase.rpc('resolve_organization_host_v1', { p_hostname: host })).data as string | null)
+      .catch(() => {}).finally(() => setHostChecked(true))
   }, [])
   // White Label: as cores da barbearia substituem o dourado BLS durante o agendamento.
   useEffect(() => {
@@ -70,16 +74,19 @@ export default function App() {
     const back = sessionStorage.getItem(RETURN_KEY)
     if (session && back) { sessionStorage.removeItem(RETURN_KEY); nav(back, { replace: true }) }
   }, [session, nav])
+  // Depois do login, primeiro a região. Quem veio pelo link de uma barbearia, ou está no endereço próprio dela, segue direto nela.
+  const regiao = useRegiao(uid)
+  const askRegion = !regiao && !ownHost && (['/', '/barbearias'].includes(pathname) || (['/perfil', '/agendar', '/vitrine'].includes(pathname) && !veioPorLink()))
   // Comanda finalizada: pede a avaliação ao cliente ao abrir o app (nunca no meio de um agendamento).
   const reviews = useMyReviews(checked ? uid : undefined)
   const toReview = reviews.filter((r) => r.rating === null)
   const [asking, setAsking] = useState<MyReview | null>(null)
   useEffect(() => {
-    if (asking || !['/', '/perfil', '/conta'].includes(pathname)) return
+    if (asking || askRegion || !['/', '/perfil', '/conta'].includes(pathname)) return
     const later = postponed()
     const next = reviews.find((r) => r.rating === null && !r.appointment_ids.some((id) => later.includes(id)))
     if (next) setAsking(next)
-  }, [reviews, pathname, asking])
+  }, [reviews, pathname, asking, askRegion])
   if (recovering) return <NewPassword />
   if (!ready) return <div className="app" />
   if (session && !checked) return <div className="app"><header className="topbar"><span className="brand"><Selo />BLS <span>Barber</span></span></header><main className="content"><div className="card skeleton" /></main></div>
@@ -105,7 +112,8 @@ export default function App() {
       </header>
       <main className="content">
         {uid && <AvisosCliente key={uid} uid={uid} />}
-        <Routes>
+        {askRegion ? (hostChecked ? <Regiao /> : <div className="card skeleton" />) : <Routes>
+          <Route path="/regiao" element={<Regiao />} />
           <Route path="/" element={org && ownHost ? <Home /> : <Shops />} />
           <Route path="/perfil" element={org ? <Home /> : <Navigate to="/" replace />} />
           <Route path="/barbearias" element={<Shops />} />
@@ -116,7 +124,7 @@ export default function App() {
           <Route path="/minha-conta" element={<MyAccount />} />
           <Route path="/painel/*" element={<Admin />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        </Routes>}
       </main>
       <nav className="tabbar tabbar-cliente">
         <NavLink to="/" end><Ico i={ICO.inicio} />Início</NavLink>
