@@ -1,6 +1,6 @@
 import { SetupBanner } from '../../partner/Start'
-import { lazy, Suspense, useState } from 'react'
-import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from '../../auth'
 import Agenda, { type View } from './Agenda'
 import DayAgenda from './DayAgenda'
@@ -30,6 +30,10 @@ export default function Admin({ agendaView, comanda }: { agendaView?: View; coma
 /** Agenda: o dia em linhas de horário; os pedidos dos clientes e a lista ficam na segunda aba. */
 export function AgendaHome({ org, orgName, agendaView, comanda }: { org: string; orgName?: string; agendaView?: View; comanda?: boolean }) {
   const [tab, setTab] = useState<'day' | 'list'>('day')
+  // Veio da central de notificações: abre o dia e a janela daquele agendamento.
+  const loc = useLocation()
+  const abrir = (loc.state as { agendamento?: string } | null)?.agendamento
+  useEffect(() => { if (abrir) setTab('day') }, [abrir, loc.key])
   return (
     <div className="stack">
       <div className="chips">
@@ -37,7 +41,7 @@ export function AgendaHome({ org, orgName, agendaView, comanda }: { org: string;
         <button className={'chip' + (tab === 'list' ? ' on' : '')} onClick={() => setTab('list')}>Pedidos e lista</button>
       </div>
       {tab === 'day'
-        ? <DayAgenda org={org} orgName={orgName} comanda={comanda} />
+        ? <DayAgenda key={abrir ? loc.key : 'dia'} abrir={abrir} org={org} orgName={orgName} comanda={comanda} />
         : <Agenda org={org} initialView={agendaView === 'today' ? 'pending' : agendaView} orgName={orgName} />}
     </div>
   )
