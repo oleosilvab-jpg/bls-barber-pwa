@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { esquecerRegiao } from './lib/regiaoCliente'
 import { supabase } from './lib/supabase'
 
 type Membership = { organization_id: string; role: 'owner' | 'admin' | 'barber' }
@@ -61,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isManager: !!membership && (membership.role === 'owner' || membership.role === 'admin'),
     recovering,
     clearRecovering: () => setRecovering(false),
-    signOut: async () => { await supabase.auth.signOut(); setMembership(null) },
+    signOut: async () => { await supabase.auth.signOut(); esquecerRegiao(); setMembership(null) },
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

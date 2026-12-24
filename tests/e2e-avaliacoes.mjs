@@ -35,6 +35,7 @@ await ctx.route('**/*.supabase.co/**', async (route) => {
 })
 const ref = 'hpvpbjzennemulfusphg', exp = Math.floor(Date.now() / 1000) + 36000
 const jwt = ['{"alg":"HS256"}', JSON.stringify({ sub: user.id, exp }), 'x'].map((x) => Buffer.from(x).toString('base64url')).join('.')
+await ctx.addInitScript((uid) => localStorage.setItem('bls.regiao', JSON.stringify({ uid, city: null, neighborhood: null })), user.id)
 await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [`sb-${ref}-auth-token`, JSON.stringify({ access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 36000, expires_at: exp, user })])
 
 const passo = async (nome, f) => { try { await f(); console.log('ok  ', nome) } catch (e) { console.log('FALHOU', nome, '\n   ', e.message.split('\n').slice(0, 6).join(' | ')); process.exitCode = 1 } }

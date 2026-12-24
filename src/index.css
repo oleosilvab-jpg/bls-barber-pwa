@@ -213,3 +213,8 @@ table.small th { color: var(--muted); font-weight: 600; }
 .dossie-fotos img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 6px; display: block; }
 .dossie { margin: 0; display: grid; gap: 10px; }
 .dossie dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Região escolhida pelo cliente */
+.barra-regiao { padding: 10px 14px; }
+section > .barra-regiao, section > .barra-regiao + p { margin-bottom: 10px; }
+section > h2 + .barra-regiao { margin-top: 10px; }
