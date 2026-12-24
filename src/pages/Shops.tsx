@@ -3,10 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import Avatar from '../lib/Avatar'
 import { displayName, logoUrl, useCatalog } from '../lib/catalog'
 import { setOrg } from '../lib/org'
-import { ORG_SLUG, errorMessage, supabase } from '../lib/supabase'
-
-type Shop = { name: string; slug: string; organization_type: string; account_kind?: string; city: string | null; region: string | null; areas?: string[] | null }
-type Kind = 'all' | 'fixed' | 'home'
+import { useShops, type Kind, type Shop } from '../lib/shops'
+import { errorMessage } from '../lib/supabase'
 
 /** Prévia da barbearia: a mesma apresentação da página dela (foto, nome e texto), sem os trabalhos. O cartão todo abre a página. */
 function ShopCard({ shop: s, onOpen }: { shop: Shop; onOpen: () => void }) {
@@ -37,32 +35,18 @@ export default function Shops() {
   const open = (s: Shop) => { setOrg({ slug: s.slug, name: s.name }); nav('/perfil'); window.scrollTo(0, 0) }
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<Kind>('all')
-  const [rows, setRows] = useState<Shop[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
+  // Espera a pessoa parar de digitar; sem busca, a lista já carregada aparece na hora.
+  const [term, setTerm] = useState('')
   useEffect(() => {
-    let alive = true
-    const t = setTimeout(async () => {
-      let { data, error } = await supabase.rpc('search_public_organizations_v2', { p_query: q.trim(), p_kind: kind })
-      if (error && /search_public_organizations_v2|schema cache/i.test(error.message)) {
-        ({ data, error } = await supabase.rpc('search_public_organizations', { p_query: q.trim() }))
-        if (!error && kind !== 'all') data = (data ?? []).filter((x: Shop) => (kind === 'home') === (x.organization_type === 'solo'))
-      }
-      if (!alive) return
-      if (!error) { setError(null); setRows((data ?? []) as Shop[]); return }
-      // Enquanto a busca não existe no banco, mostra a barbearia padrão.
-      if (/search_public_organizations|function|schema cache/i.test(error.message)) {
-        const { data: cat } = await supabase.rpc('get_public_booking_catalog', { p_organization_slug: ORG_SLUG })
-        if (!alive) return
-        const o = cat?.organization
-        const list: Shop[] = o ? [{ name: o.name, slug: o.slug, organization_type: o.organization_type, city: null, region: null }] : []
-        setRows(list.filter((s) => !q.trim() || s.name.toLowerCase().includes(q.trim().toLowerCase())))
-        return
-      }
-      setError(errorMessage(error)); setRows([])
-    }, q ? 300 : 0)
-    return () => { alive = false; clearTimeout(t) }
-  }, [q, kind])
+    const t = setTimeout(() => setTerm(q.trim()), q ? 300 : 0)
+    return () => clearTimeout(t)
+  }, [q])
+  const { data, error: failure } = useShops(term, kind)
+  const error = failure ? errorMessage(failure) : null
+  // Enquanto a nova busca não chega, a lista anterior continua na tela.
+  const [last, setLast] = useState<Shop[] | null>(null)
+  if (data && data !== last) setLast(data)
+  const rows = data ?? (error ? [] : last)
 
   return (
     <div className="stack">

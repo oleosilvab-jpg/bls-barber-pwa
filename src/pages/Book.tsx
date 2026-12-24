@@ -7,6 +7,8 @@ import { useOrg, useOwnHost } from '../lib/org'
 import { showcaseUrl } from '../lib/showcase'
 import { addDays, brl, dayLabel, fmtPhone, longDate, onlyDigits, todayISO } from '../lib/format'
 import { errorMessage, isNetworkError, supabase } from '../lib/supabase'
+import { reloadBookings } from '../lib/bookings'
+import { useCached } from '../lib/cache'
 import BackLinks from './BackLinks'
 import TeamList from './TeamList'
 
@@ -46,7 +48,7 @@ function Booking() {
     // Outro barbeiro: os horários são outros.
     return p && p !== next.professionalId ? { ...next, professionalId: p, slot: undefined, key: undefined } : next
   })
-  const [slots, setSlots] = useState<Slot[] | null>(null)
+  const [found, setFound] = useState<{ query: string; slots: Slot[] } | null>(null)
   const [slotsError, setSlotsError] = useState<string | null>(null)
   const [form, setForm] = useState<Form>(emptyForm)
   const [sending, setSending] = useState(false)
@@ -77,33 +79,48 @@ function Booking() {
   const update = (patch: Draft) => setDraft((d) => ({ ...d, ...patch, slot: 'slot' in patch ? patch.slot : undefined, key: undefined }))
 
   // Antecedência mínima definida pelo profissional: esconde os horários próximos demais.
-  const [notice, setNotice] = useState(0)
-  useEffect(() => {
-    supabase.rpc('get_booking_notice_v1', { p_organization_slug: ORG_SLUG }).then(({ data, error }) => setNotice(error ? 0 : Number(data ?? 0)))
-  }, [ORG_SLUG])
+  const { data: noticeData, error: noticeError } = useCached(ORG_SLUG ? `antecedencia|${ORG_SLUG}` : null, async () => {
+    const { data, error } = await supabase.rpc('get_booking_notice_v1', { p_organization_slug: ORG_SLUG })
+    if (error) throw error
+    return Number(data ?? 0)
+  })
+  const notice = noticeData ?? 0
+  const noticeReady = noticeData !== undefined || !!noticeError
 
+  const query = [ORG_SLUG, professionalId, probeId, date].join('|')
+  // Os horários são sempre consultados na hora; nunca vêm de uma visita anterior à tela.
   useEffect(() => {
-    if (!probeId || !professionalId || !date) { setSlots(null); return }
+    if (!probeId || !professionalId || !date) { setFound(null); return }
     let alive = true
-    setSlots(null); setSlotsError(null)
+    setFound(null); setSlotsError(null)
     supabase.rpc('get_public_available_slots', {
       p_organization_slug: ORG_SLUG, p_professional_id: professionalId, p_service_id: probeId, p_date: date,
     }).then(({ data, error }) => {
       if (!alive) return
-      if (error) { setSlotsError(errorMessage(error)); setSlots([]); return }
-      const min = Date.now() + notice * 60000
-      const list = ((data?.slots ?? []) as Slot[]).filter((s) => new Date(s.starts_at).getTime() >= min)
-      setSlots(list)
-      // Dia sem horário: o banco procura o próximo horário possível (já com a antecedência).
-      setNext(undefined)
-      if (list.length === 0) {
-        supabase.rpc('get_next_public_slot_v1', {
-          p_organization_slug: ORG_SLUG, p_professional_id: professionalId, p_service_id: probeId, p_from: date,
-        }).then(({ data: n }) => { if (alive) setNext(n?.slot ? { date: n.date as string, slot: n.slot as Slot } : null) })
-      }
+      if (error) { setSlotsError(errorMessage(error)); setFound({ query, slots: [] }); return }
+      setFound({ query, slots: (data?.slots ?? []) as Slot[] })
     })
     return () => { alive = false }
-  }, [probeId, professionalId, date, reload, ORG_SLUG, notice])
+  }, [probeId, professionalId, date, reload, ORG_SLUG, query])
+
+  // A antecedência é aplicada aqui: quando ela chega, os horários não são buscados de novo.
+  const slots = useMemo(() => {
+    if (found?.query !== query || !noticeReady) return null
+    const min = Date.now() + notice * 60000
+    return found.slots.filter((s) => new Date(s.starts_at).getTime() >= min)
+  }, [found, query, noticeReady, notice])
+
+  // Dia sem horário: o banco procura o próximo horário possível (já com a antecedência).
+  const emptyDay = !!slots && slots.length === 0 && !slotsError
+  useEffect(() => {
+    setNext(undefined)
+    if (!emptyDay || !probeId || !professionalId || !date) return
+    let alive = true
+    supabase.rpc('get_next_public_slot_v1', {
+      p_organization_slug: ORG_SLUG, p_professional_id: professionalId, p_service_id: probeId, p_from: date,
+    }).then(({ data: n }) => { if (alive) setNext(n?.slot ? { date: n.date as string, slot: n.slot as Slot } : null) })
+    return () => { alive = false }
+  }, [emptyDay, probeId, professionalId, date, ORG_SLUG])
 
   // O horário escolhido saiu da lista: foi ocupado ou o serviço escolhido depois é mais longo.
   const lost = !!draft.slot && !!slots && !slots.some((s) => s.starts_at === draft.slot!.starts_at)
@@ -160,6 +177,7 @@ function Booking() {
     const row = Array.isArray(data) ? data[0] : data
     localStorage.setItem('bls.form.' + uid, JSON.stringify({ ...form, notes: '' }))
     sessionStorage.removeItem(DRAFT_KEY)
+    if (uid) reloadBookings(uid)
     setDone({ status: row?.booking_status ?? 'pending' })
   }
 

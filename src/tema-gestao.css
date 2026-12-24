@@ -30,6 +30,9 @@ h2.cap::first-letter { text-transform: none; }
 .ico { display: inline-block; width: 1.3em; text-align: center; flex: none; font-size: 1.05em; line-height: 1; }
 .tabbar { background: rgba(12, 11, 8, .97); border-top-color: var(--line); gap: 2px; }
 .tabbar a { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 4px; border-radius: 6px; color: var(--muted); font-size: .74rem; border: 1px solid transparent; }
+/* App do cliente: o botão responde já no toque, antes de a tela trocar */
+.tabbar-cliente a { touch-action: manipulation; user-select: none; }
+.tabbar-cliente a:active:not(.active) { background: var(--surface2); color: var(--gold); }
 .tabbar a .ico { font-size: 1.3rem; width: auto; }
 .tabbar a.active { background: var(--gold); color: #151007; border-color: var(--gold); }
 .subtabs { background: transparent; border: 0; padding: 0; gap: 6px; border-radius: 0; }
