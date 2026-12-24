@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { appointmentMessage, spToIso, addDays, brl, fmtPhone, fmtTime, localDateOf, longDate, STATUS_LABEL, todayISO, whatsappLink } from '../../lib/format'
 import { apptMerged, apptPrice, apptServices, type ApptItem } from '../../lib/apptItems'
+import { avisoRegiao, type AjusteGravado } from '../../lib/regioes'
 import { errorMessage, supabase } from '../../lib/supabase'
 
 type Appt = {
-  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; created_at: string; professional_id: string; items: ApptItem[] | null
+  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; created_at: string; professional_id: string; items: ApptItem[] | null; area_adjustment?: AjusteGravado | null
   clients: { name: string; phone: string; email: string | null; number: string | null; neighborhood: string | null; city: string | null } | null
   services: { name: string; price: number } | null
 }
@@ -47,7 +48,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
     setError(null)
     const nowIso = new Date().toISOString()
     let q = supabase.from('appointments')
-      .select('id, starts_at, duration_minutes, status, address, notes, created_at, professional_id, items, clients!appointments_client_id_fkey(name, phone, email, number, neighborhood, city), services!appointments_service_id_fkey(name, price)')
+      .select('id, starts_at, duration_minutes, status, address, notes, created_at, professional_id, items, area_adjustment, clients!appointments_client_id_fkey(name, phone, email, number, neighborhood, city), services!appointments_service_id_fkey(name, price)')
       .eq('organization_id', org)
     if (view === 'one') q = q.eq('id', abrir!)
     if (view === 'pending') q = q.eq('status', 'pending').gte('starts_at', nowIso).order('starts_at')
@@ -135,6 +136,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
                 </div>
                 <div><strong>{c?.name ?? 'Cliente'}</strong> · {apptServices(a)} · {brl(apptPrice(a))}</div>
                 <a className="muted small" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`} target="_blank" rel="noreferrer">📍 {addr}</a>
+                {avisoRegiao(a.area_adjustment) && <div className="muted small">{avisoRegiao(a.area_adjustment)}</div>}
                 {a.notes && <div className="muted small">“{a.notes}”</div>}
                 <div className="actions">
                   {c?.phone && <a className="btn small" href={whatsappLink(c.phone, msg)} target="_blank" rel="noreferrer">WhatsApp {fmtPhone(c.phone)}</a>}

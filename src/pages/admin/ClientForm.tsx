@@ -4,7 +4,7 @@ import Modal from './Modal'
 
 /** Cadastro completo, para editar. */
 export type ClientData = { id: string; name: string; phone: string | null; email: string | null; address: string | null; number: string | null; neighborhood: string | null; city: string | null; notes: string | null }
-export type NewClient = { id: string; name: string; phone: string }
+export type NewClient = { id: string; name: string; phone: string; neighborhood?: string; city?: string }
 
 /** Cadastro de cliente: novo ou edição (com `client`). No novo, nome e telefone são obrigatórios; quem foi importado sem telefone pode ser editado sem ele. */
 export default function ClientForm({ org, client, onClose, onSaved, onDelete }: { org: string; client?: ClientData; onClose: () => void; onSaved: (c: NewClient, existing: boolean) => void; /** Exclui o cliente; devolve o erro, ou null se deu certo ou a pessoa desistiu. */ onDelete?: () => Promise<string | null> }) {
@@ -29,7 +29,7 @@ export default function ClientForm({ org, client, onClose, onSaved, onDelete }: 
     setBusy(null)
     if (error) return setError(errorMessage(error))
     const r = data as { id: string; existing?: boolean }
-    onSaved({ id: r.id, name: f.name.trim(), phone: f.phone.trim() }, !!r.existing)
+    onSaved({ id: r.id, name: f.name.trim(), phone: f.phone.trim(), neighborhood: f.neighborhood, city: f.city }, !!r.existing)
   }
 
   async function remove() {

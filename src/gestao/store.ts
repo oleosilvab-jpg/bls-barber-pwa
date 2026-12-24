@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react'
 import type { Auditoria, Base, Comanda, ComandaItem, Dados, FormaPagamento, ItemTipo, MovimentoSaldo, Pacote, Pagamento, TaxaForma } from './types.ts'
 import { PAGAMENTOS_ESPECIAIS, PAGAMENTOS_SEM_VALOR } from './types.ts'
 import { dadosDemo, dadosVazios, HOJE_DEMO } from './demoData.ts'
+import { valorAjuste, type Regiao } from '../lib/regioes.ts'
 import { juntarTurnos, type Turno } from '../lib/turnos.ts'
 import { numeroWhatsapp } from '../lib/whatsapp.ts'
 import { CATEGORIAS_POR_PERFIL, type AgendaStatus, type AppLeitura, type HorarioDia, type ItemAgenda, type Perfil, type Ponte } from './types.ts'
@@ -18,7 +19,7 @@ export type FilaItem = { id: string; entidade: Entidade; registroId: string; aca
 
 /** Situação do salvamento no Supabase (só na gestão real). */
 export type Nuvem = 'off' | 'carregando' | 'salvando' | 'salvo' | 'offline' | 'erro'
-type Estado = { appLido?: boolean; appErro?: string; dados: Dados; fila: FilaItem[]; simularFalha: boolean; modo: 'demo' | 'proprio'; hoje: string; producao?: boolean; nuvem?: Nuvem; nuvemErro?: string }
+type Estado = { appLido?: boolean; regioes?: Regiao[]; appErro?: string; dados: Dados; fila: FilaItem[]; simularFalha: boolean; modo: 'demo' | 'proprio'; hoje: string; producao?: boolean; nuvem?: Nuvem; nuvemErro?: string }
 
 const hojeReal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
 const demo = (): Estado => ({ dados: dadosDemo(), fila: [], simularFalha: false, modo: 'demo', hoje: HOJE_DEMO })
@@ -197,7 +198,7 @@ export function horarioLivre(data: string, hora: string, dur: number, barbeiroId
     min(hora) < min(x.hora) + x.duracaoMin && min(hora) + dur > min(x.hora))
 }
 
-type FormAgendamento = { id?: string; data: string; hora: string; clienteId: string; barbeiroId: string; servicos: string[]; duracaoMin: number; endereco?: string; encaixe?: boolean }
+type FormAgendamento = { id?: string; data: string; hora: string; clienteId: string; barbeiroId: string; servicos: string[]; duracaoMin: number; endereco?: string; encaixe?: boolean; regiao?: Dados['agenda'][number]['regiao'] }
 const temDDD = (telefone: string) => digitos(telefone).length >= 10
 /** Barra o que não pode ser salvo. telefoneNovo: o telefone digitado para um cliente que ainda vai ser cadastrado. */
 export function conferirAgendamento(p: FormAgendamento, telefoneNovo?: string) {
@@ -608,7 +609,7 @@ export function mesclarApp(app: AppLeitura) {
   for (const c of app.clientes) {
     let i = clientes.findIndex((x) => x.appId === c.id || x.id === c.id)
     if (i < 0 && !c.excluido && digitos(c.telefone)) i = clientes.findIndex((x) => !x.appId && digitos(x.telefone) === digitos(c.telefone))
-    const novo = { appId: c.id, nome: c.nome, telefone: c.telefone, email: c.email, endereco: c.endereco, ativo: !c.excluido, excluido: c.excluido || undefined, obsApp: c.observacoes }
+    const novo = { appId: c.id, nome: c.nome, telefone: c.telefone, email: c.email, endereco: c.endereco, bairro: c.bairro || undefined, cidade: c.cidade || undefined, ativo: !c.excluido, excluido: c.excluido || undefined, obsApp: c.observacoes }
     if (i >= 0) clientes[i] = { ...clientes[i], ...novo, observacoes: clientes[i].obsApp !== undefined && clientes[i].obsApp !== c.observacoes ? c.observacoes : clientes[i].observacoes || c.observacoes }
     else clientes.push({ ...base, id: c.id, observacoes: c.observacoes, ...novo })
   }
@@ -629,7 +630,7 @@ export function mesclarApp(app: AppLeitura) {
     // Recusado no app já é "Cancelado" na Gestão: não há mudança para enviar (o banco não aceita recusado virar cancelado).
     appSnap.set(a.id, { status: a.status === 'rejected' ? 'cancelled' : a.status, data: a.data, hora: a.hora, duracao: a.duracao })
     const i = agenda.findIndex((x) => x.id === a.id || x.appIds?.includes(a.id))
-    const doApp = { data: a.data, hora: a.hora, status: STATUS_APP[a.status] ?? 'Agendado', ...(a.encaixe ? { encaixe: true } : {}) }
+    const doApp = { data: a.data, hora: a.hora, status: STATUS_APP[a.status] ?? 'Agendado', ...(a.encaixe ? { encaixe: true } : {}), ...(a.regiao ? { regiao: { ...a.regiao, servico: idSrv(a.regiao.servico ?? null) || undefined } } : {}) }
     if (i >= 0) {
       if (pend.has(agenda[i].id)) continue
       const x = agenda[i]
@@ -653,6 +654,7 @@ export function mesclarApp(app: AppLeitura) {
   }
   estado.dados = { ...d, barbeiros, catalogo, clientes, agenda, config }
   estado.appLido = true
+  estado.regioes = app.regioes ?? []
   estado.appErro = undefined
   emitir()
 }
@@ -694,12 +696,20 @@ function pendenciasAgenda(d: Dados) {
   return out
 }
 
+/** Preço de um serviço no atendimento. O que foi agendado vale o valor gravado; se trocar, o ajuste em R$ conta só no primeiro e o de % em todos. */
+export function precoNaRegiao(a: Dados['agenda'][number] | undefined, itemId: string, preco: number, primeiro: boolean) {
+  const r = a?.regiao
+  if (!r?.tipo) return preco
+  if (primeiro && r.valor !== undefined && r.servico === itemId) return r.valor
+  return primeiro || r.tipo === 'percent' ? round2(preco + valorAjuste(r.tipo, r.ajuste, preco)) : preco
+}
+
 /** O que o agendamento deve mostrar no app: os itens da comanda ou, sem comanda, os serviços do agendamento. */
 function itensParaApp(d: Dados, a: Dados['agenda'][number]): { itens: ItemAgenda[]; daComanda: boolean } {
   const c = d.comandas.find((x) => x.agendamentoId === a.id && x.status !== 'cancelada')
   const cat = (id: string) => d.catalogo.find((x) => x.id === id)
   if (c?.itens.length) return { daComanda: true, itens: c.itens.map((i) => ({ servicoId: (i.tipo === 'Serviço' && cat(i.itemId)?.appId) || null, nome: i.nome, tipo: i.tipo, valor: i.valor })) }
-  return { daComanda: false, itens: a.servicos.flatMap((s) => { const k = cat(s); return k ? [{ servicoId: k.appId ?? null, nome: k.nome, tipo: k.tipo, valor: k.preco }] : [] }) }
+  return { daComanda: false, itens: a.servicos.flatMap((s, i) => { const k = cat(s); return k ? [{ servicoId: k.appId ?? null, nome: k.nome, tipo: k.tipo, valor: precoNaRegiao(a, s, k.preco, i === 0) }] : [] }) }
 }
 const chaveItens = (l: ItemAgenda[], comValor: boolean) => JSON.stringify(l.map((i) => [i.servicoId ?? i.nome, ...(comValor ? [round2(i.valor)] : [])]))
 
@@ -755,10 +765,10 @@ async function enviarApp() {
       const srv = a.servicos.map((sid) => d.catalogo.find((x) => x.id === sid)?.appId)
       if (!cli || !bar || !srv.length || srv.some((x) => !x)) continue // espera cliente/serviço chegarem ao app
       await tentar(async () => {
-        const ids = await p.agendar({ profissionalId: bar, clienteId: cli, data: a.data, hora: a.hora, servicoIds: srv as string[], encaixe: a.encaixe })
+        const ids = await p.agendar({ profissionalId: bar, clienteId: cli, data: a.data, hora: a.hora, servicoIds: srv as string[], encaixe: a.encaixe, regiaoId: a.regiao?.id })
         const servico = (k: number) => estado.dados.catalogo.find((x) => x.appId === srv[k])
         ids.forEach((id, k) => appSnap.set(id, { status: 'approved', data: k ? '' : a.data, hora: k ? '' : a.hora, duracao: servico(k)?.duracaoMin || 30 })) // o app usa a duração do serviço
-        ids.forEach((id, k) => { const s = servico(k); if (s) itensSnap.set(id, [{ servicoId: s.appId!, nome: s.nome, tipo: 'Serviço', valor: s.preco }]) })
+        ids.forEach((id, k) => { const s = servico(k); if (s) itensSnap.set(id, [{ servicoId: s.appId!, nome: s.nome, tipo: 'Serviço', valor: precoNaRegiao(a, s.id, s.preco, k === 0) }]) })
         atualizarRegistro('agenda', a.id, { appIds: ids }); mudou = true
       }, (m) => atualizarRegistro('agenda', a.id, { appErro: m }))
     }

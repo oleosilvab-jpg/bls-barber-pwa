@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { addDays, appointmentMessage, brl, ehEncaixe, fmtPhone, fmtTime, localDateOf, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
 import { apptMerged, apptPrice, apptServices, type ApptItem } from '../../lib/apptItems'
+import { acharRegiao, avisoRegiao, cobraPorRegiao, nomeRegiao, precosComAjuste, REGIAO_COLS, rotuloAjuste, type AjusteGravado, type Regiao } from '../../lib/regioes'
 import { errorMessage, supabase } from '../../lib/supabase'
 import BlockModal, { type Block } from './BlockModal'
 import ClientForm from './ClientForm'
@@ -12,13 +13,13 @@ const ComandaNoApp = lazy(() => import('../../gestao/ComandaNoApp'))
 
 type Pro = { id: string; display_name: string }
 type Appt = {
-  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; professional_id: string; items: ApptItem[] | null
+  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; professional_id: string; items: ApptItem[] | null; area_adjustment?: AjusteGravado | null
   clients: { name: string; phone: string } | null; services: { name: string; price: number } | null
 }
 type Svc = { id: string; name: string; price: number; duration_minutes: number }
-type Client = { id: string; name: string; phone: string }
+type Client = { id: string; name: string; phone: string; neighborhood?: string | null; city?: string | null }
 
-const APPT = 'id, starts_at, duration_minutes, status, address, notes, professional_id, items, clients!appointments_client_id_fkey(name, phone), services!appointments_service_id_fkey(name, price)'
+const APPT = 'id, starts_at, duration_minutes, status, address, notes, professional_id, items, area_adjustment, clients!appointments_client_id_fkey(name, phone), services!appointments_service_id_fkey(name, price)'
 const ATIVOS = ['pending', 'approved', 'completed']
 const STEP = 30
 /** Altura de cada linha de 30 minutos (a mesma do .slot-row): o campo ocupa na tela o tempo que dura. */
@@ -229,6 +230,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
             {apptServices(open)} · {open.duration_minutes} min · {brl(apptPrice(open))}<br />
             {fmtTime(open.starts_at)} até {toHM(minOf(open.starts_at) + open.duration_minutes)} · {STATUS_LABEL[open.status]}
             {open.address && <><br />📍 {open.address}</>}
+            {avisoRegiao(open.area_adjustment) && <><br />{avisoRegiao(open.area_adjustment)}</>}
             {open.notes && <><br />“{open.notes}”</>}
           </div>
           {error && <p className="alert">{error}</p>}
@@ -285,6 +287,8 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
   const [services, setServices] = useState<Svc[]>([])
   const [q, setQ] = useState('')
   const [client, setClient] = useState<Client | null>(null)
+  const [regioes, setRegioes] = useState<Regiao[]>([])
+  const [regiaoId, setRegiaoId] = useState('')
   const [picked, setPicked] = useState<string[]>([''])
   const [at, setAt] = useState(time)
   const [notes, setNotes] = useState('')
@@ -293,16 +297,22 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    supabase.from('clients').select('id, name, phone').eq('organization_id', org).is('deleted_at', null).order('name').limit(1000).then(({ data }) => setClients((data ?? []) as Client[]))
+    supabase.from('clients').select('id, name, phone, neighborhood, city').eq('organization_id', org).is('deleted_at', null).order('name').limit(1000).then(({ data }) => setClients((data ?? []) as Client[]))
     supabase.from('services').select('id, name, price, duration_minutes').eq('organization_id', org).eq('active', true).order('name')
       .then(({ data }) => { const l = (data ?? []) as Svc[]; setServices(l); if (l.length === 1) setPicked([l[0].id]) })
+    supabase.from('organization_service_areas').select(REGIAO_COLS).eq('organization_id', org).order('city')
+      .then(({ data }) => { const l = (data ?? []) as Regiao[]; if (cobraPorRegiao(l)) setRegioes(l) })
   }, [org])
+
+  // A região vem do cadastro do cliente; o profissional pode trocar.
+  useEffect(() => { setRegiaoId(client ? acharRegiao(regioes, client.neighborhood, client.city)?.id ?? '' : '') }, [client, regioes])
 
   const term = q.trim().toLowerCase()
   const found = term ? clients.filter((c) => c.name.toLowerCase().includes(term) || c.phone.replace(/\D/g, '').includes(term.replace(/\D/g, '') || '§')).slice(0, 6) : []
   const chosen = picked.map((id) => services.find((s) => s.id === id)).filter(Boolean) as Svc[]
   const minutes = chosen.reduce((s, x) => s + x.duration_minutes, 0)
-  const price = chosen.reduce((s, x) => s + Number(x.price), 0)
+  const regiao = regioes.find((r) => r.id === regiaoId)
+  const price = precosComAjuste(regiao, chosen.map((x) => Number(x.price))).reduce((s, x) => s + x, 0)
   const end = toHM(toMin(at) + minutes)
 
   async function save(e: React.FormEvent) {
@@ -310,7 +320,8 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
     if (!client) return setError('Escolha o cliente.')
     if (!chosen.length) return setError('Escolha pelo menos um serviço.')
     setBusy(true); setError(null)
-    const { error } = await supabase.rpc('create_manual_appointment_v2', {
+    const { error } = await supabase.rpc(regiao ? 'create_manual_appointment_v3' : 'create_manual_appointment_v2', {
+      ...(regiao ? { p_area_id: regiao.id } : {}),
       p_organization_id: org, p_professional_id: pro, p_client_id: client.id, p_starts_at: spToIso(date, at),
       p_service_ids: chosen.map((s) => s.id), p_notes: notes || null, p_fit_in: fit,
     })
@@ -355,6 +366,15 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
           ))}
           <button type="button" className="btn small ghost" onClick={() => setPicked([...picked, ''])} disabled={picked.length >= 10}>+ Mais serviço</button>
         </div>
+
+        {regioes.length > 0 && (
+          <label>Região do atendimento
+            <select value={regiaoId} onChange={(e) => setRegiaoId(e.target.value)}>
+              <option value="">Preço normal</option>
+              {regioes.map((r) => <option key={r.id} value={r.id}>{nomeRegiao(r)} · {rotuloAjuste(r.adjustment_type, r.adjustment_value)}</option>)}
+            </select>
+          </label>
+        )}
 
         <label>Observação<input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opcional" /></label>
         {chosen.length > 0 && <p className="note">{at} às {end} · {minutes} min · {brl(price)}</p>}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ehEncaixe } from '../lib/format.ts'
 import { supabase } from '../lib/supabase'
 import { apptMerged, type ApptItem } from '../lib/apptItems.ts'
+import { cobraPorRegiao, REGIAO_COLS, type AjusteGravado, type Regiao } from '../lib/regioes.ts'
 import type { AccountKind, AppLeitura, ItemTipo, PermissoesBarbeiro, Ponte } from './types.ts'
 import type { LinhaNuvem, Remoto } from './store.ts'
 
@@ -51,30 +52,35 @@ const isoSP = (data: string, hora: string) => `${data}T${hora.slice(0, 5)}:00-03
 const somar = (data: string, dias: number) => { const d = new Date(data + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10) }
 function erro(e: { message: string } | null) { if (e) throw new Error(e.message) }
 
+const regiaoGravada = (a: AjusteGravado | null) => (!a ? undefined : a.outside ? { nome: '', tipo: null, ajuste: 0, fora: true }
+  : { nome: a.name ?? '', tipo: a.type ?? null, ajuste: Number(a.value ?? 0), valor: Number(a.price ?? 0), servico: a.service_id })
+
 /** Ligação da Gestão com as tabelas do app principal (mesmas regras de acesso do painel do dono). */
 export function ponteSupabase(orgId: string): Ponte {
   return {
     async ler(): Promise<AppLeitura> {
       const hoje = diaSP(new Date().toISOString())
-      const [pr, sv, cl, av, ag] = await Promise.all([
+      const [pr, sv, cl, av, ag, rg] = await Promise.all([
         supabase.from('professionals').select('id, display_name, active').eq('organization_id', orgId).order('created_at'),
         supabase.from('services').select('id, name, price, duration_minutes, active, deleted_at').eq('organization_id', orgId).order('name'),
         supabase.from('clients').select('id, name, phone, email, address, number, neighborhood, city, notes, deleted_at').eq('organization_id', orgId).order('name').limit(5000),
         supabase.from('availability').select('weekday, start_time, end_time').eq('organization_id', orgId).eq('active', true),
-        supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, client_id, service_id, professional_id, items').eq('organization_id', orgId)
+        supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, client_id, service_id, professional_id, items, area_adjustment').eq('organization_id', orgId)
           .gte('starts_at', isoSP(somar(hoje, -180), '00:00')).lte('starts_at', isoSP(somar(hoje, 365), '23:59')).order('starts_at').limit(5000),
+        supabase.from('organization_service_areas').select(REGIAO_COLS).eq('organization_id', orgId).order('city'),
       ])
-      for (const r of [pr, sv, cl, av, ag]) erro(r.error)
+      for (const r of [pr, sv, cl, av, ag, rg]) erro(r.error)
       type C = { id: string; name: string; phone: string | null; email: string | null; address: string | null; number: string | null; neighborhood: string | null; city: string | null; notes: string | null; deleted_at: string | null }
       return {
         profissionais: (pr.data ?? []).map((p) => ({ id: p.id, nome: p.display_name, ativo: p.active })),
         servicos: (sv.data ?? []).map((s) => ({ id: s.id, nome: s.name, preco: Number(s.price), duracao: s.duration_minutes, ativo: s.active && !s.deleted_at, excluido: !!s.deleted_at })),
         clientes: ((cl.data ?? []) as C[]).map((c) => ({
-          id: c.id, nome: c.name, telefone: c.phone ?? '', email: c.email ?? '', observacoes: c.notes ?? '', excluido: !!c.deleted_at,
+          id: c.id, nome: c.name, telefone: c.phone ?? '', email: c.email ?? '', observacoes: c.notes ?? '', excluido: !!c.deleted_at, bairro: c.neighborhood ?? '', cidade: c.city ?? '',
           endereco: [[c.address, c.number].filter(Boolean).join(', '), c.neighborhood, c.city].filter(Boolean).join(' · '),
         })),
+        regioes: cobraPorRegiao((rg.data ?? []) as Regiao[]) ? (rg.data as Regiao[]) : [],
         disponibilidade: (av.data ?? []).map((a) => ({ dia: a.weekday, inicio: String(a.start_time).slice(0, 5), fim: String(a.end_time).slice(0, 5) })),
-        agenda: (ag.data ?? []).filter((a) => !apptMerged(a)).map((a) => ({ id: a.id, data: diaSP(a.starts_at), hora: horaSP(a.starts_at), duracao: a.duration_minutes, servicoId: a.service_id, clienteId: a.client_id, profissionalId: a.professional_id, status: a.status, endereco: a.address ?? '', encaixe: ehEncaixe(a.notes),
+        agenda: (ag.data ?? []).filter((a) => !apptMerged(a)).map((a) => ({ id: a.id, data: diaSP(a.starts_at), hora: horaSP(a.starts_at), duracao: a.duration_minutes, servicoId: a.service_id, clienteId: a.client_id, profissionalId: a.professional_id, status: a.status, endereco: a.address ?? '', encaixe: ehEncaixe(a.notes), regiao: regiaoGravada(a.area_adjustment as AjusteGravado | null),
           itens: (a.items as ApptItem[] | null)?.map((i) => ({ servicoId: i.service_id, nome: i.name, tipo: i.type as ItemTipo, valor: Number(i.price) })) ?? null })),
       }
     },
@@ -98,7 +104,7 @@ export function ponteSupabase(orgId: string): Ponte {
       return data!.id as string
     },
     async agendar(p) {
-      const { data, error } = await supabase.rpc('create_manual_appointment_v2', { p_organization_id: orgId, p_professional_id: p.profissionalId, p_client_id: p.clienteId, p_starts_at: isoSP(p.data, p.hora), p_service_ids: p.servicoIds, p_notes: null, p_fit_in: !!p.encaixe })
+      const { data, error } = await supabase.rpc(p.regiaoId ? 'create_manual_appointment_v3' : 'create_manual_appointment_v2', { ...(p.regiaoId ? { p_area_id: p.regiaoId } : {}), p_organization_id: orgId, p_professional_id: p.profissionalId, p_client_id: p.clienteId, p_starts_at: isoSP(p.data, p.hora), p_service_ids: p.servicoIds, p_notes: null, p_fit_in: !!p.encaixe })
       erro(error)
       return ((data as { ids: string[] }).ids ?? []).map(String)
     },

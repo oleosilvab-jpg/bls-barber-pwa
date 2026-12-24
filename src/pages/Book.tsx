@@ -12,6 +12,8 @@ import { useCached } from '../lib/cache'
 import BackLinks from './BackLinks'
 import TeamList from './TeamList'
 
+/** Valor na região do cliente (get_area_price_v1). Nulo: a conta não cobra por região. */
+type AreaPrice = { outside: boolean; area: string | null; base: number; amount: number; total: number }
 type Slot = { starts_at: string; ends_at: string; local_time: string }
 type Draft = { serviceId?: string; professionalId?: string; date?: string; slot?: Slot; key?: string }
 type Form = { name: string; phone: string; email: string; address: string; number: string; neighborhood: string; city: string; notes: string }
@@ -55,6 +57,7 @@ function Booking() {
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<{ status: string } | null>(null)
   const [reload, setReload] = useState(0)
+  const [quote, setQuote] = useState<{ key: string; price: AreaPrice | null } | null>(null)
   const [next, setNext] = useState<{ date: string; slot: Slot } | null | undefined>(undefined)
 
   useEffect(() => { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)) }, [draft])
@@ -127,6 +130,25 @@ function Booking() {
   const slot = lost ? undefined : draft.slot
   useEffect(() => { if (lost) scrollTo('passo-horario') }, [lost])
 
+  // Exclusive: o preço pode mudar pela região. Quem calcula é o servidor, com a mesma regra que grava o pedido.
+  const exclusive = catalog?.organization.organization_type === 'solo'
+  const asksPrice = exclusive && !!session && !!service && !!slot && form.city.trim().length > 1 && form.neighborhood.trim().length > 1
+  const priceKey = asksPrice ? JSON.stringify([ORG_SLUG, service.id, form.neighborhood.trim(), form.city.trim()]) : ''
+  const askPrice = async (k: string) => {
+    const [slug, id, neighborhood, city] = JSON.parse(k) as string[]
+    const { data, error } = await supabase.rpc('get_area_price_v1', { p_organization_slug: slug, p_service_id: id, p_neighborhood: neighborhood, p_city: city })
+    if (error) throw error
+    return (data ?? null) as AreaPrice | null
+  }
+  useEffect(() => {
+    if (!priceKey) return
+    let alive = true
+    const t = setTimeout(() => { askPrice(priceKey).then((price) => { if (alive) setQuote({ key: priceKey, price }) }, () => { /* confere de novo ao confirmar */ }) }, 400)
+    return () => { alive = false; clearTimeout(t) }
+  }, [priceKey])
+  const priced = quote?.key === priceKey ? quote : null
+  const total = priced?.price?.total ?? Number(service?.price ?? 0)
+
   // Preenche o formulário: último envio salvo no aparelho, senão o perfil da conta.
   const uid = session?.user.id
   useEffect(() => {
@@ -148,6 +170,17 @@ function Booking() {
     if (!service || !professionalId || !slot || sending) return
     if (onlyDigits(form.phone).length < 10) { setError('Informe um telefone com DDD.'); return }
     setError(null); setSending(true)
+    // O valor mostrado é o que vai ser gravado: se ainda não chegou ou mudou, mostra antes de enviar.
+    if (priceKey) {
+      try {
+        const price = await askPrice(priceKey)
+        const now = price?.total ?? Number(service.price)
+        setQuote({ key: priceKey, price })
+        if (now !== total) { setSending(false); setError(`Na sua região o valor é ${brl(now)}. Confira e toque em Confirmar de novo.`); return }
+      } catch (e) {
+        setSending(false); setError(isNetworkError(e) ? 'Sem conexão. Toque em Confirmar de novo.' : errorMessage(e)); return
+      }
+    }
     const key = draft.key ?? crypto.randomUUID()
     if (!draft.key) setDraft((d) => ({ ...d, key }))
     const { data, error } = await supabase.rpc('submit_authenticated_booking_request_v2', {
@@ -318,7 +351,9 @@ function Booking() {
                 <div><span className="muted">Serviço</span><strong>{service.name}</strong></div>
                 {team && <div><span className="muted">Barbeiro</span><strong>{professional?.display_name}</strong></div>}
                 <div><span className="muted">Quando</span><strong>{longDate(date!)} · {slot.local_time}</strong></div>
-                <div><span className="muted">Valor</span><strong>{brl(Number(service.price))}</strong></div>
+                <div><span className="muted">Valor</span><strong>{priceKey && !priced ? 'Calculando…' : brl(total)}</strong></div>
+                {!!priced?.price?.amount && <p className="muted small">{brl(Number(priced.price.base))} do serviço {priced.price.amount < 0 ? 'com desconto' : 'com acréscimo'} de {brl(Math.abs(priced.price.amount))} para {priced.price.area}.</p>}
+                {priced?.price?.outside && <p className="muted small">Seu endereço está fora das regiões cadastradas. O profissional confere antes de confirmar.</p>}
               </div>
               <p className="muted small">O pedido fica pendente até o profissional confirmar o horário.</p>
               {error && <p className="alert">{error}</p>}
