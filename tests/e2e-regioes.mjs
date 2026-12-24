@@ -11,6 +11,7 @@ const ts = (h) => `${dia}T${h}:00-03:00`
 const area = (id, city, region, adjustment_type = null, adjustment_value = 0) => ({ id, city, region, adjustment_type, adjustment_value })
 const servico = { id: 's1', name: 'Corte', price: 100, duration_minutes: 30, active: true, deleted_at: null }
 const db = { areas: [area('r1', 'Itajaí', null), area('r2', 'Penha', null)], appts: [], total: 120 }
+const cadastro = { id: 'c1', name: 'Cliente da Penha', phone: '47988880000', email: null, address: 'Rua A', number: '1', neighborhood: 'Centro', city: 'penha', notes: null, deleted_at: null, created_at: ts('00:00'), appointments: [] }
 const pedidos = [], regioesMudadas = []
 let aplicar = () => {}
 let cliente = false // a mesma conta simulada: primeiro o profissional, depois o cliente
@@ -30,7 +31,8 @@ await ctx.route(/supabase\.co/, async (route) => {
   if (alvo === 'professionals') return json([{ id: 'p1', display_name: 'Profissional Teste', active: true }])
   if (alvo === 'availability') return json([0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start_time: '09:00:00', end_time: '18:00:00' })))
   if (alvo === 'services') return json([servico])
-  if (alvo === 'clients') return json([{ id: 'c1', name: 'Cliente da Penha', phone: '47988880000', email: null, address: 'Rua A', number: '1', neighborhood: 'Centro', city: 'penha', notes: null, deleted_at: null }])
+  if (alvo === 'clients') return json(r.headers().accept?.includes('vnd.pgrst.object') ? cadastro : [cadastro])
+  if (alvo === 'update_client_v1') { const b = r.postDataJSON(); cadastro.city = b.p_city; cadastro.neighborhood = b.p_neighborhood; return json({ id: 'c1', repriced: 1 }) }
   if (alvo === 'appointments') return json(r.headers().accept?.includes('vnd.pgrst.object') || u.searchParams.has('id') ? (r.headers().accept?.includes('vnd.pgrst.object') ? db.appts[0] : db.appts.slice(0, 1)) : db.appts)
   if (alvo === 'set_appointment_area_v1') { regioesMudadas.push(r.postDataJSON()); aplicar(); return json(null) }
   if (alvo === 'organization_service_areas') {
@@ -86,6 +88,33 @@ await passo('E um desconto em % em outra', async () => {
   assert.equal(db.areas[0].adjustment_value, -10)
   await shot('2-regioes')
 })
+await passo('No meio do agendamento: preencher a cidade do cliente atualiza o preço na hora', async () => {
+  cadastro.city = null; cadastro.neighborhood = null
+  await page.goto(BASE + '/exclusive/#/painel')
+  await page.getByRole('button', { name: 'Próximo dia' }).click()
+  await page.locator('.slot-row', { has: page.locator('.slot-time', { hasText: '14:00' }) }).click()
+  await dlg().getByPlaceholder('Buscar cliente').fill('penha')
+  await dlg().getByRole('button', { name: /Cliente da Penha/ }).click()
+  await dlg().locator('p.note', { hasText: /30 min · R\$\s100,00/ }).waitFor()
+  await dlg().getByText(/está sem cidade no cadastro/).waitFor()
+  await shot('8-sem-cidade')
+  await dlg().getByRole('button', { name: 'Preencher cidade' }).click()
+  await page.getByLabel('Cidade', { exact: true }).fill('Penha')
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+  await dlg().locator('p.note', { hasText: /30 min · R\$\s120,00/ }).waitFor()
+  assert.equal(await dlg().getByLabel('Cidade do atendimento').inputValue(), 'r2')
+  assert.equal(await dlg().getByText(/está sem cidade/).count(), 0)
+  assert.equal(cadastro.city, 'Penha')
+  await shot('9-com-cidade')
+})
+await passo('Em Clientes, a mensagem diz que o horário em aberto foi atualizado', async () => {
+  await page.goto(BASE + '/exclusive/#/painel/clientes')
+  await page.getByRole('button', { name: 'Editar Cliente da Penha' }).click()
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+  await page.getByText('1 horário em aberto foi atualizado para o preço da cidade.').waitFor()
+  await shot('10-clientes')
+  cadastro.city = 'penha'; cadastro.neighborhood = 'Centro'
+})
 await passo('Na agenda, a região vem do cadastro do cliente e o valor muda', async () => {
   await page.goto(BASE + '/exclusive/#/painel')
   await page.getByRole('button', { name: 'Próximo dia' }).click()
@@ -138,7 +167,7 @@ await passo('O cliente vê o valor final, e uma mudança no meio do caminho é m
   await page.getByLabel('Bairro').fill('Centro')
   await page.getByLabel('Cidade').fill('Curitiba')
   await page.getByText(/fora das cidades e bairros cadastrados/).waitFor()
-  await page.getByLabel('Cidade').fill('Penha')
+  await page.getByLabel('Cidade', { exact: true }).fill('Penha')
   await page.locator('.summary').getByText(/^R\$\s120,00$/).waitFor()
   await page.locator('.summary').evaluate((e) => e.scrollIntoView({ block: 'center' }))
   await shot('5-cliente')

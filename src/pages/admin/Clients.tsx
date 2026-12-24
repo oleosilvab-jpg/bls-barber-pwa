@@ -67,7 +67,7 @@ export default function Clients({ org, visagismo }: { org: string; visagismo?: b
         setMsg(existing ? `Já existia um cliente com esse telefone: ${c.name}.` : `${c.name} cadastrado.`)
       }} />}
       {edit && <ClientForm key={edit.id} org={org} client={edit} onClose={() => setEdit(null)} onDelete={() => remove(edit)} onSaved={(c) => {
-        setEdit(null); setTick((t) => t + 1); setMsg(`${c.name}: cadastro atualizado.`)
+        setEdit(null); setTick((t) => t + 1); setMsg(`${c.name}: cadastro atualizado.${c.repriced ? ` ${c.repriced === 1 ? '1 horário em aberto foi atualizado' : `${c.repriced} horários em aberto foram atualizados`} para o preço da cidade.` : ''}`)
       }} />}
       {visDe && <Modal title={visDe.name} onClose={() => setVisDe(null)}>
         <p className="muted small">Resumo. O diagnóstico completo e todas as fotos ficam em Gestão, Clientes.</p>
