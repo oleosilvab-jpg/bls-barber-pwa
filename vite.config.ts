@@ -20,6 +20,8 @@ const partnerPage: Plugin = {
 
 export default defineConfig({
   base: './',
+  // Partes opcionais do jsPDF (HTML e SVG) que o dossiê não usa.
+  resolve: { alias: Object.fromEntries(['html2canvas', 'dompurify', 'canvg'].map((m) => [m, new URL('./src/lib/vazio.ts', import.meta.url).pathname])) },
   build: {
     rollupOptions: {
       // index.html = app do cliente; barbearia/index.html = app das barbearias (cadastro + painel); salon/index.html = BLS Salon PRO
@@ -50,6 +52,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallbackDenylist: [/^\/auth/, /^\/modelos\//, /^\/(barbearia|adm|exclusive|salon)(\/|$)/],
+        globIgnores: ['**/jspdf*'], // só carrega quando alguém baixa o dossiê
         runtimeCaching: [],
       },
     }),

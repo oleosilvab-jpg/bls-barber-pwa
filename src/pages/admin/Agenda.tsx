@@ -3,9 +3,11 @@ import { appointmentMessage, spToIso, addDays, brl, fmtPhone, fmtTime, localDate
 import { apptMerged, apptPrice, apptServices, type ApptItem } from '../../lib/apptItems'
 import { avisoRegiao, type AjusteGravado } from '../../lib/regioes'
 import { errorMessage, supabase } from '../../lib/supabase'
+import { resumosVisagismo, type VisagismoResumo } from '../../lib/visagismo'
+import { HistoricoNoAtendimento } from './VisagismoResumo'
 
 type Appt = {
-  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; created_at: string; professional_id: string; items: ApptItem[] | null; area_adjustment?: AjusteGravado | null
+  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; created_at: string; professional_id: string; client_id: string; items: ApptItem[] | null; area_adjustment?: AjusteGravado | null
   clients: { name: string; phone: string; email: string | null; number: string | null; neighborhood: string | null; city: string | null } | null
   services: { name: string; price: number } | null
 }
@@ -27,9 +29,11 @@ type Props = {
   canReopen?: boolean
   /** Mostra só este agendamento (vindo da central de notificações), até a pessoa escolher outra lista. */
   abrir?: string
+  /** Profissional com a permissão do dono: abre o histórico de visagismo do cliente no agendamento. */
+  visagismo?: boolean
 }
 
-export default function Agenda({ org, initialView = 'pending', orgName, canReschedule = true, canChangeStatus = true, canComplete = true, canReopen = false, abrir }: Props) {
+export default function Agenda({ org, initialView = 'pending', orgName, canReschedule = true, canChangeStatus = true, canComplete = true, canReopen = false, abrir, visagismo = false }: Props) {
   const [view, setView] = useState<View | 'one'>(abrir ? 'one' : initialView)
   const [rows, setRows] = useState<Appt[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -37,6 +41,9 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
   const [pendingCount, setPendingCount] = useState(0)
   const [moving, setMoving] = useState<{ id: string; date: string; time: string } | null>(null)
   const [proNames, setProNames] = useState<Record<string, string>>({})
+
+  const [vis, setVis] = useState<VisagismoResumo[]>([])
+  useEffect(() => { if (visagismo) resumosVisagismo(org).then(setVis, () => {}) }, [org, visagismo])
 
   // Nome do profissional vai na mensagem de WhatsApp.
   useEffect(() => {
@@ -48,7 +55,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
     setError(null)
     const nowIso = new Date().toISOString()
     let q = supabase.from('appointments')
-      .select('id, starts_at, duration_minutes, status, address, notes, created_at, professional_id, items, area_adjustment, clients!appointments_client_id_fkey(name, phone, email, number, neighborhood, city), services!appointments_service_id_fkey(name, price)')
+      .select('id, starts_at, duration_minutes, status, address, notes, created_at, professional_id, client_id, items, area_adjustment, clients!appointments_client_id_fkey(name, phone, email, number, neighborhood, city), services!appointments_service_id_fkey(name, price)')
       .eq('organization_id', org)
     if (view === 'one') q = q.eq('id', abrir!)
     if (view === 'pending') q = q.eq('status', 'pending').gte('starts_at', nowIso).order('starts_at')
@@ -153,6 +160,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
                     <button className="btn small ghost" onClick={() => setMoving({ id: a.id, date: localDateOf(a.starts_at), time: fmtTime(a.starts_at) })}>Remarcar</button>
                   )}
                 </div>
+                <HistoricoNoAtendimento registros={vis.filter((v) => v.client_id === a.client_id)} />
                 {moving?.id === a.id && (
                   <form className="grid3" onSubmit={reschedule}>
                     <input type="date" required min={todayISO()} value={moving.date} onChange={(e) => setMoving({ ...moving, date: e.target.value })} />

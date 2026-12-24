@@ -30,7 +30,7 @@ export default function Admin({ agendaView, comanda }: { agendaView?: View; coma
 }
 
 /** Agenda: o dia em linhas de horário; os pedidos dos clientes e a lista ficam na segunda aba. */
-export function AgendaHome({ org, orgName, agendaView, comanda }: { org: string; orgName?: string; agendaView?: View; comanda?: boolean }) {
+export function AgendaHome({ org, orgName, agendaView, comanda, visagismo }: { org: string; orgName?: string; agendaView?: View; comanda?: boolean; /** Endereço da ferramenta, quando está ligada: lembra de atualizar as fotos. */ visagismo?: string }) {
   const [tab, setTab] = useState<'day' | 'list'>('day')
   // Veio da central de notificações: abre o dia e a janela daquele agendamento.
   const loc = useLocation()
@@ -43,7 +43,7 @@ export function AgendaHome({ org, orgName, agendaView, comanda }: { org: string;
         <button className={'chip' + (tab === 'list' ? ' on' : '')} onClick={() => setTab('list')}>Pedidos e lista</button>
       </div>
       {tab === 'day'
-        ? <DayAgenda key={abrir ? loc.key : 'dia'} abrir={abrir} org={org} orgName={orgName} comanda={comanda} />
+        ? <DayAgenda key={abrir ? loc.key : 'dia'} abrir={abrir} org={org} orgName={orgName} comanda={comanda} visagismo={visagismo} />
         : <Agenda org={org} initialView={agendaView === 'today' ? 'pending' : agendaView} orgName={orgName} />}
     </div>
   )
@@ -68,11 +68,11 @@ export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true, coma
         {accountTab && <NavLink to={base + '/conta'}><Ico i={ICO.conta} />Minha Conta</NavLink>}
       </nav>
       <Routes>
-        <Route index element={<><SetupBanner org={org} exclusive={exclusive} to={base + '/conta'} /><AgendaHome org={org} orgName={myOrg?.name} agendaView={agendaView} comanda={comanda} /></>} />
+        <Route index element={<><SetupBanner org={org} exclusive={exclusive} to={base + '/conta'} /><AgendaHome org={org} orgName={myOrg?.name} agendaView={agendaView} comanda={comanda} visagismo={visagismo ? base + '/visagismo' : undefined} /></>} />
         <Route path="clientes" element={<Clients org={org} visagismo={comanda} />} />
         <Route path="servicos" element={<Services org={org} />} />
         {comanda && <Route path="caixa" element={<Suspense fallback={<p className="muted small">Carregando o caixa…</p>}><CaixaNoApp key={org} orgId={org} perfil={perfilDaConta(myOrg?.account_kind)} nome={myOrg?.name} /></Suspense>} />}
-        {visagismo && <Route path="visagismo" element={<Suspense fallback={<p className="muted small">Carregando…</p>}><VisagismoNoApp key={org} org={org} profissionalId={myOrg?.professional_id} /></Suspense>} />}
+        {visagismo && <Route path="visagismo" element={<Suspense fallback={<p className="muted small">Carregando…</p>}><VisagismoNoApp key={org} org={org} loja={myOrg?.name ?? ''} profissionalId={myOrg?.professional_id} /></Suspense>} />}
         <Route path="equipe" element={exclusive ? <Navigate to={base + '/conta/regioes'} replace /> : <Team org={org} myOrg={myOrg} />} />
         <Route path="conta/*" element={<Account org={org} myOrg={myOrg} base={base + '/conta'} visagismo={comanda ? base + '/visagismo' : undefined} />} />
         {/* Endereços antigos */}

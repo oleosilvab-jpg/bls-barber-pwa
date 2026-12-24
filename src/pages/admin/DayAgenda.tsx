@@ -7,19 +7,21 @@ import BlockModal, { type Block } from './BlockModal'
 import ClientForm from './ClientForm'
 import { colunas, MIN_VISIVEL, trechoNoDia } from './dayLayout'
 import Modal from './Modal'
+import { LembreteFotos } from './VisagismoResumo'
+import { resumosVisagismo, type VisagismoResumo } from '../../lib/visagismo'
 
 // A comanda usa os dados da Gestão; carrega só quando abre.
 const ComandaNoApp = lazy(() => import('../../gestao/ComandaNoApp'))
 
 type Pro = { id: string; display_name: string }
 type Appt = {
-  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; professional_id: string; items: ApptItem[] | null; area_adjustment?: AjusteGravado | null
+  id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; professional_id: string; client_id: string; items: ApptItem[] | null; area_adjustment?: AjusteGravado | null
   clients: { name: string; phone: string; neighborhood?: string | null; city?: string | null } | null; services: { name: string; price: number } | null
 }
 type Svc = { id: string; name: string; price: number; duration_minutes: number }
 type Client = { id: string; name: string; phone: string; neighborhood?: string | null; city?: string | null }
 
-const APPT = 'id, starts_at, duration_minutes, status, address, notes, professional_id, items, area_adjustment, clients!appointments_client_id_fkey(name, phone, neighborhood, city), services!appointments_service_id_fkey(name, price)'
+const APPT = 'id, starts_at, duration_minutes, status, address, notes, professional_id, client_id, items, area_adjustment, clients!appointments_client_id_fkey(name, phone, neighborhood, city), services!appointments_service_id_fkey(name, price)'
 const ATIVOS = ['pending', 'approved', 'completed']
 const STEP = 30
 /** Altura de cada linha de 30 minutos (a mesma do .slot-row): o campo ocupa na tela o tempo que dura. */
@@ -34,11 +36,15 @@ const minOf = (ts: string) => toMin(fmtTime(ts))
 /** comanda: a comanda abre numa janela da própria agenda; sem ela (onde não há Gestão), o agendamento é concluído direto. */
 type Props = { org: string; orgName?: string; professionalId?: string | null; canBook?: boolean; canChangeStatus?: boolean; comanda?: boolean
   /** Agendamento que já abre na janela, no dia e no profissional dele (vindo da central de notificações). */
-  abrir?: string }
+  abrir?: string
+  /** Endereço da ferramenta Visagismo, quando está ligada. */
+  visagismo?: string }
 
 /** Agenda do dia em linhas de horário, conforme os horários de atendimento. Agendamentos e bloqueios preenchem do início ao fim.
     Toque numa linha livre para agendar; no bloqueio, para desbloquear, editar ou encaixar. */
-export default function DayAgenda({ org, orgName, professionalId, canBook = true, canChangeStatus = true, comanda = false, abrir }: Props) {
+export default function DayAgenda({ org, orgName, professionalId, canBook = true, canChangeStatus = true, comanda = false, abrir, visagismo }: Props) {
+  const [vis, setVis] = useState<VisagismoResumo[]>([])
+  useEffect(() => { if (visagismo) resumosVisagismo(org).then(setVis, () => {}) }, [org, visagismo])
   const [date, setDate] = useState(todayISO())
   const [pros, setPros] = useState<Pro[]>([])
   const [pro, setPro] = useState<string | null>(professionalId ?? null)
@@ -255,6 +261,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
             {avisoRegiao(open.area_adjustment) && <><br />{avisoRegiao(open.area_adjustment)}</>}
             {open.notes && <><br />“{open.notes}”</>}
           </div>
+          {visagismo && <LembreteFotos tela={visagismo} registros={vis.filter((v) => v.client_id === open.client_id)} cliente={{ id: open.client_id, nome: open.clients?.name ?? 'Cliente' }} data={localDateOf(open.starts_at)} />}
           {error && <p className="alert">{error}</p>}
           {canChangeStatus && regioes.length > 0 && ['pending', 'approved'].includes(open.status) && (
             <div className="stack tight">

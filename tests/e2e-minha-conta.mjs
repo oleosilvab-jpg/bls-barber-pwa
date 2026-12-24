@@ -10,6 +10,9 @@ const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).
 const servico = { id: 's1', name: 'Corte', price: 100, duration_minutes: 30 }
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 let conta = { name: 'Pedro Almeida', phone: '11988887777', contact_email: user.email, address: 'Rua das Flores', number: '120', neighborhood: 'Centro', city: 'Osasco', photo_path: null }
+// Dossiê de visagismo: só aparece depois que a barbearia libera
+let dossies = []
+const dossie = { id: 'v1', shop: 'Barbearia Teste', client_name: 'Pedro Almeida', attended_on: '2026-12-20', professional_name: 'Profissional', diagnosis: { servico: 'Cabelo', rosto: 'Oval' }, project: { corte_tipo: ['Social'], retorno: '15 dias' }, photos: { antes1: 'o/a.jpg', resultado: 'o/r.jpg' } }
 let falhar = false, enviado = null
 const removidos = [], erros = []
 
@@ -34,6 +37,7 @@ await ctx.route(/supabase\.co/, (route) => {
     conta = { ...conta, name: b.p_name, phone: b.p_phone, contact_email: b.p_contact_email, address: b.p_address, number: b.p_number, neighborhood: b.p_neighborhood, city: b.p_city }
     return json(conta)
   }
+  if (alvo === 'list_my_visagismos_v1') return json(dossies)
   if (alvo === 'set_my_photo_v1') { conta = { ...conta, photo_path: b.p_photo_path }; return json(null) }
   if (alvo === 'get_public_booking_catalog') return json({ organization: { name: 'Teste', slug: 't', organization_type: 'solo' }, professionals: [{ id: 'p1', display_name: 'Profissional', professional_type: 'barber' }], services: [servico] })
   if (alvo === 'get_booking_notice_v1') return json(0)
@@ -61,6 +65,16 @@ await passo('Minha conta e Meus horários abrem telas diferentes', async () => {
   await page.getByRole('heading', { name: 'Minha conta' }).waitFor()
   assert.equal(await campo('Telefone (WhatsApp)').inputValue(), '(11) 98888-7777')
   await page.getByText('Você entra no app com entrada@exemplo.com').waitFor()
+})
+await passo('Visagismo: só aparece para quem teve o dossiê liberado', async () => {
+  assert.equal(await page.getByText('Meu projeto de visagismo').count(), 0)
+  dossies = [dossie]
+  await page.reload()
+  await page.getByText('20/12/2026. Voltar em 15 dias.').waitFor()
+  await page.getByRole('button', { name: 'Ver dossiê' }).click()
+  await page.getByText('Social', { exact: true }).waitFor()
+  if (process.env.SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: process.env.SHOTS + '/conta-dossie.png', fullPage: true }) }
+  await page.getByRole('button', { name: 'Fechar dossiê' }).click()
 })
 await passo('Edita e salva; telefone sem DDD e erro do servidor aparecem', async () => {
   await campo('Telefone (WhatsApp)').fill('9999')
