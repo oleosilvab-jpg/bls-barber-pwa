@@ -59,7 +59,7 @@ export default function Shops() {
       <div>
         <p className="eyebrow">A barbearia mais próxima de você</p>
         <h1>Escolha onde cortar</h1>
-        <p className="muted">Barbearias com ponto fixo ou barbeiros que vão até você. Busque pelo nome ou pela sua região.</p>
+        <p className="muted">Barbearias com ponto fixo ou barbeiros que vão até você. Busque pelo nome ou pela sua cidade.</p>
       </div>
       <BarraRegiao regiao={regiao} />
       <input type="search" placeholder="Nome da barbearia, cidade ou bairro" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -70,7 +70,7 @@ export default function Shops() {
       </div>
       {error && <p className="alert">{error}</p>}
       {rows === null && <div className="card skeleton" />}
-      {rows?.length === 0 && !error && <p className="muted">{q || !regiao?.city ? `Nada encontrado${q ? ` para “${q}”` : ''}.` : `Nenhuma opção ${kind === 'fixed' ? 'com ponto fixo ' : kind === 'home' ? 'a domicílio ' : ''}em ${nomeEscolha(regiao)} no momento. Você pode trocar a região.`}</p>}
+      {rows?.length === 0 && !error && <p className="muted">{q || !regiao?.city ? `Nada encontrado${q ? ` para “${q}”` : ''}.` : `Nenhuma opção ${kind === 'fixed' ? 'com ponto fixo ' : kind === 'home' ? 'a domicílio ' : ''}em ${nomeEscolha(regiao)} no momento. Você pode trocar a cidade.`}</p>}
       <div className="stack">
         {rows?.map((s) => <ShopCard key={s.slug} shop={s} onOpen={() => open(s)} />)}
       </div>

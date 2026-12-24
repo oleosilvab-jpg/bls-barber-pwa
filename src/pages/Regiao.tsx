@@ -64,7 +64,7 @@ export default function Regiao() {
       {trocando && <button className="link left" onClick={() => nav(-1)}>← Voltar</button>}
       <div>
         <p className="eyebrow">A barbearia mais próxima de você</p>
-        <h1>Qual é a sua região?</h1>
+        <h1>Qual é a sua cidade?</h1>
         <p className="muted">Escolha a cidade onde você quer ser atendido. Mostramos quem atende nela e os preços de lá.</p>
       </div>
       <input type="search" aria-label="Buscar cidade" placeholder="Buscar cidade" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -81,18 +81,18 @@ export default function Regiao() {
           </button>
         ))}
       </div>
-      {vistas?.length === 0 && <p className="note">Ainda não temos barbearia {q.trim() ? `em “${q.trim()}”` : 'com região cadastrada'}. Você pode ver todas, com o preço normal.</p>}
+      {vistas?.length === 0 && <p className="note">Ainda não temos barbearia {q.trim() ? `em “${q.trim()}”` : 'com cidade cadastrada'}. Você pode ver todas, com o preço normal.</p>}
       <button className="btn ghost" onClick={() => escolher({ city: null, neighborhood: null })}>Ver todas as barbearias</button>
     </div>
   )
 }
 
 /** Região em uso, com o atalho para trocar. */
-export function BarraRegiao({ regiao, semRegiao = 'Todas as regiões' }: { regiao: Escolha | null; semRegiao?: string }) {
+export function BarraRegiao({ regiao, semRegiao = 'Todas as cidades' }: { regiao: Escolha | null; semRegiao?: string }) {
   return (
     <div className="card row barra-regiao">
       <span><Ico i={ICO.regioes} /> {regiao?.city ? <strong>{nomeEscolha(regiao)}</strong> : semRegiao}</span>
-      <Link to="/regiao" state={{ trocar: true }} className="link">{regiao?.city ? 'Trocar região' : 'Escolher região'}</Link>
+      <Link to="/regiao" state={{ trocar: true }} className="link">{regiao?.city ? 'Trocar cidade' : 'Escolher cidade'}</Link>
     </div>
   )
 }
@@ -109,5 +109,5 @@ export function AvisoPrecos({ regiao, precos, falhou }: { regiao: Escolha | null
   if (falhou) return <p className="muted small">Não deu para conferir os preços de {nomeEscolha(regiao)} agora. O valor certo aparece antes de confirmar.</p>
   const algum = precos && Object.values(precos).find(Boolean)
   if (!algum) return null
-  return <p className="muted small">{algum.outside ? `Preço normal: ${nomeEscolha(regiao)} está fora das regiões cadastradas. O profissional confere antes de confirmar.` : `Preços para ${nomeEscolha(regiao)}.`}</p>
+  return <p className="muted small">{algum.outside ? `Preço normal: ${nomeEscolha(regiao)} está fora das cidades e bairros cadastrados. O profissional confere antes de confirmar.` : `Preços para ${nomeEscolha(regiao)}.`}</p>
 }

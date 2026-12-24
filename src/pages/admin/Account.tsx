@@ -40,8 +40,8 @@ export default function Account({ org, myOrg, base, visagismo }: { org: string; 
 function AccountHome({ org, myOrg, base, visagismo }: { org: string; myOrg: MyOrg | null; base: string; visagismo: boolean }) {
   const exclusive = myOrg?.account_kind === 'exclusive'
   const items: [string, string, string][] = [
-    exclusive ? ['dados', 'Meus dados', 'Foto, texto sobre você, nome e telefone'] : ['dados', 'Dados do estabelecimento', 'Logo, texto de apresentação, nome, endereço, telefone e região'],
-    ...(exclusive ? [['regioes', 'Regiões que você atende', 'Cidades e bairros em que os clientes encontram você'] as [string, string, string]] : []),
+    exclusive ? ['dados', 'Meus dados', 'Foto, texto sobre você, nome e telefone'] : ['dados', 'Dados do estabelecimento', 'Logo, texto de apresentação, nome, endereço, telefone e cidade'],
+    ...(exclusive ? [['regioes', 'Cidades que você atende', 'Cidades e bairros em que os clientes encontram você'] as [string, string, string]] : []),
     ['trabalhos', 'Meus trabalhos', exclusive ? 'Fotos dos seus cortes na vitrine que o cliente vê' : 'Foto e apresentação de cada barbeiro e as fotos dos cortes'],
     ['horarios', 'Horário de funcionamento e folgas', 'Dias e horários de atendimento; bloqueios na agenda'],
     ['ajustes', 'Ajustes', 'Deslocamento, permissões da equipe e link de agendamento'],
