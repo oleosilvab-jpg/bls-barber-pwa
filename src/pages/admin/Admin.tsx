@@ -11,9 +11,11 @@ import Account from './Account'
 import { useMyOrg, type MyOrg } from '../../lib/myOrgs'
 import { perfilDaConta } from '../../gestao/types'
 import { Ico, ICO } from '../../lib/icones'
+import { useVisagismoAtivo } from '../../lib/visagismoAtivo'
 
 // O caixa usa os dados da Gestão; carrega só quando abre.
 const CaixaNoApp = lazy(() => import('../../gestao/CaixaNoApp'))
+const VisagismoNoApp = lazy(() => import('../../gestao/VisagismoNoApp'))
 
 /** comanda: comanda na janela da agenda e botão Caixa (só no app das barbearias, onde a Gestão existe). */
 export default function Admin({ agendaView, comanda }: { agendaView?: View; comanda?: boolean } = {}) {
@@ -51,14 +53,18 @@ export function AgendaHome({ org, orgName, agendaView, comanda }: { org: string;
 export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true, comanda }: { org: string; myOrg: MyOrg | null; base: string; agendaView?: View; accountTab?: boolean; comanda?: boolean }) {
   // Exclusive não tem equipe: as regiões ficam na Minha Conta.
   const exclusive = myOrg?.account_kind === 'exclusive'
+  // Ferramenta que o dono liga em Minha Conta; só existe no app dele.
+  const visagismo = useVisagismoAtivo(comanda ? org : undefined)
+  const abas = 3 + [comanda, myOrg && !exclusive, visagismo, accountTab].filter(Boolean).length
   return (
     <div className="stack">
-      <nav className={'subtabs' + (comanda && myOrg && !exclusive ? ' subtabs-5' : '')}>
+      <nav className={'subtabs' + (comanda && abas > 4 ? ` subtabs-${abas}` : '')}>
         <NavLink to={base} end><Ico i={ICO.agenda} />Agenda</NavLink>
         <NavLink to={base + '/clientes'}><Ico i={ICO.clientes} />Clientes</NavLink>
         <NavLink to={base + '/servicos'}><Ico i={ICO.servicos} />Serviços</NavLink>
         {comanda && <NavLink to={base + '/caixa'}><Ico i={ICO.caixa} />Caixa</NavLink>}
         {myOrg && !exclusive && <NavLink to={base + '/equipe'}><Ico i={ICO.equipe} />Equipe</NavLink>}
+        {visagismo && <NavLink to={base + '/visagismo'}><Ico i={ICO.visagismo} />Visagismo</NavLink>}
         {accountTab && <NavLink to={base + '/conta'}><Ico i={ICO.conta} />Minha Conta</NavLink>}
       </nav>
       <Routes>
@@ -66,8 +72,9 @@ export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true, coma
         <Route path="clientes" element={<Clients org={org} visagismo={comanda} />} />
         <Route path="servicos" element={<Services org={org} />} />
         {comanda && <Route path="caixa" element={<Suspense fallback={<p className="muted small">Carregando o caixa…</p>}><CaixaNoApp key={org} orgId={org} perfil={perfilDaConta(myOrg?.account_kind)} nome={myOrg?.name} /></Suspense>} />}
+        {visagismo && <Route path="visagismo" element={<Suspense fallback={<p className="muted small">Carregando…</p>}><VisagismoNoApp key={org} org={org} profissionalId={myOrg?.professional_id} /></Suspense>} />}
         <Route path="equipe" element={exclusive ? <Navigate to={base + '/conta/regioes'} replace /> : <Team org={org} myOrg={myOrg} />} />
-        <Route path="conta/*" element={<Account org={org} myOrg={myOrg} base={base + '/conta'} />} />
+        <Route path="conta/*" element={<Account org={org} myOrg={myOrg} base={base + '/conta'} visagismo={comanda ? base + '/visagismo' : undefined} />} />
         {/* Endereços antigos */}
         <Route path="horarios" element={<Navigate to={base + '/conta/horarios'} replace />} />
         <Route path="bloqueios" element={<Navigate to={base + '/conta/horarios'} replace />} />

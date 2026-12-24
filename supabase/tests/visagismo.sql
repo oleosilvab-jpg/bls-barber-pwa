@@ -1,4 +1,4 @@
--- Visagismo. Roda no Postgres local com supabase/salon/local/seed_fixture.sql e a migração visagismo. Só dados fictícios.
+-- Visagismo. Roda no Postgres local com supabase/salon/local/seed_fixture.sql e as migrações visagismo e visagismo_ferramenta. Só dados fictícios.
 -- Tudo é desfeito no fim: a exceção RESULTADO traz o placar.
 do $t$
 declare
@@ -69,7 +69,15 @@ begin
   if n = 2 and (select photos = '{}' and photo_consent_at is null from public.visagismo where id = v_id) then v_ok := v_ok + 1; else v_res := v_res || ' 13FALHOU'; end if;
   perform public.delete_visagismo_v1(v_id);
   if not exists (select 1 from public.visagismo where id = v_id) then v_ok := v_ok + 1; else v_res := v_res || ' 14FALHOU'; end if;
+  -- "Usar visagismo": nasce desligado; o dono liga; barbeiro e dono de outra barbearia não mudam
+  n := 0; if (select visagismo_enabled from public.app_settings where organization_id = v_org) then n := 1; end if;
+  foreach u in array array[v_barb, v_dono_outra, v_dono] loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+    update public.app_settings set visagismo_enabled = true where organization_id = v_org;
+    if found <> (u = v_dono) then n := n + 1; end if;
+  end loop;
+  if n = 0 and (select visagismo_enabled from public.app_settings where organization_id = v_org) then v_ok := v_ok + 1; else v_res := v_res || ' 16FALHOU'; end if;
   execute 'reset role';
   if not (select public from storage.buckets where id = 'visagismo') then v_ok := v_ok + 1; else v_res := v_res || ' 15FALHOU'; end if;
-  raise exception 'RESULTADO: %/18 %', v_ok, v_res;
+  raise exception 'RESULTADO: %/19 %', v_ok, v_res;
 end $t$;

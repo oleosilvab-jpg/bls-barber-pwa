@@ -39,6 +39,8 @@ h2.cap::first-letter { text-transform: none; }
 .subtabs a { flex: 1 1 0; min-width: max-content; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); padding: 8px 6px; }
 /* Cinco botões (Pro) no celular: ícone em cima do nome, para caberem sem rolar */
 @media (max-width: 480px) { .subtabs-5 { gap: 4px; } .subtabs-5 a { flex-direction: column; min-width: 0; font-size: .75rem; padding: 7px 2px; } }
+/* Seis botões (com o Visagismo ligado): duas linhas de três */
+@media (max-width: 480px) { .subtabs-6 { display: grid; grid-template-columns: repeat(3, 1fr); } }
 .subtabs a:hover { border-color: var(--gold); color: var(--gold); }
 .subtabs a.active { background: var(--gold); color: #151007; border-color: var(--gold); }
 

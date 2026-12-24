@@ -10,7 +10,7 @@ export const CAMPOS = [
 ] as const
 export type Campo = (typeof CAMPOS)[number][0]
 export const ROSTOS = ['Oval', 'Redondo', 'Quadrado', 'Retangular', 'Triangular', 'Triângulo invertido', 'Losango']
-/** Fotos da ficha, todas obrigatórias para finalizar a comanda de visagismo. */
+/** Fotos da ficha, todas obrigatórias para finalizar a comanda com visagismo. */
 export const FOTOS = [['antes1', 'Antes: frente'], ['antes2', 'Antes: lado'], ['antes3', 'Antes: costas'], ['resultado', 'Resultado']] as const
 export type Slot = (typeof FOTOS)[number][0]
 export type Diagnostico = Partial<Record<Campo, string>>
@@ -27,8 +27,8 @@ export type VisagismoResumo = {
 const BUCKET = 'visagismo'
 const COLUNAS = 'id, comanda_id, mgmt_client_id, client_id, attended_on, professional_name, diagnosis, photos, photo_consent_at'
 
-/** Serviço de visagismo: qualquer serviço com "visagismo" ou "visagista" no nome. */
-export const ehVisagismo = (nome: string | undefined) => /visagis/i.test(nome ?? '')
+/** Rótulos das fotos que ainda faltam. */
+export const fotosQueFaltam = (...tem: Partial<Record<Slot, unknown>>[]) => FOTOS.filter(([s]) => !tem.some((t) => t[s])).map(([, r]) => r.toLowerCase())
 
 export async function visagismoDaComanda(org: string, comandaId: string): Promise<Visagismo | null> {
   const { data, error } = await supabase.from('visagismo').select(COLUNAS).eq('organization_id', org).eq('comanda_id', comandaId).limit(1)
@@ -43,6 +43,13 @@ export async function visagismosDoCliente(org: string, clienteId: string, appId?
   for (const x of r) if (x.error) throw x.error
   const todos = new Map(r.flatMap((x) => (x.data ?? []) as Visagismo[]).map((v) => [v.id, v]))
   return [...todos.values()].sort((a, b) => b.attended_on.localeCompare(a.attended_on))
+}
+
+/** Últimos registros da barbearia, de comandas e avulsos. */
+export async function ultimosVisagismos(org: string): Promise<Visagismo[]> {
+  const { data, error } = await supabase.from('visagismo').select(COLUNAS).eq('organization_id', org).order('attended_on', { ascending: false }).order('created_at', { ascending: false }).limit(500)
+  if (error) throw error
+  return (data ?? []) as Visagismo[]
 }
 
 export async function resumosVisagismo(org: string): Promise<VisagismoResumo[]> {
@@ -64,7 +71,10 @@ async function apagarArquivos(paths: string[]) {
   if (error) throw error
 }
 
-/** Envia as fotos novas e grava o registro da comanda (o mesmo, se já existir). */
+/** Registro feito pela tela Visagismo, sem comanda: ocupa o lugar do ID da comanda, que é a chave do registro. */
+export const novoIdAvulso = () => 'avulso-' + crypto.randomUUID()
+
+/** Envia as fotos novas e grava o registro da comanda ou avulso (o mesmo, se já existir). */
 export async function salvarVisagismo(org: string, p: {
   comandaId: string; clienteId: string; clienteAppId?: string; data: string; profissional: string
   diagnostico: Diagnostico; fotos: Partial<Record<Slot, Blob>>; autorizado: boolean; atual: Visagismo | null
