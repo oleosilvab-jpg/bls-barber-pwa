@@ -16,6 +16,7 @@ import { ponteSupabase, remotoSupabase, useContaGestao } from '../gestao/conta'
 import type { LinhaNuvem, Remoto } from '../gestao/store'
 import type { AppLeitura, Ponte } from '../gestao/types'
 import { perfilDaConta } from '../gestao/types'
+import Notificacoes from './Notificacoes'
 import Invite, { INVITE_KEY } from './Invite'
 import Plans from './Plans'
 import { APP_NAME, MODE } from './mode'
@@ -27,7 +28,7 @@ import { appOfUser, goToApp, PRODUCT_LABEL, type AppKind } from '../lib/homeApp'
 import { logoPublicUrl, useOrgLogo } from '../lib/orgLogo'
 import { Ico, ICO, Selo } from '../lib/icones'
 
-function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.ReactNode }) {
+function Shell({ children, tabs, avisos }: { children: React.ReactNode; tabs?: React.ReactNode; avisos?: React.ReactNode }) {
   const { session, signOut, membership } = useAuth()
   const logo = logoPublicUrl(useOrgLogo(MODE === 'adm' || !session ? null : membership?.organization_id))
   return (
@@ -37,7 +38,7 @@ function Shell({ children, tabs }: { children: React.ReactNode; tabs?: React.Rea
           {logo ? <img className="brand-logo" src={logo} alt="" /> : <Selo />}
           <span className="brand-name">BLS <span>{APP_NAME[MODE]}</span></span>
         </Link>
-        {session && <button className="chip" onClick={signOut}>Sair</button>}
+        {session && <div className="topbar-acoes">{avisos}<button className="chip" onClick={signOut}>Sair</button></div>}
       </header>
       <main className="content">{children}</main>
       {tabs && <nav className="tabbar">{tabs}</nav>}
@@ -55,6 +56,8 @@ export default function PartnerApp() {
 
   const nav = useNavigate()
   const loc = useLocation()
+  // Agendamento tocado na central de notificações.
+  const abrir = (loc.state as { agendamento?: string } | null)?.agendamento
   // Convite aberto antes de entrar/confirmar o e-mail: volta para ele depois do login.
   useEffect(() => {
     const pending = localStorage.getItem(INVITE_KEY)
@@ -184,8 +187,10 @@ export default function PartnerApp() {
       </Shell>
     )
   }
+  const avisos = <Notificacoes key={membership.organization_id} org={membership.organization_id} userId={session.user.id} destino={isManager ? '/painel' : '/'} comProfissional={isManager && myOrg?.account_kind === 'owner_team'} />
+
   // A gestão ocupa a tela toda, com a navegação própria (Agenda, Comanda, Clientes, Caixa, Resumo, Config…).
-  if (isManager && pathname === '/gestao') return <GestaoConta orgId={membership.organization_id} orgName={myOrg?.name} papel={membership.role} abrirAgendamento={new URLSearchParams(search).get('comanda') ?? undefined} />
+  if (isManager && pathname === '/gestao') return <GestaoConta avisos={avisos} orgId={membership.organization_id} orgName={myOrg?.name} papel={membership.role} abrirAgendamento={new URLSearchParams(search).get('comanda') ?? undefined} />
 
   const expiring = sub?.days_left != null && sub.days_left <= 5 && (
     <p className="note">Seu acesso vence em {sub.days_left} dia{sub.days_left === 1 ? '' : 's'}. Fale com a equipe BLS para renovar.</p>
@@ -203,7 +208,7 @@ export default function PartnerApp() {
       {perms.view_visagismo && <NavLink to="/visagismo"><Ico i={ICO.visagismo} />Visagismo</NavLink>}
     </> : undefined
     return (
-      <Shell tabs={tabs}>
+      <Shell tabs={tabs} avisos={avisos}>
         {expiring}
         <Routes>
           {inviteRoute}
@@ -224,6 +229,8 @@ export default function PartnerApp() {
                 <p className="muted small">Nesta barbearia, quem aprova os pedidos é o gestor.</p>
               )}
               <Agenda
+                key={abrir ? loc.key : 'agenda'}
+                abrir={abrir}
                 org={membership.organization_id}
                 initialView="today"
                 orgName={myOrg?.name}
@@ -240,7 +247,7 @@ export default function PartnerApp() {
   }
 
   return (
-    <Shell tabs={<>
+    <Shell avisos={avisos} tabs={<>
       <NavLink to="/painel" end><Ico i={ICO.agenda} />Agenda</NavLink>
       <NavLink to="/gestao"><Ico i={ICO.gestao} />Gestão</NavLink>
       <NavLink to="/painel/conta"><Ico i={ICO.conta} />Minha Conta</NavLink>
@@ -272,11 +279,11 @@ function WrongProduct({ product }: { product: string }) {
 }
 
 /** Gestão com o tipo de conta e as permissões do cadastro (get_my_organizations_v2). */
-function GestaoConta({ orgId, orgName, papel, abrirAgendamento }: { orgId: string; orgName?: string; papel: 'owner' | 'admin' | 'barber'; abrirAgendamento?: string }) {
+function GestaoConta({ orgId, orgName, papel, abrirAgendamento, avisos }: { avisos?: React.ReactNode; orgId: string; orgName?: string; papel: 'owner' | 'admin' | 'barber'; abrirAgendamento?: string }) {
   const conta = useContaGestao(orgId)
   const remoto = useMemo(() => remotoSupabase(orgId), [orgId])
   const ponte = useMemo(() => ponteSupabase(orgId), [orgId])
-  return <GestaoApp remoto={remoto} ponte={ponte} orgId={orgId} orgName={orgName} papelInicial={papel} voltar="#/painel" perfilConta={perfilDaConta(conta?.account_kind)} permissoes={conta?.permissions ?? undefined} abrirAgendamento={abrirAgendamento} />
+  return <GestaoApp avisos={avisos} remoto={remoto} ponte={ponte} orgId={orgId} orgName={orgName} papelInicial={papel} voltar="#/painel" perfilConta={perfilDaConta(conta?.account_kind)} permissoes={conta?.permissions ?? undefined} abrirAgendamento={abrirAgendamento} />
 }
 
 /** Só para o teste automático: imita o Supabase guardando as linhas em outra chave do aparelho. */

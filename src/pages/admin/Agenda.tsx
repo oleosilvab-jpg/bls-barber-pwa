@@ -24,10 +24,12 @@ type Props = {
   canComplete?: boolean
   /** Barbeiro só reabre a comanda se o dono liberou em Parâmetros (dono e gestor reabrem pela agenda do dia). */
   canReopen?: boolean
+  /** Mostra só este agendamento (vindo da central de notificações), até a pessoa escolher outra lista. */
+  abrir?: string
 }
 
-export default function Agenda({ org, initialView = 'pending', orgName, canReschedule = true, canChangeStatus = true, canComplete = true, canReopen = false }: Props) {
-  const [view, setView] = useState<View>(initialView)
+export default function Agenda({ org, initialView = 'pending', orgName, canReschedule = true, canChangeStatus = true, canComplete = true, canReopen = false, abrir }: Props) {
+  const [view, setView] = useState<View | 'one'>(abrir ? 'one' : initialView)
   const [rows, setRows] = useState<Appt[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -47,6 +49,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
     let q = supabase.from('appointments')
       .select('id, starts_at, duration_minutes, status, address, notes, created_at, professional_id, items, clients!appointments_client_id_fkey(name, phone, email, number, neighborhood, city), services!appointments_service_id_fkey(name, price)')
       .eq('organization_id', org)
+    if (view === 'one') q = q.eq('id', abrir!)
     if (view === 'pending') q = q.eq('status', 'pending').gte('starts_at', nowIso).order('starts_at')
     if (view === 'upcoming') q = q.in('status', ['pending', 'approved']).gte('starts_at', nowIso).order('starts_at').limit(100)
     if (view === 'today') {
@@ -60,7 +63,7 @@ export default function Agenda({ org, initialView = 'pending', orgName, canResch
     const { count } = await supabase.from('appointments').select('id', { count: 'exact', head: true })
       .eq('organization_id', org).eq('status', 'pending').gte('starts_at', nowIso)
     setPendingCount(count ?? 0)
-  }, [org, view])
+  }, [org, view, abrir])
 
   useEffect(() => { setRows(null); load() }, [load])
 

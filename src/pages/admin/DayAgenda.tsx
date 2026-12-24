@@ -18,6 +18,8 @@ type Appt = {
 type Svc = { id: string; name: string; price: number; duration_minutes: number }
 type Client = { id: string; name: string; phone: string }
 
+const APPT = 'id, starts_at, duration_minutes, status, address, notes, professional_id, items, clients!appointments_client_id_fkey(name, phone), services!appointments_service_id_fkey(name, price)'
+const ATIVOS = ['pending', 'approved', 'completed']
 const STEP = 30
 /** Altura de cada linha de 30 minutos (a mesma do .slot-row): o campo ocupa na tela o tempo que dura. */
 const ROW_PX = 64
@@ -29,11 +31,13 @@ const toHM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${St
 const minOf = (ts: string) => toMin(fmtTime(ts))
 
 /** comanda: a comanda abre numa janela da própria agenda; sem ela (onde não há Gestão), o agendamento é concluído direto. */
-type Props = { org: string; orgName?: string; professionalId?: string | null; canBook?: boolean; canChangeStatus?: boolean; comanda?: boolean }
+type Props = { org: string; orgName?: string; professionalId?: string | null; canBook?: boolean; canChangeStatus?: boolean; comanda?: boolean
+  /** Agendamento que já abre na janela, no dia e no profissional dele (vindo da central de notificações). */
+  abrir?: string }
 
 /** Agenda do dia em linhas de horário, conforme os horários de atendimento. Agendamentos e bloqueios preenchem do início ao fim.
     Toque numa linha livre para agendar; no bloqueio, para desbloquear, editar ou encaixar. */
-export default function DayAgenda({ org, orgName, professionalId, canBook = true, canChangeStatus = true, comanda = false }: Props) {
+export default function DayAgenda({ org, orgName, professionalId, canBook = true, canChangeStatus = true, comanda = false, abrir }: Props) {
   const [date, setDate] = useState(todayISO())
   const [pros, setPros] = useState<Pro[]>([])
   const [pro, setPro] = useState<string | null>(professionalId ?? null)
@@ -41,6 +45,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
   const [appts, setAppts] = useState<Appt[]>([])
   const [blocks, setBlocks] = useState<Block[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [naoAbriu, setNaoAbriu] = useState<string | null>(null)
   const [booking, setBooking] = useState<{ time: string; fit: boolean } | null>(null)
   const [open, setOpenBruto] = useState<Appt | null>(null)
   const [moving, setMoving] = useState<{ date: string; time: string } | null>(null)
@@ -51,8 +56,18 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
   useEffect(() => {
     let q = supabase.from('professionals').select('id, display_name').eq('organization_id', org).eq('active', true)
     if (professionalId) q = q.eq('id', professionalId)
-    q.order('display_name').then(({ data }) => { const l = (data ?? []) as Pro[]; setPros(l); setPro((p) => p ?? l[0]?.id ?? null) })
-  }, [org, professionalId])
+    let vivo = true
+    // Os dois juntos: a agenda já abre no dia e no profissional do agendamento, sem carregar outro dia antes.
+    Promise.all([q.order('display_name'), abrir ? supabase.from('appointments').select(APPT).eq('organization_id', org).eq('id', abrir).maybeSingle() : null]).then(([{ data }, alvo]) => {
+      if (!vivo) return
+      const l = (data ?? []) as Pro[], a = (alvo?.data ?? null) as unknown as Appt | null
+      setPros(l); setPro((p) => a?.professional_id ?? p ?? l[0]?.id ?? null)
+      if (a) setDate(localDateOf(a.starts_at))
+      if (a && ATIVOS.includes(a.status)) setOpenBruto(a)
+      else if (abrir) setNaoAbriu(alvo?.error ? errorMessage(alvo.error) : 'Este agendamento não está mais na agenda.')
+    })
+    return () => { vivo = false }
+  }, [org, professionalId, abrir])
 
   const load = useCallback(async () => {
     if (!pro) return
@@ -60,8 +75,8 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
     const from = spToIso(date, '00:00'), to = spToIso(addDays(date, 1), '00:00')
     const [av, ap, bl] = await Promise.all([
       supabase.from('availability').select('start_time, end_time').eq('organization_id', org).eq('professional_id', pro).eq('weekday', weekdayOf(date)).eq('active', true),
-      supabase.from('appointments').select('id, starts_at, duration_minutes, status, address, notes, professional_id, items, clients!appointments_client_id_fkey(name, phone), services!appointments_service_id_fkey(name, price)')
-        .eq('organization_id', org).eq('professional_id', pro).gte('starts_at', from).lt('starts_at', to).in('status', ['pending', 'approved', 'completed']).order('starts_at'),
+      supabase.from('appointments').select(APPT)
+        .eq('organization_id', org).eq('professional_id', pro).gte('starts_at', from).lt('starts_at', to).in('status', ATIVOS).order('starts_at'),
       supabase.from('blocked_dates').select('id, starts_at, ends_at, professional_id, reason').eq('organization_id', org).lt('starts_at', to).gt('ends_at', from),
     ])
     const err = av.error || ap.error || bl.error
@@ -149,6 +164,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
       {pros.length > 1 && (
         <div className="chips">{pros.map((p) => <button key={p.id} className={'chip' + (p.id === pro ? ' on' : '')} onClick={() => setPro(p.id)}>{p.display_name}</button>)}</div>
       )}
+      {naoAbriu && <p className="alert">{naoAbriu}</p>}
       {error && <p className="alert">{error}</p>}
       {hours === null && <div className="card skeleton" />}
       {hours && rows.length === 0 && <p className="muted">Sem horário de atendimento neste dia. Configure em Minha Conta › Horários.</p>}

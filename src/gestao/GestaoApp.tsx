@@ -49,7 +49,7 @@ function tentar(ctx: Ctx, f: () => unknown, ok: string) {
 }
 
 /** abrirAgendamento: id do agendamento no app (tocado na agenda do app): a gestão abre direto na comanda dele. */
-export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta, orgId, remoto, ponte, abrirAgendamento }: { orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null; orgId?: string; remoto?: st.Remoto; ponte?: Ponte; abrirAgendamento?: string }) {
+export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial = 'owner' as Papel, voltar, permissoes, perfilConta, orgId, remoto, ponte, abrirAgendamento, avisos }: { avisos?: ReactNode; orgName?: string; papelInicial?: Papel; voltar?: string; permissoes?: PermissoesBarbeiro; perfilConta?: Perfil | null; orgId?: string; remoto?: st.Remoto; ponte?: Ponte; abrirAgendamento?: string }) {
   if (orgId) st.abrirBarbearia(orgId) // gestão real: dados da própria barbearia, sem fictícios
   const { dados: d, hoje, modo, producao, nuvem } = st.useGestao()
   // Supabase da Gestão primeiro; depois o app principal (agenda, clientes, serviços, profissionais, horários) por cima
@@ -177,6 +177,7 @@ export default function GestaoApp({ orgName = 'Barbearia piloto', papelInicial =
           <button onClick={() => { const h = [...historico]; const t = h.pop(); if (t) { setHistorico(h); setTelaBruta(t); setMsg({ s: '', erro: false }) } else if (voltar) location.href = voltar }} disabled={!historico.length && !voltar} aria-label="Voltar">← Voltar</button>
           <span className="g-crumb">{telaAtual}</span>
           {nuvem && nuvem !== 'off' && <span className={`g-nuvem g-nuvem-${nuvem}`} role="status" title={st.getEstado().nuvemErro}>{NUVEM[nuvem]}</span>}
+          {avisos && <div className="topbar-acoes">{avisos}</div>}
         </div>
         {!producao && <div className="g-banner">{modo === 'demo'
           ? <>Versão piloto com dados fictícios. Para cadastrar a sua barbearia, use <b>Começar do zero</b> em Config.</>
