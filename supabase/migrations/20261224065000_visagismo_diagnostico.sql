@@ -1,7 +1,7 @@
 -- Visagismo: diagnóstico completo (tipo de cabelo, gostos, imagem desejada, rotina, saúde capilar, investimento).
 -- Aditivo: coluna nova para a autorização das respostas de saúde e a mesma save_visagismo_v1, que passa a aceitar as respostas novas.
 -- Continua valendo para o app antigo. Quem acessa não muda: o resumo do barbeiro não mostra as respostas de saúde.
--- Desfazer: 20261224060000_visagismo_diagnostico.down.sql
+-- Desfazer: 20261224065000_visagismo_diagnostico.down.sql
 -- Saúde é dado sensível: só fica guardada com a autorização do cliente. p_photo_consent cobre as fotos e estas respostas.
 alter table public.visagismo add column health_consent_at timestamptz,
   add constraint visagismo_health_consent check (not (diagnosis ?| array['saude', 'saude_detalhes']) or health_consent_at is not null);

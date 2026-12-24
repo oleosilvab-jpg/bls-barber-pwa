@@ -16,12 +16,12 @@ const ComandaNoApp = lazy(() => import('../../gestao/ComandaNoApp'))
 type Pro = { id: string; display_name: string }
 type Appt = {
   id: string; starts_at: string; duration_minutes: number; status: string; address: string; notes: string | null; professional_id: string; client_id: string; items: ApptItem[] | null; area_adjustment?: AjusteGravado | null
-  clients: { name: string; phone: string } | null; services: { name: string; price: number } | null
+  clients: { name: string; phone: string; neighborhood?: string | null; city?: string | null } | null; services: { name: string; price: number } | null
 }
 type Svc = { id: string; name: string; price: number; duration_minutes: number }
 type Client = { id: string; name: string; phone: string; neighborhood?: string | null; city?: string | null }
 
-const APPT = 'id, starts_at, duration_minutes, status, address, notes, professional_id, client_id, items, area_adjustment, clients!appointments_client_id_fkey(name, phone), services!appointments_service_id_fkey(name, price)'
+const APPT = 'id, starts_at, duration_minutes, status, address, notes, professional_id, client_id, items, area_adjustment, clients!appointments_client_id_fkey(name, phone, neighborhood, city), services!appointments_service_id_fkey(name, price)'
 const ATIVOS = ['pending', 'approved', 'completed']
 const STEP = 30
 /** Altura de cada linha de 30 minutos (a mesma do .slot-row): o campo ocupa na tela o tempo que dura. */
@@ -57,6 +57,8 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
   const [open, setOpenBruto] = useState<Appt | null>(null)
   const [moving, setMoving] = useState<{ date: string; time: string } | null>(null)
   const [blockOpen, setBlockOpen] = useState<{ block: Block; time: string } | null>(null)
+  const [regioes, setRegioes] = useState<Regiao[]>([])
+  const [mudandoRegiao, setMudandoRegiao] = useState(false)
   const [comandaDe, setComandaDe] = useState<Appt | null>(null)
   const setOpen = (a: Appt | null) => { setOpenBruto(a); setMoving(null); setError(null) }
 
@@ -75,6 +77,12 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
     })
     return () => { vivo = false }
   }, [org, professionalId, abrir])
+
+  // Exclusive: só interessa quando alguma região tem ajuste de preço.
+  useEffect(() => {
+    supabase.from('organization_service_areas').select(REGIAO_COLS).eq('organization_id', org).order('city')
+      .then(({ data }) => { const l = (data ?? []) as Regiao[]; setRegioes(cobraPorRegiao(l) ? l : []) })
+  }, [org])
 
   const load = useCallback(async () => {
     if (!pro) return
@@ -134,6 +142,20 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
     if (error) return setError(errorMessage(error))
     setOpen(null); load()
   }
+
+  /** Põe, troca ou tira a região de um horário já marcado e mostra o valor novo na mesma janela. */
+  async function mudarRegiao(a: Appt, areaId: string) {
+    setMudandoRegiao(true); setError(null)
+    const { error } = await supabase.rpc('set_appointment_area_v1', { p_appointment_id: a.id, p_area_id: areaId || null })
+    if (error) { setMudandoRegiao(false); return setError(errorMessage(error)) }
+    const { data } = await supabase.from('appointments').select(APPT).eq('organization_id', org).eq('id', a.id).maybeSingle()
+    await load()
+    setMudandoRegiao(false)
+    if (data) setOpenBruto(data as unknown as Appt)
+  }
+  // Cidade preenchida depois de marcar: o horário ficou com o preço normal e a região do cadastro tem ajuste.
+  const regiaoDoCliente = open && acharRegiao(regioes, open.clients?.neighborhood, open.clients?.city)
+  const sugerida = open && !open.area_adjustment?.area_id && !open.items && regiaoDoCliente?.adjustment_type ? regiaoDoCliente : null
 
   // Editar agendamento: muda o dia e o horário (como na Gestão). Para trocar cliente ou serviço, cancele e agende de novo.
   async function reschedule(e: React.FormEvent) {
@@ -241,6 +263,23 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
           </div>
           {visagismo && <LembreteFotos tela={visagismo} registros={vis.filter((v) => v.client_id === open.client_id)} cliente={{ id: open.client_id, nome: open.clients?.name ?? 'Cliente' }} data={localDateOf(open.starts_at)} />}
           {error && <p className="alert">{error}</p>}
+          {canChangeStatus && regioes.length > 0 && ['pending', 'approved'].includes(open.status) && (
+            <div className="stack tight">
+              {sugerida && (
+                <div className="note stack tight">
+                  <span>O cadastro do cliente é de {nomeRegiao(sugerida)}, mas este horário está com o preço normal.</span>
+                  <button className="btn small primary" disabled={mudandoRegiao} onClick={() => mudarRegiao(open, sugerida.id)}>{mudandoRegiao ? 'Aplicando…' : `Aplicar ${rotuloAjuste(sugerida.adjustment_type, sugerida.adjustment_value)}`}</button>
+                </div>
+              )}
+              <label>Região do atendimento
+                <select value={open.area_adjustment?.area_id ?? ''} disabled={mudandoRegiao} onChange={(e) => mudarRegiao(open, e.target.value)}>
+                  <option value="">Preço normal</option>
+                  {open.area_adjustment?.area_id && !regioes.some((r) => r.id === open.area_adjustment!.area_id) && <option value={open.area_adjustment.area_id}>{open.area_adjustment.name}</option>}
+                  {regioes.filter((r) => r.adjustment_type || r.id === open.area_adjustment?.area_id).map((r) => <option key={r.id} value={r.id}>{nomeRegiao(r)} · {rotuloAjuste(r.adjustment_type, r.adjustment_value)}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
           {canChangeStatus && (
             <div className="actions">
               {open.status === 'pending' && <button className="btn small primary" onClick={() => setStatus(open, 'approved')}>Confirmar</button>}

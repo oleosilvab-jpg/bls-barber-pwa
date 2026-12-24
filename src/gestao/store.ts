@@ -630,7 +630,7 @@ export function mesclarApp(app: AppLeitura) {
     // Recusado no app já é "Cancelado" na Gestão: não há mudança para enviar (o banco não aceita recusado virar cancelado).
     appSnap.set(a.id, { status: a.status === 'rejected' ? 'cancelled' : a.status, data: a.data, hora: a.hora, duracao: a.duracao })
     const i = agenda.findIndex((x) => x.id === a.id || x.appIds?.includes(a.id))
-    const doApp = { data: a.data, hora: a.hora, status: STATUS_APP[a.status] ?? 'Agendado', ...(a.encaixe ? { encaixe: true } : {}), ...(a.regiao ? { regiao: { ...a.regiao, servico: idSrv(a.regiao.servico ?? null) || undefined } } : {}) }
+    const doApp = { data: a.data, hora: a.hora, status: STATUS_APP[a.status] ?? 'Agendado', ...(a.encaixe ? { encaixe: true } : {}), regiao: a.regiao && { ...a.regiao, servico: idSrv(a.regiao.servico ?? null) || undefined } }
     if (i >= 0) {
       if (pend.has(agenda[i].id)) continue
       const x = agenda[i]

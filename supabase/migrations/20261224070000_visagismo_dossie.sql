@@ -3,7 +3,7 @@
 -- O telefone da conta do cliente não é confirmado. Por isso o dossiê só aparece depois que o dono ou gestor vê o e-mail da conta
 -- ligada ao cadastro e libera (private.visagismo_accounts). Vale só para aquela conta, e os próximos dossiês aparecem sozinhos.
 -- O profissional com a permissão view_visagismo e agendamento com o cliente vê todo o histórico dele, feito por qualquer colega, com as respostas de saúde.
--- Aplicar ANTES de publicar o app. Depende de 20261222050000 (private.phone_key) e 20261224060000 (diagnóstico).
+-- Aplicar ANTES de publicar o app. Depende de 20261222050000 (private.phone_key) e 20261224065000 (diagnóstico).
 -- Desfazer: 20261224070000_visagismo_dossie.down.sql
 alter table public.visagismo
   add column project jsonb not null default '{}'::jsonb check (jsonb_typeof(project) = 'object'),
