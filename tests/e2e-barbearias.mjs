@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 
 const URL = process.env.APP_URL ?? 'http://localhost:5179/'
 const shots = process.env.SHOTS
-const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP barbearia-propria.test 127.0.0.1', '--unsafely-treat-insecure-origin-as-secure=http://barbearia-propria.test:5179'] })
+const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP barbearia-propria.test 127.0.0.1'] })
 const user = { id: '11111111-0000-4000-8000-000000000003', email: 'cliente@bls.local', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }
 const exp = Math.floor(Date.now() / 1000) + 36000
 const jwt = ['{"alg":"HS256"}', JSON.stringify({ sub: user.id, exp }), 'x'].map((x) => Buffer.from(x).toString('base64url')).join('.')
@@ -31,6 +31,8 @@ const rpc = {
 
 async function abrir(url, logado = true) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, serviceWorkers: 'block' })
+  // O endereço de teste é http, onde o navegador não oferece randomUUID; no ar é sempre https.
+  await ctx.addInitScript(() => { crypto.randomUUID ??= () => '00000000-0000-4000-8000-' + String(Math.random()).slice(2, 14).padEnd(12, '0') })
   await ctx.addInitScript((uid) => localStorage.setItem('bls.regiao', JSON.stringify({ uid, city: null, neighborhood: null })), user.id)
   await ctx.route('**/*.supabase.co/**', async (route) => {
     const req = route.request(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
