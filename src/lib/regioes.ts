@@ -29,7 +29,8 @@ export function precosComAjuste(r: Pick<Regiao, 'adjustment_type' | 'adjustment_
   })
 }
 
-const norm = (s: string | null | undefined) => (s ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+/** Cidade ou bairro sem acento, maiúscula nem sigla do estado (igual a private.norm_place). */
+export const norm = (s: string | null | undefined) => (s ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/\s*[/,(-]\s*[a-z]{2}\)?$/, '').replace(/[^a-z0-9]+/g, ' ').trim()
 /** Região do cliente: primeiro o bairro cadastrado, depois a cidade inteira (mesma regra do banco). */
 export function acharRegiao(regioes: Regiao[], bairro: string | null | undefined, cidade: string | null | undefined) {
@@ -42,6 +43,6 @@ export const cobraPorRegiao = (regioes: Regiao[]) => regioes.some((r) => r.adjus
 /** Frase para o profissional, a partir do que ficou gravado no agendamento. Nulo: nada a avisar. */
 export function avisoRegiao(a: AjusteGravado | null | undefined): string | null {
   if (!a) return null
-  if (a.outside) return 'Cliente fora das regiões que você cadastrou: está com o preço normal.'
-  return `Região ${a.name}: ${rotuloAjuste(a.type, Number(a.value))} já no valor.`
+  if (a.outside) return 'Cliente fora das cidades que você cadastrou: está com o preço normal.'
+  return `Cidade ${a.name}: ${rotuloAjuste(a.type, Number(a.value))} já no valor.`
 }

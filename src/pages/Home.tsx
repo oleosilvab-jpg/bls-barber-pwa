@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { useAuth } from '../auth'
 import Avatar from '../lib/Avatar'
 import { displayName, hasTeam, logoUrl, useCatalog } from '../lib/catalog'
 import { setOrg, useOrg, useOwnHost } from '../lib/org'
-import { brl } from '../lib/format'
+import { usePrecosDaRegiao } from '../lib/precosRegiao'
+import { useRegiao } from '../lib/regiaoCliente'
+import { AvisoPrecos, BarraRegiao, Preco } from './Regiao'
 import { ShowcasePreview } from './Showcase'
 import TeamList from './TeamList'
 
@@ -20,6 +23,8 @@ export default function Home() {
   const toTeam = !!(useLocation().state as { equipe?: boolean } | null)?.equipe
   useEffect(() => { if (team && toTeam) document.getElementById('equipe')?.scrollIntoView() }, [team, toTeam])
   const home = catalog?.organization.organization_type === 'solo'
+  const regiao = useRegiao(useAuth().session?.user.id)
+  const { precos, falhou, carregando } = usePrecosDaRegiao(org?.slug, catalog?.services ?? [], regiao, home)
   const [installEvt, setInstallEvt] = useState<BIPEvent | null>(null)
   const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
@@ -58,6 +63,8 @@ export default function Home() {
 
       <section>
         <h2>Serviços</h2>
+        {home && <BarraRegiao regiao={regiao} semRegiao="Cidade não escolhida" />}
+        <AvisoPrecos regiao={regiao} precos={precos} falhou={falhou} />
         <div className="list">
           {(catalog?.services ?? []).map((s) => (
             <Link key={s.id} to={`/agendar?servico=${s.id}`} className="card row">
@@ -65,7 +72,7 @@ export default function Home() {
                 <strong>{s.name}</strong>
                 <div className="muted small">{s.duration_minutes} min</div>
               </div>
-              <span className="price">{brl(Number(s.price))}</span>
+              <Preco base={Number(s.price)} area={precos?.[s.id]} carregando={carregando} />
             </Link>
           ))}
           {!catalog && !error && <div className="card skeleton" />}

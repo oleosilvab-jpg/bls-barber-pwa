@@ -56,6 +56,7 @@ await ctx.route('**/*.supabase.co/**', async (route) => {
   const nome = u.match(/\/rpc\/(\w+)/)?.[1]
   return route.fulfill({ status: 200, headers, json: nome ? rpc[nome]?.(req.postDataJSON() ?? {}) ?? [] : u.includes('/auth/v1/user') ? user : [] })
 })
+await ctx.addInitScript((uid) => localStorage.setItem('bls.regiao', JSON.stringify({ uid, city: null, neighborhood: null })), user.id)
 await ctx.addInitScript((v) => localStorage.setItem('sb-hpvpbjzennemulfusphg-auth-token', v), JSON.stringify(sessao))
 await ctx.clock.setFixedTime(new Date(`${dia(Date.now())}T07:00:00-03:00`)) // a qualquer hora que o teste rode, os horários de hoje ainda não passaram
 const page = await ctx.newPage()

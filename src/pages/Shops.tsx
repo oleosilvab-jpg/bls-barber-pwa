@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth'
 import Avatar from '../lib/Avatar'
 import { displayName, logoUrl, useCatalog } from '../lib/catalog'
 import { setOrg } from '../lib/org'
+import { atendeRegiao, nomeEscolha, useRegiao } from '../lib/regiaoCliente'
 import { useShops, type Kind, type Shop } from '../lib/shops'
 import { errorMessage } from '../lib/supabase'
+import { BarraRegiao } from './Regiao'
 
 /** Prévia da barbearia: a mesma apresentação da página dela (foto, nome e texto), sem os trabalhos. O cartão todo abre a página. */
 function ShopCard({ shop: s, onOpen }: { shop: Shop; onOpen: () => void }) {
@@ -46,15 +49,19 @@ export default function Shops() {
   // Enquanto a nova busca não chega, a lista anterior continua na tela.
   const [last, setLast] = useState<Shop[] | null>(null)
   if (data && data !== last) setLast(data)
-  const rows = data ?? (error ? [] : last)
+  const found = data ?? (error ? [] : last)
+  // A lista é a da região; a busca procura em todas, para achar uma barbearia pelo nome onde ela estiver.
+  const regiao = useRegiao(useAuth().session?.user.id)
+  const rows = found && (q.trim() ? found : found.filter((s) => atendeRegiao(s, regiao)))
 
   return (
     <div className="stack">
       <div>
         <p className="eyebrow">A barbearia mais próxima de você</p>
         <h1>Escolha onde cortar</h1>
-        <p className="muted">Barbearias com ponto fixo ou barbeiros que vão até você. Busque pelo nome ou pela sua região.</p>
+        <p className="muted">Barbearias com ponto fixo ou barbeiros que vão até você. Busque pelo nome ou pela sua cidade.</p>
       </div>
+      <BarraRegiao regiao={regiao} />
       <input type="search" placeholder="Nome da barbearia, cidade ou bairro" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="chips">
         <button type="button" className={'chip' + (kind === 'all' ? ' on' : '')} onClick={() => setKind('all')}>Todos</button>
@@ -63,7 +70,7 @@ export default function Shops() {
       </div>
       {error && <p className="alert">{error}</p>}
       {rows === null && <div className="card skeleton" />}
-      {rows?.length === 0 && !error && <p className="muted">Nada encontrado{q ? ` para “${q}”` : ''}.</p>}
+      {rows?.length === 0 && !error && <p className="muted">{q || !regiao?.city ? `Nada encontrado${q ? ` para “${q}”` : ''}.` : `Nenhuma opção ${kind === 'fixed' ? 'com ponto fixo ' : kind === 'home' ? 'a domicílio ' : ''}em ${nomeEscolha(regiao)} no momento. Você pode trocar a cidade.`}</p>}
       <div className="stack">
         {rows?.map((s) => <ShopCard key={s.slug} shop={s} onOpen={() => open(s)} />)}
       </div>

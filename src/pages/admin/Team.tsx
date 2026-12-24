@@ -191,7 +191,7 @@ export function Areas({ org }: { org: string }) {
   async function add(e: React.FormEvent) {
     e.preventDefault(); setError(null)
     const { error } = await supabase.from('organization_service_areas').insert({ organization_id: org, city: f.city.trim(), region: f.region.trim() || null })
-    if (error) return setError(/duplicate|unique/i.test(error.message) ? 'Essa região já está na lista.' : errorMessage(error))
+    if (error) return setError(/duplicate|unique/i.test(error.message) ? 'Essa cidade já está na lista.' : errorMessage(error))
     setF({ city: f.city, region: '' }); load()
   }
   async function remove(a: Regiao) {
@@ -202,16 +202,16 @@ export function Areas({ org }: { org: string }) {
 
   return (
     <div className="stack">
-      <h2>Regiões que você atende</h2>
+      <h2>Cidades que você atende</h2>
       <p className="muted small">BLS Barber Exclusive: os clientes dessas cidades e bairros encontram você na busca “A domicílio”.</p>
-      <p className="muted small">Cada região pode ter um desconto ou um acréscimo sobre o preço dos serviços. O cliente vê o valor final antes de confirmar.</p>
+      <p className="muted small">Cada cidade pode ter um desconto ou um acréscimo sobre o preço dos serviços. O cliente vê o valor final antes de confirmar.</p>
       {error && <p className="alert">{error}</p>}
       <form className="card stack" onSubmit={add}>
         <div className="grid2">
           <label>Cidade<input required minLength={2} maxLength={80} value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></label>
           <label>Bairro (opcional)<input maxLength={80} value={f.region} onChange={(e) => setF({ ...f, region: e.target.value })} /></label>
         </div>
-        <button className="btn primary">Adicionar região</button>
+        <button className="btn primary">Adicionar cidade</button>
       </form>
       {rows === null && <div className="card skeleton" />}
       <div className="list">
@@ -246,7 +246,7 @@ function AjusteRegiao({ area, onClose, onSaved }: { area: Regiao; onClose: () =>
     const { data, error } = await supabase.from('organization_service_areas')
       .update(sinal === 'nenhum' ? { adjustment_type: null, adjustment_value: 0 } : { adjustment_type: tipo, adjustment_value: v }).eq('id', area.id).select('id')
     setBusy(false)
-    if (error || !data?.length) return setError(error ? errorMessage(error) : 'Não foi possível salvar. Só o dono pode mudar o preço da região.')
+    if (error || !data?.length) return setError(error ? errorMessage(error) : 'Não foi possível salvar. Só o dono pode mudar o preço da cidade.')
     onSaved()
   }
 
@@ -266,7 +266,7 @@ function AjusteRegiao({ area, onClose, onSaved }: { area: Regiao; onClose: () =>
             <label>Valor<input required type="number" inputMode="decimal" min="0.01" max={max} step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} /></label>
           </div>
           <p className="muted small">{tipo === 'fixed' ? 'Conta uma vez por atendimento, mesmo com mais de um serviço.' : 'Conta sobre o total dos serviços.'}</p>
-          {n > 0 && <p className="note">Exemplo: um serviço de {brl(100)} fica {brl(precosComAjuste({ adjustment_type: tipo, adjustment_value: v }, [100])[0])} nesta região.</p>}
+          {n > 0 && <p className="note">Exemplo: um serviço de {brl(100)} fica {brl(precosComAjuste({ adjustment_type: tipo, adjustment_value: v }, [100])[0])} nesta cidade.</p>}
         </>}
         <p className="muted small">Vale para os próximos agendamentos. Os que já estão marcados não mudam.</p>
         {error && <p className="alert">{error}</p>}

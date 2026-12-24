@@ -8,7 +8,7 @@ const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency'
 const FALLBACK: Record<string, number> = { individual: 4990, equipe_5: 9990, equipe_mais: 19990, white_label: 29990 }
 
 const CARDS = [
-  { code: 'individual', title: 'Individual', tag: 'BLS Barber Pro ou Exclusive', items: ['1 profissional', 'Agenda e página de agendamento', 'Despesas, horários e clientes', 'A domicílio: apareça na sua região'] },
+  { code: 'individual', title: 'Individual', tag: 'BLS Barber Pro ou Exclusive', items: ['1 profissional', 'Agenda e página de agendamento', 'Despesas, horários e clientes', 'A domicílio: apareça na sua cidade'] },
   { code: 'equipe_5', title: 'Equipe', tag: 'Gestor + até 5 profissionais', items: ['Convite de barbeiros por link', 'Comissões e vendas por barbeiro', 'Dashboard da equipe', 'Permissões para cada barbeiro'], best: true },
   { code: 'equipe_mais', title: 'Equipe Plus', tag: 'Gestor + acima de 5 profissionais', items: ['Tudo do plano Equipe', 'Profissionais sem limite de quantidade', 'Ideal para redes e unidades grandes'] },
   { code: 'white_label', title: 'White Label', tag: 'Sua marca, sem limite de profissionais', items: ['Seu nome, logotipo e cores', 'Endereço próprio (domínio)', 'Tudo do plano Equipe Plus'] },

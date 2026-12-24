@@ -130,11 +130,11 @@ export default function PartnerApp() {
           {MODE === 'exclusive' ? (
             <section className="hero">
               <p className="eyebrow">BLS Barber Exclusive</p>
-              <h1>Atenda a domicílio na sua região</h1>
+              <h1>Atenda a domicílio na sua cidade</h1>
               <ul className="perks">
                 <li>Clientes da sua cidade e dos seus bairros encontram você</li>
                 <li>Agenda com o endereço de cada atendimento</li>
-                <li>Você escolhe as regiões, os serviços e os horários</li>
+                <li>Você escolhe as cidades, os serviços e os horários</li>
               </ul>
             </section>
           ) : (
@@ -143,7 +143,7 @@ export default function PartnerApp() {
               <h1>O melhor app de gestão para barbearias</h1>
               <ul className="perks">
                 <li>Agenda, equipe, comissões e caixa num só lugar</li>
-                <li>Seus clientes encontram você pelo nome ou pela região</li>
+                <li>Seus clientes encontram você pelo nome ou pela cidade</li>
                 <li>Você define serviços, preços e horários</li>
                 <li>Aprova, remarca e acompanha a agenda pelo celular</li>
               </ul>

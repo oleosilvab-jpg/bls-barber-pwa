@@ -10,11 +10,12 @@ import { addDays, brl, dayLabel, fmtPhone, longDate, onlyDigits, todayISO } from
 import { errorMessage, isNetworkError, supabase } from '../lib/supabase'
 import { reloadBookings } from '../lib/bookings'
 import { useCached } from '../lib/cache'
+import { usePrecosDaRegiao, type AreaPrice } from '../lib/precosRegiao'
+import { naRegiao, useRegiao } from '../lib/regiaoCliente'
+import { AvisoPrecos, BarraRegiao, Preco } from './Regiao'
 import BackLinks from './BackLinks'
 import TeamList from './TeamList'
 
-/** Valor na região do cliente (get_area_price_v1). Nulo: a conta não cobra por região. */
-type AreaPrice = { outside: boolean; area: string | null; base: number; amount: number; total: number }
 type Slot = { starts_at: string; ends_at: string; local_time: string }
 type Draft = { serviceId?: string; professionalId?: string; date?: string; slot?: Slot; key?: string }
 type Form = { name: string; phone: string; email: string; address: string; number: string; neighborhood: string; city: string; notes: string }
@@ -149,10 +150,15 @@ function Booking() {
     return () => { alive = false; clearTimeout(t) }
   }, [priceKey])
   const priced = quote?.key === priceKey ? quote : null
-  const total = priced?.price?.total ?? Number(service?.price ?? 0)
+  // Antes de ter o endereço completo, vale o preço mostrado na lista, o da região escolhida.
+  const uid = session?.user.id
+  const regiao = useRegiao(uid)
+  const { precos, falhou, carregando } = usePrecosDaRegiao(org?.slug, services, regiao, exclusive)
+  const mesmaRegiao = naRegiao(regiao, form)
+  const listed = service && mesmaRegiao ? precos?.[service.id] : undefined
+  const total = Number((priced ? priced.price : listed)?.total ?? service?.price ?? 0)
 
   // Preenche o formulário: na hora com o último envio salvo no aparelho e, em seguida, com a Minha conta. O que a pessoa já digitou fica.
-  const uid = session?.user.id
   const typed = useRef(new Set<keyof Form>())
   useEffect(() => {
     if (!uid) return
@@ -164,12 +170,18 @@ function Booking() {
     })
     const meta = session?.user.user_metadata ?? {}
     const saved = localStorage.getItem('bls.form.' + uid)
-    fill(saved ? JSON.parse(saved) : { name: meta.full_name || meta.name, email: session?.user.email })
+    // Endereço guardado de outra região não serve para a escolhida: fica só a cidade dela, e a pessoa completa.
+    const last: Partial<Form> = saved ? JSON.parse(saved) : { name: meta.full_name || meta.name, email: session?.user.email }
+    const inRegion = { address: '', number: '', neighborhood: regiao?.neighborhood ?? '', city: regiao?.city ?? '' }
+    fill(naRegiao(regiao, last) ? last : { ...last, ...inRegion })
     getAccount().then((a) => {
       if (!alive) return
       fill({ name: a.name, phone: fmtPhone(a.phone), email: a.contact_email })
       // O endereço vai inteiro: não mistura a rua de um com o número de outro.
-      if (a.address && !ADDRESS.some((k) => typed.current.has(k))) setForm((f) => ({ ...f, address: a.address, number: a.number, neighborhood: a.neighborhood, city: a.city }))
+      if (ADDRESS.some((k) => typed.current.has(k)) || !naRegiao(regiao, a)) return
+      if (a.address) setForm((f) => ({ ...f, address: a.address, number: a.number, neighborhood: a.neighborhood, city: a.city }))
+      // Só a cidade (ou o bairro) na conta: aproveita, se não houver outro endereço no lugar.
+      else setForm((f) => f.address ? f : { ...f, neighborhood: a.neighborhood || f.neighborhood, city: a.city || f.city })
     }).catch(() => { /* sem a conta, a pessoa preenche aqui */ })
     return () => { alive = false }
   }, [uid]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -190,7 +202,7 @@ function Booking() {
         const price = await askPrice(priceKey)
         const now = price?.total ?? Number(service.price)
         setQuote({ key: priceKey, price })
-        if (now !== total) { setSending(false); setError(`Na sua região o valor é ${brl(now)}. Confira e toque em Confirmar de novo.`); return }
+        if (now !== total) { setSending(false); setError(`Na sua cidade o valor é ${brl(now)}. Confira e toque em Confirmar de novo.`); return }
       } catch (e) {
         setSending(false); setError(isNetworkError(e) ? 'Sem conexão. Toque em Confirmar de novo.' : errorMessage(e)); return
       }
@@ -237,7 +249,7 @@ function Booking() {
           {service?.name}{team && professional ? ` com ${professional.display_name}` : ''} · {date && longDate(date)} às {draft.slot?.local_time}.
         </p>
         {done.status !== 'approved' && (
-          <p className="note">Seu horário depende da confirmação do profissional, que pode ajustar o intervalo entre atendimentos e o deslocamento conforme a sua região. Você recebe a confirmação em Meus horários.</p>
+          <p className="note">Seu horário depende da confirmação do profissional, que pode ajustar o intervalo entre atendimentos e o deslocamento conforme o seu endereço. Você recebe a confirmação em Meus horários.</p>
         )}
         <Link to="/conta" className="btn primary">Ver meus horários</Link>
         <button className="btn ghost" onClick={() => { setDone(null); setDraft({}); }}>Fazer outro agendamento</button>
@@ -249,12 +261,14 @@ function Booking() {
   const serviceStep = (n: number) => (
     <section id="passo-servico">
       <h2><span className="step">{n}</span> Serviço</h2>
+      {exclusive && <BarraRegiao regiao={regiao} semRegiao="Cidade não escolhida" />}
+      <AvisoPrecos regiao={regiao} precos={precos} falhou={falhou} />
       <div className="list">
         {services.map((s) => (
           <button key={s.id} className={'card row selectable' + (s.id === draft.serviceId ? ' selected' : '')}
             onClick={() => { update({ serviceId: s.id, slot: team ? slot : undefined }); scrollTo(team ? 'passo-dados' : 'passo-dia') }}>
             <div><strong>{s.name}</strong><div className="muted small">{s.duration_minutes} min</div></div>
-            <span className="price">{brl(Number(s.price))}</span>
+            <Preco base={Number(s.price)} area={precos?.[s.id]} carregando={carregando} />
           </button>
         ))}
       </div>
@@ -366,8 +380,9 @@ function Booking() {
                 {team && <div><span className="muted">Barbeiro</span><strong>{professional?.display_name}</strong></div>}
                 <div><span className="muted">Quando</span><strong>{longDate(date!)} · {slot.local_time}</strong></div>
                 <div><span className="muted">Valor</span><strong>{priceKey && !priced ? 'Calculando…' : brl(total)}</strong></div>
-                {!!priced?.price?.amount && <p className="muted small">{brl(Number(priced.price.base))} do serviço {priced.price.amount < 0 ? 'com desconto' : 'com acréscimo'} de {brl(Math.abs(priced.price.amount))} para {priced.price.area}.</p>}
-                {priced?.price?.outside && <p className="muted small">Seu endereço está fora das regiões cadastradas. O profissional confere antes de confirmar.</p>}
+                {priced?.price?.area && <p className="muted small">Valor para {priced.price.area}.</p>}
+                {priced?.price && !mesmaRegiao && <p className="muted small">O valor segue o endereço do atendimento, não a cidade escolhida no início.</p>}
+                {priced?.price?.outside && <p className="muted small">Seu endereço está fora das cidades e bairros cadastrados. O profissional confere antes de confirmar.</p>}
               </div>
               <p className="muted small">O pedido fica pendente até o profissional confirmar o horário.</p>
               {error && <p className="alert">{error}</p>}

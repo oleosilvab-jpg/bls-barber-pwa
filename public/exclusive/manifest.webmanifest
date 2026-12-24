@@ -1,7 +1,7 @@
 {
   "name": "BLS Barber Exclusive",
   "short_name": "BLS Exclusive",
-  "description": "Barbeiro a domicílio: sua agenda, suas regiões e seus clientes.",
+  "description": "Barbeiro a domicílio: sua agenda, suas cidades e seus clientes.",
   "lang": "pt-BR",
   "id": "./",
   "start_url": "./",
