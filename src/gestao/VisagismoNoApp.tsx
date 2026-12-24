@@ -1,13 +1,14 @@
 // Ferramenta Visagismo na tela inicial do app: escolhe o cliente e preenche, sem comanda e sem serviço.
 import { useCallback, useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import './gestao.css'
 import { errorMessage, supabase } from '../lib/supabase'
 import { fmtPhone } from '../lib/format'
 import {
-  fotosQueFaltam, novoIdAvulso, resumosVisagismo, salvarVisagismo, ultimosVisagismos, type Diagnostico, type Visagismo,
+  fotosQueFaltam, novoIdAvulso, respostas, resumosVisagismo, salvarVisagismo, ultimosVisagismos, type Diagnostico, type Visagismo,
 } from '../lib/visagismo'
 import ClientForm from '../pages/admin/ClientForm'
-import { CamposVisagismo, type FotosNovas } from './Visagismo.tsx'
+import { CamposVisagismo, faltaAutorizar, type FotosNovas } from './Visagismo.tsx'
 import { DateField, Field, br, options } from './ui.tsx'
 
 type Cliente = { id: string; name: string; phone: string | null }
@@ -49,6 +50,19 @@ export default function VisagismoNoApp({ org, profissionalId }: { org: string; p
       .then(({ data }) => setProfs(data ?? []))
   }, [org, carregar])
 
+  // Veio do lembrete do atendimento: abre um registro novo com as respostas da última vez, para tirar fotos atuais.
+  const loc = useLocation(), nav = useNavigate()
+  const atualizar = (loc.state as { atualizar?: { id: string; nome: string; data: string } } | null)?.atualizar
+  useEffect(() => {
+    if (!atualizar || !lista) return
+    nav('.', { replace: true, state: null })
+    if (ficha?.mudou) { setErro(`Há um visagismo ainda não salvo${ficha.cliente ? ` de ${ficha.cliente.nome}` : ''}. Salve ou saia dele antes de atualizar as fotos de ${atualizar.nome}.`); return }
+    const doDia = lista.find((v) => v.client_id === atualizar.id && v.attended_on === atualizar.data), ultimo = lista.find((v) => v.client_id === atualizar.id)
+    if (doDia) return abrir(doDia)
+    abrir()
+    setFicha((f) => f && { ...f, cliente: { id: atualizar.id, appId: atualizar.id, nome: atualizar.nome }, data: atualizar.data, diagnostico: ultimo?.diagnosis ?? {} })
+  }, [atualizar, lista]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const mudar = (p: Partial<Ficha>) => setFicha((f) => f && { ...f, ...p, mudou: true })
   function abrir(v?: Visagismo & { nome: string }) {
     setMsg(null); setErro(null); setBusca('')
@@ -65,9 +79,9 @@ export default function VisagismoNoApp({ org, profissionalId }: { org: string; p
   const escolher = (c: { id: string; name: string }) => { mudar({ cliente: { id: c.id, appId: c.id, nome: c.name } }); setBusca('') }
 
   const temFotoNova = !!ficha && Object.keys(ficha.fotos).length > 0
-  const pedirAutorizacao = temFotoNova && !ficha.registro?.photo_consent_at
-  const vazia = !!ficha && !ficha.registro && !temFotoNova && !Object.values(ficha.diagnostico).some((t) => t.trim())
-  const falta = !ficha ? '' : !ficha.cliente ? 'escolha o cliente' : vazia ? 'preencha um campo ou adicione uma foto' : pedirAutorizacao && !ficha.autorizado ? 'marque a autorização do cliente para guardar as fotos' : ''
+  const pedirAutorizacao = !!ficha && faltaAutorizar(ficha.diagnostico, temFotoNova, ficha.registro)
+  const vazia = !!ficha && !ficha.registro && !temFotoNova && !respostas(ficha.diagnostico).length
+  const falta = !ficha ? '' : !ficha.cliente ? 'escolha o cliente' : vazia ? 'preencha um campo ou adicione uma foto' : pedirAutorizacao && !ficha.autorizado ? 'marque a autorização do cliente' : ''
 
   async function salvar() {
     if (!ficha?.cliente) return
@@ -135,7 +149,7 @@ export default function VisagismoNoApp({ org, profissionalId }: { org: string; p
           <DateField label="Data do atendimento" value={ficha.data} onChange={(data) => { if (data) mudar({ data }) }} />
           <Field label="Profissional"><select value={ficha.profissional} onChange={(e) => mudar({ profissional: e.target.value })}>{options([...new Set([...profs.map((p) => p.display_name), ficha.profissional])].filter(Boolean).map((n) => ({ v: n, l: n })), 'Selecionar')}</select></Field>
         </div>
-        <CamposVisagismo diagnostico={ficha.diagnostico} campo={(k, valor) => mudar({ diagnostico: { ...ficha.diagnostico, [k]: valor } })}
+        <CamposVisagismo diagnostico={ficha.diagnostico} mudarDiagnostico={(p) => setFicha((f) => f && { ...f, mudou: true, diagnostico: { ...f.diagnostico, ...p } })}
           novas={ficha.fotos} salvas={ficha.registro?.photos ?? {}} falhou={setErro}
           porFoto={(slot, blob) => setFicha((f) => f && { ...f, mudou: true, fotos: { ...f.fotos, [slot]: { blob, url: URL.createObjectURL(blob) } } })}
           pedirAutorizacao={pedirAutorizacao} autorizado={ficha.autorizado} autorizar={(autorizado) => mudar({ autorizado })}>

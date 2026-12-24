@@ -65,7 +65,7 @@ await ctx.route(/supabase\.co/, async (route) => {
     let v = db.vis.find((x) => x.comanda_id === b.p_comanda_id)
     if (!v) db.vis.push(v = { id: 'v' + (db.vis.length + 1), comanda_id: b.p_comanda_id, photos: {}, photo_consent_at: null })
     Object.assign(v, { mgmt_client_id: b.p_mgmt_client_id, client_id: b.p_client_id, attended_on: b.p_attended_on, professional_name: b.p_professional_name, diagnosis: b.p_diagnosis, photos: { ...v.photos, ...b.p_photos } })
-    if (b.p_photo_consent) v.photo_consent_at = ts('16:00')
+    if (b.p_photo_consent) { v.photo_consent_at = ts('16:00'); if (b.p_diagnosis.saude) v.health_consent_at = ts('16:00') }
     return json(v.id)
   }
   if (alvo === 'remove_visagismo_photo_v1') { const b = r.postDataJSON(); delete db.vis.find((v) => v.id === b.p_id).photos[b.p_slot]; return json(null) }
@@ -139,7 +139,24 @@ await passo('Tela Visagismo: preenche sem comanda; o rascunho resiste a trocar d
   assert.ok(await salvar().isDisabled())
   await page.getByLabel('Cliente', { exact: true }).fill('dois')
   await page.getByRole('button', { name: /Cliente Dois/ }).click()
-  await page.getByLabel('Formato do rosto').selectOption('Redondo')
+  const op = (n) => page.getByRole('button', { name: n, exact: true })
+  await op('Redondo').click()
+  await op('3 Cacheado').click()
+  await op('3B Cachos médios').click()
+  await page.getByLabel('O que gosta no cabelo ou na barba').fill('Volume em cima')
+  const regua = page.getByLabel('Imagem, de disponível a austero')
+  await regua.click() // o meio, sem arrastar, já escolhe Médio
+  await op('Confiança').click()
+  await regua.press('ArrowRight')
+  await page.locator('.g-imagem', { hasText: 'Austero' }).waitFor()
+  assert.equal(await op('Confiança').count(), 0)
+  for (const c of ['Seriedade', 'Autoridade', 'Força', 'Disciplina', 'Liderança']) await op(c).click()
+  assert.equal(await op('Liderança').getAttribute('aria-pressed'), 'false', 'só até 4 características')
+  for (const c of ['Social', 'Camiseta', 'Sedentário', 'Os dois', 'Secador', '5 a 10 minutos', 'A cada 15 dias']) await op(c).click()
+  await op('Nada a relatar').click()
+  await op('Ressecamento').click()
+  assert.equal(await op('Nada a relatar').getAttribute('aria-pressed'), 'false')
+  await page.getByText(/marque a autorização/).waitFor()
   await page.getByLabel('Recomendação').fill('Topo com altura')
   for (const r of ['Antes: frente', 'Antes: lado', 'Antes: costas']) await page.getByLabel(r, { exact: true }).setInputFiles(imgs[r])
   await page.locator('.g-foto img').nth(2).waitFor()
@@ -149,7 +166,7 @@ await passo('Tela Visagismo: preenche sem comanda; o rascunho resiste a trocar d
   await aba().click()
   assert.equal(await page.getByLabel('Recomendação').inputValue(), 'Topo com altura')
   assert.equal(await page.locator('.g-foto img').count(), 3)
-  await page.getByLabel(/O cliente autorizou guardar/).check()
+  await page.getByLabel(/autorizou guardar/).check()
   if (shots) { await page.waitForTimeout(200); await page.screenshot({ path: shots + '/visagismo-preencher.png', fullPage: true }) }
 })
 
@@ -166,6 +183,8 @@ await passo('Falha no envio mantém tudo; salvar de novo grava um registro só, 
   assert.equal(db.vis[0].client_id, 'c2')
   assert.equal(db.vis[0].professional_name, 'Profissional Teste')
   assert.equal(db.arquivos.size, 3)
+  const g = db.vis[0].diagnosis
+  assert.deepEqual([g.rosto, g.cabelo_tipo, g.imagem, g.caracteristicas, g.saude, g.vestimenta], ['Redondo', '3B', 'Austero', ['Seriedade', 'Autoridade', 'Força', 'Disciplina'], ['Ressecamento'], ['Social', 'Camiseta']])
   assert.equal([...db.mgmt.values()].filter((l) => l.entity === 'comandas').length, 0)
   await page.getByText('Incompleto').waitFor()
 })
@@ -182,6 +201,28 @@ await passo('Completar depois com o resultado; o rascunho não volta', async () 
   await page.locator('.subtabs').getByRole('link', { name: 'Clientes' }).click()
   await aba().click()
   await page.getByRole('button', { name: 'Novo visagismo' }).waitFor()
+})
+
+await passo('No próximo atendimento, o lembrete abre um registro novo com as respostas de antes e sem fotos', async () => {
+  db.vis[0].attended_on = '2020-01-10'
+  await page.goto(BASE + '/barbearia/#/painel'); await page.reload()
+  await page.getByRole('button', { name: 'Próximo dia' }).click()
+  await appt('Cliente Um').click()
+  assert.equal(await dlg().getByText('Cliente com visagismo').count(), 0)
+  await dlg().getByRole('button', { name: 'Fechar' }).click()
+  await appt('Cliente Dois').click()
+  await dlg().getByText(/Tire fotos atualizadas neste atendimento. Último registro: 10\/01\/2020/).waitFor()
+  await page.waitForTimeout(200); await shot('lembrete')
+  await dlg().getByRole('link', { name: 'Atualizar fotos' }).click()
+  await page.getByRole('heading', { name: 'Novo visagismo' }).waitFor()
+  await page.getByText('Cliente Dois').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Redondo', exact: true }).getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('.g-foto img').count(), 0)
+  await page.getByLabel(/autorizou guardar/).check()
+  await salvar().click()
+  await page.getByText(/salvo na ficha/).waitFor()
+  assert.deepEqual(db.vis.map((v) => v.attended_on), ['2020-01-10', dia])
+  db.vis.pop()
 })
 
 await passo('Cliente novo pode ser cadastrado ali mesmo; sair sem salvar pede confirmação', async () => {
@@ -221,18 +262,19 @@ await passo('Visagismo: só finaliza com as 4 fotos e a autorização', async ()
   await incluir().click()
   await dlg().getByText(/falta: fotos do visagismo \(antes: frente, antes: lado, antes: costas, resultado\)/).waitFor()
   assert.ok(await finalizar().isDisabled())
-  await bloco().getByLabel('Formato do rosto').selectOption('Oval')
-  await bloco().getByLabel('Tipo de cabelo').fill('Ondulado, fio médio')
-  await bloco().getByLabel('Imagem que o cliente quer passar').fill('Mais sério no trabalho')
+  await bloco().getByRole('button', { name: 'Oval', exact: true }).click()
+  await bloco().getByRole('button', { name: '2 Ondulado' }).click()
+  await bloco().getByRole('button', { name: '2B Ondas em S' }).click()
+  await bloco().getByRole('button', { name: 'Caspa' }).click()
   await bloco().getByLabel('Recomendação').fill('Laterais baixas e volume no topo')
   for (const r of ['Antes: frente', 'Antes: lado', 'Antes: costas']) await bloco().getByLabel(r, { exact: true }).setInputFiles(imgs[r])
   await dlg().getByText(/fotos do visagismo \(resultado\)/).waitFor()
   await bloco().getByLabel('Resultado', { exact: true }).setInputFiles(imgs.Resultado)
   await dlg().getByText(/falta: marcar a autorização/).waitFor()
   assert.ok(await finalizar().isDisabled())
-  await bloco().getByLabel(/O cliente autorizou guardar/).check()
+  await bloco().getByLabel(/autorizou guardar/).check()
   assert.ok(await finalizar().isEnabled())
-  if (shots) { await page.setViewportSize({ width: 390, height: 1900 }); await page.waitForTimeout(200); await shot('comanda-visagismo', bloco()); await page.setViewportSize({ width: 390, height: 844 }) }
+  if (shots) { await page.setViewportSize({ width: 390, height: 4600 }); await page.waitForTimeout(200); await shot('comanda-visagismo', bloco()); await page.setViewportSize({ width: 390, height: 844 }) }
 })
 
 await passo('Se o envio das fotos falhar, a venda não fecha e nada se perde', async () => {
@@ -261,7 +303,7 @@ await passo('Resumo na ficha do app: rosto, recomendação e só a foto do resul
   await dlg().getByText('Recomendação: Laterais baixas e volume no topo').waitFor()
   await dlg().getByRole('img', { name: 'Resultado do visagismo' }).waitFor()
   assert.equal(await dlg().locator('img').count(), 1)
-  assert.equal(await dlg().getByText('Ondulado').count(), 0)
+  assert.equal(await dlg().getByText(/Ondas|Caspa/).count(), 0)
   await page.waitForTimeout(200); await shot('ficha-app-resumo')
 })
 
@@ -275,7 +317,8 @@ const abrirFicha = async () => {
 }
 await passo('Gestão: histórico detalhado com as 4 fotos; ampliar e voltar', async () => {
   await abrirFicha()
-  await dlg().getByText('Ondulado, fio médio').waitFor()
+  await dlg().getByText('2B · Ondas em S').waitFor()
+  await dlg().getByText('Caspa').waitFor()
   await dlg().locator('.g-foto img').nth(3).waitFor()
   if (shots) { const css = await page.addStyleTag({ content: '.g-dialog{max-height:none!important}' }); await page.setViewportSize({ width: 390, height: 1500 }); await page.waitForTimeout(200); await shot('gestao-ficha', dlg()); await css.evaluate((e) => e.remove()); await page.setViewportSize({ width: 390, height: 844 }) }
   await dlg().getByRole('button', { name: 'Ampliar Antes: lado' }).click()
@@ -288,7 +331,7 @@ await passo('Exportar baixa um .zip com o diagnóstico e as fotos', async () => 
   const [baixa] = await Promise.all([page.waitForEvent('download'), dlg().getByRole('button', { name: 'Exportar visagismo' }).click()])
   const z = unzipSync(new Uint8Array(readFileSync(await baixa.path())))
   assert.deepEqual(Object.keys(z).map((k) => k.split('/')[1]).sort(), ['antes-costas.jpg', 'antes-frente.jpg', 'antes-lado.jpg', 'diagnostico.txt', 'resultado.jpg'])
-  assert.match(strFromU8(z[Object.keys(z).find((k) => k.endsWith('.txt'))]), /Formato do rosto: Oval/)
+  assert.match(strFromU8(z[Object.keys(z).find((k) => k.endsWith('.txt'))]), /Formato do rosto: Oval[^]*Tipo de cabelo: 2B · Ondas em S/)
 })
 
 await passo('Remover uma foto e depois o registro apaga os arquivos', async () => {

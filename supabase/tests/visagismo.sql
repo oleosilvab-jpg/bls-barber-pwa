@@ -1,4 +1,4 @@
--- Visagismo. Roda no Postgres local com supabase/salon/local/seed_fixture.sql e as migrações visagismo e visagismo_ferramenta. Só dados fictícios.
+-- Visagismo. Roda no Postgres local com supabase/salon/local/seed_fixture.sql e as migrações visagismo, visagismo_ferramenta e visagismo_diagnostico. Só dados fictícios.
 -- Tudo é desfeito no fim: a exceção RESULTADO traz o placar.
 do $t$
 declare
@@ -69,6 +69,20 @@ begin
   if n = 2 and (select photos = '{}' and photo_consent_at is null from public.visagismo where id = v_id) then v_ok := v_ok + 1; else v_res := v_res || ' 13FALHOU'; end if;
   perform public.delete_visagismo_v1(v_id);
   if not exists (select 1 from public.visagismo where id = v_id) then v_ok := v_ok + 1; else v_res := v_res || ' 14FALHOU'; end if;
+  -- diagnóstico completo: aceita as respostas novas; saúde só com autorização; chave, tipo ou lista errada é recusada
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dono, 'role', 'authenticated')::text, true);
+  n := 0;
+  begin perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"saude":["Caspa"]}'); n := n + 1; exception when others then if sqlerrm not like '%saúde%' then n := n + 1; end if; end;
+  begin perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"rosto":["Oval"]}'); n := n + 1; exception when others then null; end;
+  begin perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"usa":[{"a":1}]}'); n := n + 1; exception when others then null; end;
+  begin perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"saude":"Caspa"}', '{}', true); n := n + 1; exception when others then null; end;
+  begin perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"rosto":null}'); n := n + 1; exception when others then null; end;
+  perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"cabelo_tipo":"2B","gosta":" Volume ","imagem":"Austero","caracteristicas":["Seriedade"],"usa":[],"saude":["Caspa","Ressecamento"]}', '{}', true);
+  if n = 0 and exists (select 1 from public.visagismo where comanda_id = 'cmd-3' and health_consent_at is not null and photo_consent_at is null
+      and diagnosis = '{"cabelo_tipo":"2B","gosta":"Volume","imagem":"Austero","caracteristicas":["Seriedade"],"saude":["Caspa","Ressecamento"]}') then v_ok := v_ok + 1; else v_res := v_res || format(' 17FALHOU(%s)', n); end if;
+  perform public.save_visagismo_v1(v_org, 'cmd-3', c2::text, c2, current_date, null, '{"cabelo_tipo":"2B"}');
+  if (select health_consent_at is null from public.visagismo where comanda_id = 'cmd-3') then v_ok := v_ok + 1; else v_res := v_res || ' 18FALHOU'; end if;
+
   -- "Usar visagismo": nasce desligado; o dono liga; barbeiro e dono de outra barbearia não mudam
   n := 0; if (select visagismo_enabled from public.app_settings where organization_id = v_org) then n := 1; end if;
   foreach u in array array[v_barb, v_dono_outra, v_dono] loop
@@ -79,5 +93,5 @@ begin
   if n = 0 and (select visagismo_enabled from public.app_settings where organization_id = v_org) then v_ok := v_ok + 1; else v_res := v_res || ' 16FALHOU'; end if;
   execute 'reset role';
   if not (select public from storage.buckets where id = 'visagismo') then v_ok := v_ok + 1; else v_res := v_res || ' 15FALHOU'; end if;
-  raise exception 'RESULTADO: %/19 %', v_ok, v_res;
+  raise exception 'RESULTADO: %/21 %', v_ok, v_res;
 end $t$;

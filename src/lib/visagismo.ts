@@ -4,20 +4,62 @@ import { strToU8, zipSync } from 'fflate'
 import { shrink } from './showcase'
 import { supabase } from './supabase'
 
+/** Respostas do diagnóstico, na ordem em que aparecem na ficha. */
 export const CAMPOS = [
-  ['rosto', 'Formato do rosto'], ['cabelo', 'Tipo de cabelo'], ['barba', 'Barba'],
-  ['objetivo', 'Imagem que o cliente quer passar'], ['recomendacao', 'Recomendação'], ['observacoes', 'Observações'],
+  ['rosto', 'Formato do rosto'], ['cabelo_tipo', 'Tipo de cabelo'], ['cabelo', 'Cabelo'], ['barba', 'Barba'], ['gosta', 'Gosta'], ['nao_gosta', 'Não gosta'],
+  ['imagem', 'Imagem que quer passar'], ['caracteristicas', 'Características'], ['objetivo', 'Sobre a imagem'], ['vestimenta', 'Como se veste'], ['atividade', 'Atividade física'],
+  ['arruma', 'Costuma arrumar'], ['usa', 'O que usa'], ['tempo_arrumar', 'Tempo para arrumar'], ['saude', 'Saúde do cabelo e do couro cabeludo'], ['saude_detalhes', 'Detalhes da saúde'],
+  ['invest_tempo', 'Tempo por dia que quer investir'], ['invest_retorno', 'Volta à barbearia'], ['invest_dinheiro', 'Dinheiro no projeto'],
+  ['recomendacao', 'Recomendação'], ['observacoes', 'Observações'],
 ] as const
-export type Campo = (typeof CAMPOS)[number][0]
+export type CampoLista = 'caracteristicas' | 'vestimenta' | 'usa' | 'saude'
+export type CampoTexto = Exclude<(typeof CAMPOS)[number][0], CampoLista>
+export type Diagnostico = Partial<Record<CampoTexto, string> & Record<CampoLista, string[]>>
+
 export const ROSTOS = ['Oval', 'Redondo', 'Quadrado', 'Retangular', 'Triangular', 'Triângulo invertido', 'Losango']
+export const CABELOS = [
+  ['Liso', ['Bem liso e fino', 'Liso com algum volume', 'Liso e grosso']], ['Ondulado', ['Ondas leves', 'Ondas em S', 'Ondas marcadas']],
+  ['Cacheado', ['Cachos largos', 'Cachos médios', 'Cachos fechados']], ['Crespo', ['Crespo em molas', 'Crespo em Z', 'Crespo bem fechado']],
+] as const
+/** Posições da régua, da mais disponível à mais austera, e as características de cada grupo. */
+export const IMAGENS = ['Muito disponível', 'Disponível', 'Médio', 'Austero', 'Muito austero']
+const CARACTERISTICAS = [
+  ['Alegria', 'Comunicação', 'Simpatia', 'Acolhimento', 'Leveza', 'Espontaneidade', 'Criatividade', 'Jovialidade'],
+  ['Confiança', 'Equilíbrio', 'Naturalidade', 'Elegância', 'Organização', 'Empatia', 'Maturidade', 'Versatilidade'],
+  ['Seriedade', 'Responsabilidade', 'Autoridade', 'Liderança', 'Força', 'Disciplina', 'Determinação', 'Sofisticação'],
+]
+export const caracteristicasDe = (imagem: string | undefined) => { const i = IMAGENS.indexOf(imagem ?? ''); return i < 0 ? [] : CARACTERISTICAS[i < 2 ? 0 : i === 2 ? 1 : 2] }
+export const NADA_NA_SAUDE = 'Nada a relatar'
+export const OPCOES = {
+  vestimenta: ['Social', 'Esporte fino', 'Casual', 'Despojado', 'Camiseta', 'Roupa esportiva', 'Uniforme de trabalho'],
+  atividade: ['Sedentário', 'Pratica pouco (1 a 2 vezes por semana)', 'Pratica com frequência (3 ou mais)', 'Atleta'],
+  arruma: ['Só o cabelo', 'Só a barba', 'Os dois', 'Não arruma'],
+  usa: ['Secador', 'Escova ou pente', 'Pomada', 'Gel', 'Óleo de barba', 'Chapinha', 'Nada'],
+  tempo_arrumar: ['Até 5 minutos', '5 a 10 minutos', '10 a 20 minutos', 'Mais de 20 minutos'],
+  saude: [NADA_NA_SAUDE, 'Caspa', 'Irritação ou coceira', 'Oleosidade', 'Ressecamento', 'Queda', 'Falhas', 'Calvície', 'Alergia', 'Procedimento químico'],
+  invest_tempo: ['Quase nada', 'Até 10 minutos', 'Mais de 10 minutos'],
+  invest_retorno: ['Toda semana', 'A cada 15 dias', 'Uma vez por mês'],
+  invest_dinheiro: ['Só o corte', 'Corte e produtos', 'Projeto completo'],
+}
+
+const descricaoCabelo = (t: string) => { const c = CABELOS[Number(t[0]) - 1]; return c ? `${t} · ${c[1]['ABC'.indexOf(t[1])] ?? c[0]}` : t }
+/** Só o que foi respondido, pronto para mostrar: [rótulo, texto]. */
+export function respostas(d: Diagnostico): [string, string][] {
+  return CAMPOS.flatMap(([k, rot]): [string, string][] => {
+    const v = d[k], t = Array.isArray(v) ? v.join(', ') : k === 'cabelo_tipo' && v ? descricaoCabelo(v) : v?.trim()
+    return t ? [[rot, t]] : []
+  })
+}
+/** Saúde é dado sensível: guardar estas respostas pede a autorização do cliente. */
+export const temSaude = (d: Diagnostico) => !!d.saude?.length || !!d.saude_detalhes?.trim()
+
 /** Fotos da ficha, todas obrigatórias para finalizar a comanda com visagismo. */
 export const FOTOS = [['antes1', 'Antes: frente'], ['antes2', 'Antes: lado'], ['antes3', 'Antes: costas'], ['resultado', 'Resultado']] as const
 export type Slot = (typeof FOTOS)[number][0]
-export type Diagnostico = Partial<Record<Campo, string>>
 
 export type Visagismo = {
   id: string; comanda_id: string; mgmt_client_id: string; client_id: string | null; attended_on: string; professional_name: string | null
-  diagnosis: Diagnostico; photos: Partial<Record<Slot, string>>; photo_consent_at: string | null
+  diagnosis: Diagnostico; photos: Partial<Record<Slot, string>>; photo_consent_at: string | null; health_consent_at: string | null
 }
 export type VisagismoResumo = {
   id: string; client_id: string; client_name: string; attended_on: string; professional_name: string | null
@@ -25,7 +67,7 @@ export type VisagismoResumo = {
 }
 
 const BUCKET = 'visagismo'
-const COLUNAS = 'id, comanda_id, mgmt_client_id, client_id, attended_on, professional_name, diagnosis, photos, photo_consent_at'
+const COLUNAS = 'id, comanda_id, mgmt_client_id, client_id, attended_on, professional_name, diagnosis, photos, photo_consent_at, health_consent_at'
 
 /** Rótulos das fotos que ainda faltam. */
 export const fotosQueFaltam = (...tem: Partial<Record<Slot, unknown>>[]) => FOTOS.filter(([s]) => !tem.some((t) => t[s])).map(([, r]) => r.toLowerCase())
@@ -123,7 +165,7 @@ export async function exportarVisagismo(cliente: string, lista: Visagismo[]) {
   for (const [i, v] of lista.entries()) {
     const pasta = `${v.attended_on}-${i + 1}/`
     arquivos[pasta + 'diagnostico.txt'] = strToU8(['\ufeffVisagismo', `Cliente: ${cliente}`, `Data: ${dataBR(v.attended_on)}`, `Profissional: ${v.professional_name ?? '-'}`, '',
-      ...CAMPOS.map(([k, rot]) => `${rot}: ${v.diagnosis[k] ?? '-'}`)].join('\r\n'))
+      ...respostas(v.diagnosis).map(([rot, t]) => `${rot}: ${t}`)].join('\r\n'))
     for (const [slot, rot] of FOTOS) {
       const path = v.photos[slot]
       if (path) arquivos[pasta + rot.toLowerCase().replace(': ', '-') + '.jpg'] = new Uint8Array(await (await baixarFoto(path)).arrayBuffer())

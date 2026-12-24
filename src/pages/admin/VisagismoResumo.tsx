@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import FotoPrivada from '../../lib/FotoPrivada'
 import { errorMessage } from '../../lib/supabase'
 import { resumosVisagismo, type VisagismoResumo } from '../../lib/visagismo'
@@ -14,6 +15,19 @@ export function ResumoCard({ v }: { v: VisagismoResumo }) {
         Recomendação: {v.recommendation ?? 'não informada'}
       </div>
       {v.result_path && <FotoPrivada className="feed-photo" path={v.result_path} alt="Resultado do visagismo" />}
+    </div>
+  )
+}
+
+/** No atendimento de quem já fez visagismo: lembra de tirar fotos atuais. */
+export function LembreteFotos({ tela, registros, cliente, data }: { tela: string; registros: VisagismoResumo[]; cliente: { id: string; nome: string }; data: string }) {
+  if (!registros.length) return null
+  const feito = registros.some((v) => v.attended_on === data)
+  const ultima = registros.map((v) => v.attended_on).sort().at(-1)!.split('-').reverse().join('/')
+  return (
+    <div className="note stack tight">
+      <span>{feito ? 'O visagismo deste atendimento já foi registrado.' : `Cliente com visagismo. Tire fotos atualizadas neste atendimento. Último registro: ${ultima}.`}</span>
+      <Link className="btn small" to={tela} state={{ atualizar: { ...cliente, data } }}>{feito ? 'Abrir visagismo' : 'Atualizar fotos'}</Link>
     </div>
   )
 }
