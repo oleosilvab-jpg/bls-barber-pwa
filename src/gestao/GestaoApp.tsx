@@ -9,6 +9,7 @@ import { CATEGORIAS_POR_PERFIL, PAGAMENTOS_ESPECIAIS, PERFIS, TIPOS_FORMA } from
 import Parametros from './Parametros.tsx'
 import { HistoricoVisagismo, VisagismoComanda, useVisagismo } from './Visagismo.tsx'
 import { errorMessage } from '../lib/supabase'
+import { acharRegiao, avisoRegiao, nomeRegiao, precosComAjuste, rotuloAjuste } from '../lib/regioes.ts'
 import Videoaulas from './Videoaulas.tsx'
 import { DateBar, DateField, Field, Metrics, Modal, MESES, SyncBadge, br, diaSemana, hh, minutos, money, options, pct, somaDias } from './ui.tsx'
 import { Selo } from '../lib/icones'
@@ -305,6 +306,12 @@ function BookForm({ ctx, hora, id, barbeiroId, encaixe, onEncaixe, onDone }: { c
   const [barb, setBarb] = useState(x?.barbeiroId ?? barbeiroId)
   const [end, setEnd] = useState(x?.endereco ?? '')
   const [novo, setNovo] = useState({ nome: '', tel: '' })
+  const regioes = st.getEstado().regioes ?? []
+  const regiaoDe = (clienteId: string) => { const c = d.clientes.find((y) => y.id === clienteId); return acharRegiao(regioes, c?.bairro, c?.cidade)?.id ?? '' }
+  const [reg, setReg] = useState('')
+  const regiao = regioes.find((r) => r.id === reg)
+  const servico = d.catalogo.find((c) => c.id === serv)
+  const comAjuste = precosComAjuste(regiao, [servico?.preco ?? 0])[0]
   const [erro, setErro] = useState('')
   const domicilio = d.config.perfil === 'domicilio'
   const doApp = !!x?.appIds?.length // agendamento que já está no app: muda data, hora, duração e status
@@ -313,12 +320,14 @@ function BookForm({ ctx, hora, id, barbeiroId, encaixe, onEncaixe, onDone }: { c
       {encaixe && <p className="g-evidence">Encaixe: entra na agenda mesmo se o horário já estiver ocupado ou bloqueado.</p>}
       {doApp && <p className="g-sub">Este agendamento está no app: aqui você muda o dia, o horário e a duração. Para trocar o cliente ou o serviço, cancele e agende de novo.</p>}
       <div className="g-grid2"><DateField label="Data" value={data} onChange={setData} /><Field label="Hora"><input type="time" value={h} onChange={(e) => setH(e.target.value)} /></Field></div>
-      <Field label="Cliente"><select disabled={doApp} value={cli} onChange={(e) => { setCli(e.target.value); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...opcoesCliente(d, x?.clienteId)], 'Selecionar')}</select></Field>
+      <Field label="Cliente"><select disabled={doApp} value={cli} onChange={(e) => { setCli(e.target.value); setReg(regiaoDe(e.target.value)); const c = d.clientes.find((y) => y.id === e.target.value); if (c?.endereco && !end) setEnd(c.endereco) }}>{options([{ v: '__novo', l: '+ Cliente novo' }, ...opcoesCliente(d, x?.clienteId)], 'Selecionar')}</select></Field>
       {cli === '__novo' && <div className="g-grid2"><Field label="Nome do cliente"><input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} /></Field><Field label="WhatsApp"><input inputMode="tel" value={novo.tel} onChange={(e) => setNovo({ ...novo, tel: e.target.value })} /></Field></div>}
       {d.config.perfil === 'equipe' && d.barbeiros.filter((b) => b.ativo).length > 1 && ctx.papel !== 'barber' && <Field label="Barbeiro"><select value={barb} onChange={(e) => setBarb(e.target.value)}>{options(d.barbeiros.filter((b) => b.ativo).map((b) => ({ v: b.id, l: b.nome })))}</select></Field>}
       {domicilio && <Field label="Endereço do atendimento"><input value={end} onChange={(e) => setEnd(e.target.value)} placeholder="Rua, número, bairro" /></Field>}
+      {domicilio && !doApp && regioes.length > 0 && <Field label="Região do atendimento"><select value={reg} onChange={(e) => setReg(e.target.value)}>{options(regioes.map((r) => ({ v: r.id, l: `${nomeRegiao(r)} · ${rotuloAjuste(r.adjustment_type, r.adjustment_value)}` })), 'Preço normal')}</select></Field>}
       <Field label="Serviço"><select disabled={doApp} value={serv} onChange={(e) => { setServ(e.target.value); const s = d.catalogo.find((c) => c.id === e.target.value); if (s?.duracaoMin) setDur(s.duracaoMin) }}>
         {options(d.catalogo.filter((c) => c.tipo === 'Serviço' && c.ativo).map((c) => ({ v: c.id, l: c.nome })), '')}</select></Field>
+      {regiao?.adjustment_type && servico && <p className="g-evidence">Valor em {nomeRegiao(regiao)}: {money(comAjuste)}</p>}
       <Field label="Duração (min)"><input type="number" min={15} step={15} value={dur} onChange={(e) => setDur(Number(e.target.value))} /></Field>
       <p className="g-sub" role="alert">{erro}</p>
       {!id && !encaixe && /sobrepõe|não abre/.test(erro) && <button className="g-encaixe" onClick={() => { onEncaixe(); setErro('') }}>Fazer como encaixe</button>}
@@ -326,7 +335,7 @@ function BookForm({ ctx, hora, id, barbeiroId, encaixe, onEncaixe, onDone }: { c
         try {
           const sv = x && x.servicos[0] === serv ? x.servicos : serv ? [serv] : []
           if (domicilio && !end.trim()) throw new st.ErroGestao('Informe o endereço do atendimento.')
-          const ag = { id, data, hora: h, clienteId: cli, barbeiroId: barb, servicos: sv, duracaoMin: dur, endereco: domicilio ? end.trim() : undefined, ...(encaixe ? { encaixe: true } : {}) }
+          const ag = { id, data, hora: h, clienteId: cli, barbeiroId: barb, servicos: sv, duracaoMin: dur, endereco: domicilio ? end.trim() : undefined, ...(regiao?.adjustment_type && servico ? { regiao: { id: regiao.id, nome: nomeRegiao(regiao), tipo: regiao.adjustment_type, ajuste: Number(regiao.adjustment_value), valor: comAjuste, servico: servico.id } } : {}), ...(encaixe ? { encaixe: true } : {}) }
           st.conferirAgendamento(ag, cli === '__novo' ? novo.tel : undefined) // antes de cadastrar o cliente novo, para não repetir o cadastro a cada tentativa
           st.salvarAgendamento({ ...ag, clienteId: cli === '__novo' ? st.salvarCliente({ nome: novo.nome, telefone: novo.tel, endereco: domicilio ? end : '' }) : cli })
           ctx.setDay(data); ctx.say('Horário salvo.'); onDone()
@@ -347,7 +356,7 @@ export function formDaComanda(d: Dados, a: Dados['agenda'][number] | undefined, 
     id: c?.id ?? st.novoId('cmd'), agendamentoId: c?.agendamentoId ?? a?.id ?? null, data: c?.data ?? a?.data ?? day, hora: c?.hora ?? a?.hora ?? '',
     clienteId: c?.clienteId ?? a?.clienteId ?? '', barbeiroId: c?.barbeiroId ?? a?.barbeiroId ?? barbeiroPadrao,
     itens: c ? c.itens.map((i) => ({ id: i.id, itemId: i.itemId, valor: c.pagamento === 'Pacote' && i.tipo === 'Serviço' ? 0 : i.valor }))
-      : a?.servicos.length ? a.servicos.map((s) => ({ id: st.novoId('ci'), itemId: s, valor: d.catalogo.find((x) => x.id === s)?.preco ?? 0 }))
+      : a?.servicos.length ? a.servicos.map((s, i) => ({ id: st.novoId('ci'), itemId: s, valor: st.precoNaRegiao(a, s, d.catalogo.find((x) => x.id === s)?.preco ?? 0, i === 0) }))
         : [{ ...st.novoItemForm(), tipo: 'Serviço' }],
     pagamento: c?.pagamento ?? '', pagoInformado: parcial ? c!.pago : '', recebidoEm: c?.recebidoEm ?? a?.data ?? day,
     pacoteId: c?.pacoteId ?? null, usoPacote: usos.length > 1 ? 'ambos' : usos[0]?.tipo ?? 'cabelo',
@@ -397,10 +406,16 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
   const tipoDe = (itemId: string) => d.catalogo.find((c) => c.id === itemId)?.tipo
   const pacote = form.pagamento === 'Pacote'
   // Dentro do pacote o serviço fica zerado; ao sair do Pacote, volta o preço do catálogo.
-  const precoDe = (itemId: string, noPacote: boolean) => { const c = d.catalogo.find((x) => x.id === itemId); return noPacote && c?.tipo === 'Serviço' ? 0 : c?.preco ?? 0 }
+  // No Exclusive, o preço já vem com o ajuste da região do agendamento.
+  const agendado = d.agenda.find((x) => x.id === form.agendamentoId)
+  const precoDe = (itemId: string, noPacote: boolean, i: number) => {
+    const c = d.catalogo.find((x) => x.id === itemId)
+    if (c?.tipo !== 'Serviço') return c?.preco ?? 0
+    return noPacote ? 0 : st.precoNaRegiao(agendado, itemId, c.preco, i === form.itens.findIndex((x) => (tipoDe(x.itemId) ?? x.tipo ?? 'Serviço') === 'Serviço'))
+  }
   const mudarForma = (p: Pagamento) => set({
     pagamento: p, ...(calc.semDinheiro(p) ? { pagoInformado: '' as const } : {}),
-    itens: (p === 'Pacote') === pacote ? form.itens : form.itens.map((i) => (i.itemId && tipoDe(i.itemId) === 'Serviço' ? { ...i, valor: precoDe(i.itemId, p === 'Pacote') } : i)),
+    itens: (p === 'Pacote') === pacote ? form.itens : form.itens.map((i, k) => (i.itemId && tipoDe(i.itemId) === 'Serviço' ? { ...i, valor: precoDe(i.itemId, p === 'Pacote', k) } : i)),
   })
   const noFiado = semDinheiro ? (form.pagamento === 'Fiado' ? total : 0) : Math.max(0, calc.round2(total - pagoEf))
   /** Guarda o visagismo pendente. Se falhar, avisa e fica na comanda com tudo preenchido. */
@@ -429,7 +444,7 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
           return (
             <div className="g-item" key={it.id}>
               <Field label={tipo}>
-                <select aria-label={tipo} value={it.itemId} onChange={(e) => { const itens = [...form.itens]; itens[i] = { ...it, itemId: e.target.value, valor: precoDe(e.target.value, pacote) }; set({ itens }) }}>
+                <select aria-label={tipo} value={it.itemId} onChange={(e) => { const itens = [...form.itens]; itens[i] = { ...it, itemId: e.target.value, valor: precoDe(e.target.value, pacote, i) }; set({ itens }) }}>
                   {options(d.catalogo.filter((c) => c.tipo === tipo && (c.ativo || c.id === it.itemId)).map((c) => ({ v: c.id, l: c.nome })), '')}
                 </select>
               </Field>
@@ -440,6 +455,7 @@ export function ComandaTela({ ctx, form, setForm }: { ctx: Ctx; form: st.FormCom
         })}
       </div>
       <div className="g-actions"><button onClick={() => add('Serviço')}>+ serviço</button><button onClick={() => add('Produto')}>+ produto</button><button onClick={() => add('Gorjeta')}>+ gorjeta</button></div>
+      {agendado?.regiao && !pacote && <p className="g-evidence">{avisoRegiao(agendado.regiao.fora ? { outside: true } : { name: agendado.regiao.nome, type: agendado.regiao.tipo ?? undefined, value: agendado.regiao.ajuste })}</p>}
       <VisagismoComanda v={vis} ocupado={salvando} say={ctx.say} />
       <Metrics items={[['Total', total], ['Pago efetivo', pagoEf], ['Fica no fiado', noFiado]]} />
       <div className="g-grid2">
