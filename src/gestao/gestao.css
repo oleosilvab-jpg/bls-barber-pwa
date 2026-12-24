@@ -167,6 +167,7 @@
 .g-foto{position:relative;display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--g-soft)}
 .g-foto img,.g-foto i{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:5px;border:1px solid var(--g-line)}
 .g-foto i{display:grid;place-items:center;border-style:dashed;border-color:var(--g-gold);color:var(--g-gold);font-size:28px;font-style:normal}
+.g-fotos3{grid-template-columns:repeat(3,minmax(0,1fr))}
 label.g-foto{cursor:pointer}
 .g-diag{border-top:1px solid var(--g-line);padding:12px 0 4px}
 .g-diag h4{margin:0 0 8px;font-size:16px;color:var(--g-ink)}

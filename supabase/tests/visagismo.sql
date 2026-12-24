@@ -1,4 +1,4 @@
--- Visagismo. Roda no Postgres local com supabase/salon/local/seed_fixture.sql e as migrações visagismo, visagismo_ferramenta e visagismo_diagnostico. Só dados fictícios.
+-- Visagismo. Roda no Postgres local com supabase/salon/local/seed_fixture.sql e as migrações visagismo, visagismo_ferramenta, visagismo_diagnostico e visagismo_dossie. Só dados fictícios.
 -- Tudo é desfeito no fim: a exceção RESULTADO traz o placar.
 do $t$
 declare
@@ -8,7 +8,7 @@ declare
   v_dono_outra uuid := '8e967dde-d3d0-4895-a399-820320ff9d65'; v_mem uuid := '33333333-0000-4000-8000-000000000003';
   p_barb uuid := '44444444-0000-4000-8000-000000000003'; v_srv uuid := '55555555-0000-4000-8000-000000000005';
   c1 uuid := gen_random_uuid(); c2 uuid := gen_random_uuid(); v_id uuid; v_id2 uuid; n int; u uuid;
-  a text; r text; s text; v_ok int := 0; v_res text := '';
+  a text; r text; s text; j jsonb; v_ok int := 0; v_res text := '';
 begin
   a := v_org || '/a.jpg'; r := v_org || '/r.jpg'; s := v_org || '/s.jpg';
   set local session_replication_role = replica;
@@ -91,7 +91,50 @@ begin
     if found <> (u = v_dono) then n := n + 1; end if;
   end loop;
   if n = 0 and (select visagismo_enabled from public.app_settings where organization_id = v_org) then v_ok := v_ok + 1; else v_res := v_res || ' 16FALHOU'; end if;
+
+  -- projeto e dossiê: só gera completo; o cliente só vê depois do código, e só o dele
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dono, 'role', 'authenticated')::text, true);
+  execute 'reset role'; set local session_replication_role = replica;
+  update public.clients set phone = '11900000077' where id = c1;
+  insert into public.profiles(id, phone) values (v_cli, '(11) 90000-0077'), (v_dono_outra, '11911111111') on conflict (id) do update set phone = excluded.phone;
+  set local session_replication_role = origin; execute 'set local role authenticated';
+  select jsonb_object_agg(k, v_org || '/' || k || '.jpg') into j from unnest(array['antes1', 'antes2', 'antes3', 'resultado', 'depois2', 'depois3']) k;
+  insert into storage.objects(bucket_id, name) select 'visagismo', value from jsonb_each_text(j);
+  v_id := public.save_visagismo_v1(v_org, 'cmd-5', 'cli-local', null, current_date, 'Dono', '{"servico":"Cabelo","saude":["Caspa"],"observacoes":"Interno"}', j - 'depois3', true);
+  n := 0;
+  begin perform public.finish_visagismo_v1(v_id); n := n + 1; exception when others then if sqlerrm not like 'Faltam fotos%' then n := n + 1; end if; end;
+  perform public.save_visagismo_v1(v_org, 'cmd-5', 'cli-local', null, current_date, 'Dono', '{"servico":"Cabelo","saude":["Caspa"],"observacoes":"Interno"}', j);
+  begin perform public.finish_visagismo_v1(v_id); n := n + 1; exception when others then if sqlerrm not like 'Preencha a ficha%' then n := n + 1; end if; end;
+  begin perform public.save_visagismo_project_v1(v_id, '{"cpf":"1"}'); n := n + 1; exception when others then null; end;
+  perform public.save_visagismo_project_v1(v_id, '{"corte_tipo":["Social"],"retorno":"15 dias","corte_descricao":" "}');
+  if n = 0 and (select project = '{"corte_tipo":["Social"],"retorno":"15 dias"}' from public.visagismo where id = v_id) then v_ok := v_ok + 1; else v_res := v_res || format(' 19FALHOU(%s)', n); end if;
+  a := public.finish_visagismo_v1(v_id) ->> 'code'; -- o segundo código substitui o primeiro
+  r := public.finish_visagismo_v1(v_id, true) ->> 'code';
+  if r ~ '^\d{6}$' then v_ok := v_ok + 1; else v_res := v_res || ' 20FALHOU'; end if;
+  s := lpad(((r::int + 1) % 1000000)::text, 6, '0');
+  -- conta com outro telefone: nem com o código certo
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dono_outra, 'role', 'authenticated')::text, true);
+  if not public.redeem_visagismo_code_v1(r) and public.list_my_visagismos_v1() = '{"pending":false,"dossiers":[]}' then v_ok := v_ok + 1; else v_res := v_res || ' 21FALHOU'; end if;
+  -- mesmo telefone sem código: sabe que há um código, mas não vê nada; depois de usar, vê o dossiê e as 6 fotos
+  perform set_config('request.jwt.claims', json_build_object('sub', v_cli, 'role', 'authenticated')::text, true);
+  if public.list_my_visagismos_v1() = '{"pending":true,"dossiers":[]}' and not public.redeem_visagismo_code_v1(s) and (select count(*) from storage.objects where bucket_id = 'visagismo') = 0 then v_ok := v_ok + 1; else v_res := v_res || ' 22FALHOU'; end if;
+  n := 0; if not public.redeem_visagismo_code_v1(substr(r, 1, 3) || ' ' || substr(r, 4)) then n := 1; end if;
+  if public.redeem_visagismo_code_v1(r) then n := n + 1; end if;
+  j := public.list_my_visagismos_v1();
+  if n = 0 and jsonb_array_length(j -> 'dossiers') = 1 and not (j -> 'pending')::boolean and j #>> '{dossiers,0,project,retorno}' = '15 dias' and j #> '{dossiers,0,diagnosis}' = '{"servico":"Cabelo","saude":["Caspa"]}'
+     and (select count(*) from storage.objects where bucket_id = 'visagismo') = 6 and (select count(*) from public.visagismo) = 0 then v_ok := v_ok + 1; else v_res := v_res || format(' 23FALHOU(%s %s)', n, j); end if;
+  begin perform public.get_visagismo_dossier_v1(v_id); v_res := v_res || ' 24FALHOU'; exception when others then v_ok := v_ok + 1; end;
+  -- barbeiro liberado que atende: dossiê sem saúde; 5 erros invalidam o código
+  perform set_config('request.jwt.claims', json_build_object('sub', v_barb, 'role', 'authenticated')::text, true);
+  j := public.get_visagismo_dossier_v1(v_id);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dono, 'role', 'authenticated')::text, true);
+  n := 0; if not (public.finish_visagismo_v1(v_id) ->> 'linked')::boolean then n := 1; end if;
+  r := public.finish_visagismo_v1(v_id, true) ->> 'code'; s := lpad(((r::int + 1) % 1000000)::text, 6, '0');
+  perform set_config('request.jwt.claims', json_build_object('sub', v_cli, 'role', 'authenticated')::text, true);
+  for i in 1..5 loop if public.redeem_visagismo_code_v1(s) then n := n + 1; end if; end loop;
+  if public.redeem_visagismo_code_v1(r) then n := n + 1; end if;
+  if n = 0 and j -> 'diagnosis' = '{"servico":"Cabelo"}' then v_ok := v_ok + 1; else v_res := v_res || format(' 25FALHOU(%s)', n); end if;
   execute 'reset role';
   if not (select public from storage.buckets where id = 'visagismo') then v_ok := v_ok + 1; else v_res := v_res || ' 15FALHOU'; end if;
-  raise exception 'RESULTADO: %/21 %', v_ok, v_res;
+  raise exception 'RESULTADO: %/28 %', v_ok, v_res;
 end $t$;

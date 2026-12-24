@@ -5,6 +5,7 @@ import Avatar from '../lib/Avatar'
 import { accountPhoto, getAccount, removeAccountPhoto, saveAccount, saveAccountPhoto, type Account, type AccountForm } from '../lib/account'
 import { fmtPhone, onlyDigits } from '../lib/format'
 import { errorMessage } from '../lib/supabase'
+import MeuVisagismo from './MeuVisagismo'
 
 /** Foto e dados do cliente, que ele mesmo edita. */
 export default function MyAccount() {
@@ -77,6 +78,7 @@ export default function MyAccount() {
             </div>
           </div>
         </div>
+        <MeuVisagismo />
         <form className="stack" onSubmit={submit}>
           <h2>Contato</h2>
           <label>Nome<input required maxLength={120} value={form.name} onChange={set('name')} autoComplete="name" /></label>

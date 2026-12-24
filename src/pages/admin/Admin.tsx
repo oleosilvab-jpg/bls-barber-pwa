@@ -72,7 +72,7 @@ export function OrgPanel({ org, myOrg, base, agendaView, accountTab = true, coma
         <Route path="clientes" element={<Clients org={org} visagismo={comanda} />} />
         <Route path="servicos" element={<Services org={org} />} />
         {comanda && <Route path="caixa" element={<Suspense fallback={<p className="muted small">Carregando o caixa…</p>}><CaixaNoApp key={org} orgId={org} perfil={perfilDaConta(myOrg?.account_kind)} nome={myOrg?.name} /></Suspense>} />}
-        {visagismo && <Route path="visagismo" element={<Suspense fallback={<p className="muted small">Carregando…</p>}><VisagismoNoApp key={org} org={org} profissionalId={myOrg?.professional_id} /></Suspense>} />}
+        {visagismo && <Route path="visagismo" element={<Suspense fallback={<p className="muted small">Carregando…</p>}><VisagismoNoApp key={org} org={org} loja={myOrg?.name ?? ''} profissionalId={myOrg?.professional_id} /></Suspense>} />}
         <Route path="equipe" element={exclusive ? <Navigate to={base + '/conta/regioes'} replace /> : <Team org={org} myOrg={myOrg} />} />
         <Route path="conta/*" element={<Account org={org} myOrg={myOrg} base={base + '/conta'} visagismo={comanda ? base + '/visagismo' : undefined} />} />
         {/* Endereços antigos */}

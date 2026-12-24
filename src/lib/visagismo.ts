@@ -1,6 +1,7 @@
 // Visagismo: diagnóstico e fotos do cliente, guardados na ficha. As fotos ficam num bucket privado:
 // o app baixa cada uma com o login de quem está vendo e nunca cria um link para elas.
 import { strToU8, zipSync } from 'fflate'
+import { projetoDoServico, respostasProjeto, PARTES, type Projeto } from './projetoVisagismo'
 import { shrink } from './showcase'
 import { supabase } from './supabase'
 
@@ -83,21 +84,22 @@ export function respostas(d: Diagnostico): [string, string][] {
 /** Saúde é dado sensível: guardar estas respostas pede a autorização do cliente. */
 export const temSaude = (d: Diagnostico) => !!soDoServico(d).saude?.length || !!d.saude_detalhes?.trim()
 
-/** Fotos da ficha, todas obrigatórias para finalizar a comanda com visagismo. */
-export const FOTOS = [['antes1', 'Antes: frente'], ['antes2', 'Antes: lado'], ['antes3', 'Antes: costas'], ['resultado', 'Resultado']] as const
+/** Fotos da ficha, todas obrigatórias para finalizar a comanda com visagismo e para gerar o dossiê. */
+export const FOTOS = [['antes1', 'Antes: frente'], ['antes2', 'Antes: lado'], ['antes3', 'Antes: costas'], ['resultado', 'Depois: frente'], ['depois2', 'Depois: lado'], ['depois3', 'Depois: costas']] as const
 export type Slot = (typeof FOTOS)[number][0]
 
 export type Visagismo = {
   id: string; comanda_id: string; mgmt_client_id: string; client_id: string | null; attended_on: string; professional_name: string | null
   diagnosis: Diagnostico; photos: Partial<Record<Slot, string>>; photo_consent_at: string | null; health_consent_at: string | null
+  project: Projeto; dossier_at: string | null
 }
 export type VisagismoResumo = {
   id: string; client_id: string; client_name: string; attended_on: string; professional_name: string | null
-  face_shape: string | null; recommendation: string | null; result_path: string | null
+  face_shape: string | null; recommendation: string | null; result_path: string | null; has_dossier: boolean
 }
 
 const BUCKET = 'visagismo'
-const COLUNAS = 'id, comanda_id, mgmt_client_id, client_id, attended_on, professional_name, diagnosis, photos, photo_consent_at, health_consent_at'
+const COLUNAS = 'id, comanda_id, mgmt_client_id, client_id, attended_on, professional_name, diagnosis, photos, photo_consent_at, health_consent_at, project, dossier_at'
 
 /** Rótulos das fotos que ainda faltam. */
 export const fotosQueFaltam = (...tem: Partial<Record<Slot, unknown>>[]) => FOTOS.filter(([s]) => !tem.some((t) => t[s])).map(([, r]) => r.toLowerCase())
@@ -149,9 +151,12 @@ export const novoIdAvulso = () => 'avulso-' + crypto.randomUUID()
 /** Envia as fotos novas e grava o registro da comanda ou avulso (o mesmo, se já existir). */
 export async function salvarVisagismo(org: string, p: {
   comandaId: string; clienteId: string; clienteAppId?: string; data: string; profissional: string
-  diagnostico: Diagnostico; fotos: Partial<Record<Slot, Blob>>; autorizado: boolean; atual: Visagismo | null
+  diagnostico: Diagnostico; fotos: Partial<Record<Slot, Blob>>; autorizado: boolean; projeto?: Projeto
 }): Promise<Visagismo> {
   const enviadas: Partial<Record<Slot, string>> = {}
+  let salvo = ''
+  // As fotos trocadas saem do que está gravado agora, não do que a tela tinha: vale também ao tentar de novo.
+  const antes = Object.keys(p.fotos).length ? await visagismoDaComanda(org, p.comandaId) : null
   try {
     for (const [slot, blob] of Object.entries(p.fotos) as [Slot, Blob][]) {
       const path = `${org}/${crypto.randomUUID()}.jpg`
@@ -159,17 +164,22 @@ export async function salvarVisagismo(org: string, p: {
       if (error) throw error
       enviadas[slot] = path
     }
-    const { error } = await supabase.rpc('save_visagismo_v1', {
+    const { data: id, error } = await supabase.rpc('save_visagismo_v1', {
       p_organization_id: org, p_comanda_id: p.comandaId, p_mgmt_client_id: p.clienteId, p_client_id: p.clienteAppId ?? null, p_attended_on: p.data,
       p_professional_name: p.profissional, p_diagnosis: soDoServico(p.diagnostico), p_photos: enviadas, p_photo_consent: p.autorizado,
     })
     if (error) throw error
+    salvo = id as string
   } catch (e) {
     await apagarArquivos(Object.values(enviadas)).catch(() => {}) // não deixa arquivo solto
     throw e
   }
-  const trocadas = (Object.keys(enviadas) as Slot[]).flatMap((s) => p.atual?.photos[s] ?? [])
+  const trocadas = (Object.keys(enviadas) as Slot[]).flatMap((s) => antes?.photos[s] ?? [])
   await apagarArquivos(trocadas).catch(() => {})
+  if (p.projeto) {
+    const { error } = await supabase.rpc('save_visagismo_project_v1', { p_id: salvo, p_project: projetoDoServico(p.projeto, p.diagnostico.servico) })
+    if (error) throw error
+  }
   const novo = await visagismoDaComanda(org, p.comandaId)
   if (!novo) throw new Error('Não consegui conferir o visagismo gravado. Tente de novo.')
   return novo
@@ -195,7 +205,8 @@ export async function exportarVisagismo(cliente: string, lista: Visagismo[]) {
   for (const [i, v] of lista.entries()) {
     const pasta = `${v.attended_on}-${i + 1}/`
     arquivos[pasta + 'diagnostico.txt'] = strToU8(['\ufeffVisagismo', `Cliente: ${cliente}`, `Data: ${dataBR(v.attended_on)}`, `Profissional: ${v.professional_name ?? '-'}`, '',
-      ...respostas(v.diagnosis).map(([rot, t]) => `${rot}: ${t}`)].join('\r\n'))
+      ...respostas(v.diagnosis).map(([rot, t]) => `${rot}: ${t}`),
+      ...PARTES.flatMap(([parte, titulo]) => { const r = respostasProjeto(v.project, v.diagnosis.servico, parte); return r.length ? ['', `Projeto, ${titulo.toLowerCase()}`, ...r.map(([rot, t]) => `${rot}: ${t}`)] : [] })].join('\r\n'))
     for (const [slot, rot] of FOTOS) {
       const path = v.photos[slot]
       if (path) arquivos[pasta + rot.toLowerCase().replace(': ', '-') + '.jpg'] = new Uint8Array(await (await baixarFoto(path)).arrayBuffer())
