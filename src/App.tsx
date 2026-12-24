@@ -5,6 +5,7 @@ import Home from './pages/Home'
 import Book from './pages/Book'
 import Login from './pages/Login'
 import MyBookings from './pages/MyBookings'
+import MyAccount from './pages/MyAccount'
 import Admin from './pages/admin/Admin'
 import NewPassword from './pages/NewPassword'
 import { RETURN_KEY } from './pages/Login'
@@ -100,7 +101,7 @@ export default function App() {
             {!brand.hide_bls_branding && <span className="powered">com BLS Barber</span>}
           </Link>
         ) : <Link to="/" className="brand"><Selo />BLS <span>Barber</span></Link>}
-        <Link to="/conta" className="chip"><Ico i={ICO.conta} />Minha conta</Link>
+        <Link to="/minha-conta" className="chip"><Ico i={ICO.conta} />Minha conta</Link>
       </header>
       <main className="content">
         {uid && <AvisosCliente key={uid} uid={uid} />}
@@ -112,6 +113,7 @@ export default function App() {
           <Route path="/vitrine" element={org ? <Showcase /> : <Shops />} />
           <Route path="/entrar" element={<Login />} />
           <Route path="/conta" element={<MyBookings reviews={reviews} onReview={setAsking} />} />
+          <Route path="/minha-conta" element={<MyAccount />} />
           <Route path="/painel/*" element={<Admin />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
