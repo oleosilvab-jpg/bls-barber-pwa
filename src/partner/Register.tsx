@@ -62,7 +62,7 @@ export default function Register({ fixed }: { fixed?: 'exclusive' } = {}) {
       <div>
         <p className="eyebrow">Passo 1 de 3</p>
         <h1>{fixed ? 'Crie seu perfil no BLS Barber Exclusive' : 'Crie seu perfil no BLS Barber Pro'}</h1>
-        <p className="muted">{fixed ? 'Conte onde você atende. Os clientes dessas regiões vão encontrar você.' : 'Escolha o seu perfil. Cada um tem as telas certas para o seu dia a dia.'}</p>
+        <p className="muted">{fixed ? 'Conte onde você atende. Os clientes da sua cidade vão encontrar você.' : 'Escolha o seu perfil. Cada um tem as telas certas para o seu dia a dia.'}</p>
       </div>
 
       {!fixed && <div className="choice three">
@@ -107,22 +107,22 @@ export default function Register({ fixed }: { fixed?: 'exclusive' } = {}) {
           </label>
           <div className="grid2">
             <label>Cidade<input required maxLength={80} value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder="Ex.: Itajaí" /></label>
-            <label>{who === 'exclusive' ? 'Bairro ou região' : 'Bairro'}<input maxLength={80} value={f.region} onChange={(e) => setF({ ...f, region: e.target.value })} placeholder="Ex.: Centro" /></label>
+            <label>Bairro<input maxLength={80} value={f.region} onChange={(e) => setF({ ...f, region: e.target.value })} placeholder="Ex.: Centro" /></label>
           </div>
           {who === 'exclusive' && (
             <div className="stack tight">
-              <strong className="small">Outras regiões que você atende</strong>
+              <strong className="small">Outras cidades que você atende</strong>
               {areas.map((a, i) => (
                 <div key={i} className="grid2 area-row">
                   <input placeholder="Cidade" value={a.city} onChange={(e) => setAreas(areas.map((x, j) => (j === i ? { ...x, city: e.target.value } : x)))} />
                   <div className="row">
                     <input placeholder="Bairro (opcional)" value={a.region} onChange={(e) => setAreas(areas.map((x, j) => (j === i ? { ...x, region: e.target.value } : x)))} />
-                    <button type="button" className="chip" onClick={() => setAreas(areas.filter((_, j) => j !== i))} aria-label="Remover região">✕</button>
+                    <button type="button" className="chip" onClick={() => setAreas(areas.filter((_, j) => j !== i))} aria-label="Remover cidade">✕</button>
                   </div>
                 </div>
               ))}
-              <button type="button" className="btn small ghost" onClick={() => setAreas([...areas, { city: f.city, region: '' }])}>+ Adicionar região</button>
-              <p className="muted small">Os clientes dessas regiões encontram você na busca “A domicílio”.</p>
+              <button type="button" className="btn small ghost" onClick={() => setAreas([...areas, { city: f.city, region: '' }])}>+ Adicionar cidade</button>
+              <p className="muted small">Os clientes dessas cidades encontram você na busca “A domicílio”.</p>
             </div>
           )}
           <label>Seu nome como profissional

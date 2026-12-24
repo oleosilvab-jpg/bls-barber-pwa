@@ -24,7 +24,7 @@ test('textos do profissional', () => {
   assert.match(rotuloAjuste('fixed', 20), /^\+ R\$\s20,00$/)
   assert.equal(rotuloAjuste('percent', -10), '− 10%')
   assert.equal(avisoRegiao(null), null)
-  assert.match(avisoRegiao({ outside: true })!, /fora das regiões/)
+  assert.match(avisoRegiao({ outside: true })!, /fora das cidades/)
 })
 
 // Na Gestão

@@ -43,6 +43,6 @@ export const cobraPorRegiao = (regioes: Regiao[]) => regioes.some((r) => r.adjus
 /** Frase para o profissional, a partir do que ficou gravado no agendamento. Nulo: nada a avisar. */
 export function avisoRegiao(a: AjusteGravado | null | undefined): string | null {
   if (!a) return null
-  if (a.outside) return 'Cliente fora das regiões que você cadastrou: está com o preço normal.'
-  return `Região ${a.name}: ${rotuloAjuste(a.type, Number(a.value))} já no valor.`
+  if (a.outside) return 'Cliente fora das cidades que você cadastrou: está com o preço normal.'
+  return `Cidade ${a.name}: ${rotuloAjuste(a.type, Number(a.value))} já no valor.`
 }

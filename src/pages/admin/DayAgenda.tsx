@@ -271,7 +271,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
                   <button className="btn small primary" disabled={mudandoRegiao} onClick={() => mudarRegiao(open, sugerida.id)}>{mudandoRegiao ? 'Aplicando…' : `Aplicar ${rotuloAjuste(sugerida.adjustment_type, sugerida.adjustment_value)}`}</button>
                 </div>
               )}
-              <label>Região do atendimento
+              <label>Cidade do atendimento
                 <select value={open.area_adjustment?.area_id ?? ''} disabled={mudandoRegiao} onChange={(e) => mudarRegiao(open, e.target.value)}>
                   <option value="">Preço normal</option>
                   {open.area_adjustment?.area_id && !regioes.some((r) => r.id === open.area_adjustment!.area_id) && <option value={open.area_adjustment.area_id}>{open.area_adjustment.name}</option>}
@@ -414,7 +414,7 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
         </div>
 
         {regioes.length > 0 && (
-          <label>Região do atendimento
+          <label>Cidade do atendimento
             <select value={regiaoId} onChange={(e) => setRegiaoId(e.target.value)}>
               <option value="">Preço normal</option>
               {regioes.map((r) => <option key={r.id} value={r.id}>{nomeRegiao(r)} · {rotuloAjuste(r.adjustment_type, r.adjustment_value)}</option>)}

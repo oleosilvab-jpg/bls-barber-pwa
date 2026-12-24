@@ -37,7 +37,7 @@ function OrgCard({ r, base, a, extra }: { r: AdmOrg; base: string; a: ReturnType
     <div className={'card stack tight' + (r.status !== 'active' ? ' off' : '')}>
       <div className="row"><Link to={`${base}/b/${r.id}`}><strong>{r.name}</strong></Link><span className={'badge ' + cls}>{text}</span></div>
       <div className="muted small">
-        {r.organization_type === 'solo' ? 'A domicílio' : 'Barbearia'} · {[r.region, r.city].filter(Boolean).join(', ') || 'sem região'}<br />
+        {r.organization_type === 'solo' ? 'A domicílio' : 'Barbearia'} · {[r.region, r.city].filter(Boolean).join(', ') || 'sem cidade'}<br />
         {r.owner_email} · desde {dateBR(r.created_at)}<br />
         {r.services_count} serviço(s) · {r.hours_count} dia(s) de atendimento
         {extra}
@@ -132,10 +132,10 @@ function Reports() {
   const month = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 7)
   const reports = [
     {
-      title: 'Barbearias cadastradas', sub: 'Nome, tipo, região, dono, situação, plano e vencimento.', ready: !!rows,
+      title: 'Barbearias cadastradas', sub: 'Nome, tipo, cidade, bairro, dono, situação, plano e vencimento.', ready: !!rows,
       sheet: () => ({
         name: 'barbearias-bls',
-        head: ['Barbearia', 'Tipo', 'Cidade', 'Região', 'E-mail do dono', 'Cadastro', 'Situação', 'Na busca', 'Serviços', 'Dias de atendimento', 'Plano', 'Vencimento'],
+        head: ['Barbearia', 'Tipo', 'Cidade', 'Bairro', 'E-mail do dono', 'Cadastro', 'Situação', 'Na busca', 'Serviços', 'Dias de atendimento', 'Plano', 'Vencimento'],
         rows: (rows ?? []).map((r) => [r.name, r.organization_type === 'solo' ? 'A domicílio' : 'Barbearia', r.city, r.region, r.owner_email, dateBR(r.created_at), orgLabel(r)[1], r.listed, r.services_count, r.hours_count, r.plan_code === 'white_label' ? 'White Label' : r.plan_code ? 'Padrão' : '', dateBR(r.current_period_end)]),
       }),
     },
