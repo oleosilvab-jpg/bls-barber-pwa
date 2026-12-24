@@ -201,3 +201,9 @@ table.small th { color: var(--muted); font-weight: 600; }
 .nova-versao-ir { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 11px 16px; text-align: left; }
 .nova-versao-ir span { font-size: .88rem; }
 .nova-versao-x { width: 48px; font-size: 1.4rem; line-height: 1; }
+
+/* Aviso da resposta da barbearia, no topo do app do cliente */
+.avisos-cliente { position: sticky; top: calc(env(safe-area-inset-top) + 72px); z-index: 4; display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.aviso-cliente { display: flex; flex-direction: column; gap: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+.aviso-cliente.approved { border-color: var(--ok); }
+.aviso-cliente.rejected, .aviso-cliente.cancelled { border-color: var(--bad); }

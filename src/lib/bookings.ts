@@ -16,6 +16,8 @@ async function fetchBookings(): Promise<Booking[]> {
 
 /** Deixa Meus horários pronto em segundo plano. */
 export const preloadBookings = (uid: string) => refresh(key(uid), fetchBookings, 60_000)
+/** Algo mudou nas reservas: busca de novo, sem tirar a lista da tela. */
+export const refreshBookings = (uid: string) => refresh(key(uid), fetchBookings)
 /** Reserva nova: a lista guardada não vale mais. */
 export const reloadBookings = (uid: string) => { forget(key(uid)); return refresh(key(uid), fetchBookings) }
 export const forgetBookings = (uid: string) => forget(key(uid))
