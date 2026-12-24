@@ -11,7 +11,8 @@ const ts = (h) => `${dia}T${h}:00-03:00`
 const area = (id, city, region, adjustment_type = null, adjustment_value = 0) => ({ id, city, region, adjustment_type, adjustment_value })
 const servico = { id: 's1', name: 'Corte', price: 100, duration_minutes: 30, active: true, deleted_at: null }
 const db = { areas: [area('r1', 'Itajaí', null), area('r2', 'Penha', null)], appts: [], total: 120 }
-const pedidos = []
+const pedidos = [], regioesMudadas = []
+let aplicar = () => {}
 let cliente = false // a mesma conta simulada: primeiro o profissional, depois o cliente
 
 const browser = await chromium.launch()
@@ -30,7 +31,8 @@ await ctx.route(/supabase\.co/, async (route) => {
   if (alvo === 'availability') return json([0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start_time: '09:00:00', end_time: '18:00:00' })))
   if (alvo === 'services') return json([servico])
   if (alvo === 'clients') return json([{ id: 'c1', name: 'Cliente da Penha', phone: '47988880000', email: null, address: 'Rua A', number: '1', neighborhood: 'Centro', city: 'penha', notes: null, deleted_at: null }])
-  if (alvo === 'appointments') return json(db.appts)
+  if (alvo === 'appointments') return json(r.headers().accept?.includes('vnd.pgrst.object') || u.searchParams.has('id') ? (r.headers().accept?.includes('vnd.pgrst.object') ? db.appts[0] : db.appts.slice(0, 1)) : db.appts)
+  if (alvo === 'set_appointment_area_v1') { regioesMudadas.push(r.postDataJSON()); aplicar(); return json(null) }
   if (alvo === 'organization_service_areas') {
     if (m === 'PATCH') { const id = u.searchParams.get('id').replace('eq.', ''); Object.assign(db.areas.find((a) => a.id === id), r.postDataJSON()); return json([{ id }]) }
     return json(db.areas)
@@ -98,6 +100,23 @@ await passo('Na agenda, a região vem do cadastro do cliente e o valor muda', as
   await page.locator('.slot-appt', { hasText: 'Cliente da Penha' }).click()
   assert.equal(pedidos[0][0], 'create_manual_appointment_v3'); assert.equal(pedidos[0][1].p_area_id, 'r2')
   await dlg().getByText(/Região Penha: \+ R\$\s20,00 já no valor/).waitFor()
+})
+await passo('Cidade preenchida depois de marcar: a janela do horário oferece o ajuste e o valor muda', async () => {
+  const comAjuste = { items: db.appts[0].items, area_adjustment: db.appts[0].area_adjustment }
+  Object.assign(db.appts[0], { items: null, area_adjustment: null, clients: { name: 'Cliente da Penha', phone: '47988880000', neighborhood: null, city: 'penha' } })
+  aplicar = () => Object.assign(db.appts[0], comAjuste)
+  await page.reload()
+  await page.getByRole('button', { name: 'Próximo dia' }).click()
+  await page.locator('.slot-appt', { hasText: 'Cliente da Penha' }).click()
+  await dlg().getByText(/R\$\s100,00/).first().waitFor()
+  await dlg().getByText(/está com o preço normal/).waitFor()
+  await shot('6-aplicar')
+  await dlg().getByRole('button', { name: /Aplicar \+ R\$\s20,00/ }).click()
+  await dlg().getByText(/Região Penha: \+ R\$\s20,00 já no valor/).waitFor()
+  assert.deepEqual(regioesMudadas, [{ p_appointment_id: 'n1', p_area_id: 'r2' }])
+  assert.equal(await dlg().getByLabel('Região do atendimento').inputValue(), 'r2')
+  assert.equal(await dlg().getByText(/está com o preço normal/).count(), 0)
+  await shot('7-aplicado')
 })
 await passo('A comanda abre com o valor da região', async () => {
   await dlg().getByRole('button', { name: 'Abrir comanda' }).click()

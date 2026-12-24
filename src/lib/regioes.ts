@@ -2,7 +2,7 @@
 export type TipoAjuste = 'fixed' | 'percent'
 export type Regiao = { id: string; city: string; region: string | null; adjustment_type: TipoAjuste | null; adjustment_value: number }
 /** Cópia do ajuste gravada no agendamento (coluna appointments.area_adjustment). */
-export type AjusteGravado = { outside?: boolean; name?: string; type?: TipoAjuste; value?: number; amount?: number; price?: number; service_id?: string }
+export type AjusteGravado = { outside?: boolean; area_id?: string; name?: string; type?: TipoAjuste; value?: number; amount?: number; price?: number; service_id?: string }
 
 export const REGIAO_COLS = 'id, city, region, adjustment_type, adjustment_value'
 const real = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })

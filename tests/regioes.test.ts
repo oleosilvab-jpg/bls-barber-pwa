@@ -69,3 +69,9 @@ test('agendar pela Gestão manda a região para o app', async () => {
   assert.deepEqual(pedidos.map((p) => p.regiaoId), ['penha'])
   assert.equal(envios.length, 0)
 })
+test('região tirada do horário no app sai também da Gestão', async () => {
+  app.agenda[0] = { ...app.agenda[0], itens: null, regiao: undefined }
+  await st.conectarApp(ponte)
+  assert.equal(a1().regiao, undefined)
+  assert.equal(st.precoNaRegiao(a1(), 's1', 100, true), 100)
+})
