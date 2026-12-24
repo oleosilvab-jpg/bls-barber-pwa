@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { sameData } from './cache'
 import { supabase } from './supabase'
 
 /** Visita concluída do cliente; rating null = ainda não avaliada. */
@@ -17,7 +18,8 @@ export function useMyReviews(userId: string | undefined): MyReview[] {
     if (!userId || document.visibilityState !== 'visible') return
     const { data, error } = await supabase.rpc('get_my_reviews_v1')
     // Sem conexão (ou banco sem a função): mantém o que já estava na tela, sem atrapalhar o resto do app.
-    if (!error) setRows((data ?? []) as MyReview[])
+    // Sem novidade, mantém a mesma lista: a consulta de cada minuto não redesenha o app.
+    if (!error) setRows((old) => sameData(old, data ?? []) ? old : (data ?? []) as MyReview[])
   }, [userId])
   useEffect(() => {
     setRows([])

@@ -1,28 +1,16 @@
-import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { fmtDateTime, STATUS_LABEL } from '../lib/format'
-import { errorMessage, supabase } from '../lib/supabase'
+import { useMyBookings, type Booking } from '../lib/bookings'
+import { errorMessage } from '../lib/supabase'
 import type { MyReview } from '../lib/reviews'
 import { Stars } from './Reviews'
 
-type Row = {
-  appointment_id: string; organization_name: string; professional_name: string; service_name: string
-  starts_at: string; duration_minutes: number; booking_status: string; address: string
-}
-
 export default function MyBookings({ reviews, onReview }: { reviews: MyReview[]; onReview: (r: MyReview) => void }) {
   const { session, ready, signOut, isManager } = useAuth()
-  const [rows, setRows] = useState<Row[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!session) return
-    supabase.rpc('get_my_booking_history_v1', { p_limit: 50, p_offset: 0 }).then(({ data, error }) => {
-      if (error) { setError(errorMessage(error)); setRows([]); return }
-      setRows((data ?? []) as Row[])
-    })
-  }, [session])
+  const { data, error: failure, loading } = useMyBookings(session?.user.id)
+  const error = failure ? errorMessage(failure) : null
+  const rows = data ?? (error ? [] : null)
 
   if (ready && !session) return <Navigate to="/entrar?voltar=/conta" replace />
   const now = Date.now()
@@ -38,7 +26,10 @@ export default function MyBookings({ reviews, onReview }: { reviews: MyReview[];
         <h1>Meus horários</h1>
         <button className="btn ghost small" onClick={signOut}>Sair</button>
       </div>
-      <p className="muted small">{session?.user.email}</p>
+      <div className="row">
+        <p className="muted small">{session?.user.email}</p>
+        {rows && loading && <span className="muted small" role="status">Atualizando…</span>}
+      </div>
       {isManager && <Link to="/painel" className="btn">Abrir painel da barbearia</Link>}
       {error && <p className="alert">{error}</p>}
       {rows === null && <div className="card skeleton" />}
@@ -69,7 +60,7 @@ export default function MyBookings({ reviews, onReview }: { reviews: MyReview[];
   )
 }
 
-function Item({ r, review, onReview }: { r: Row; review?: MyReview; onReview?: (r: MyReview) => void }) {
+function Item({ r, review, onReview }: { r: Booking; review?: MyReview; onReview?: (r: MyReview) => void }) {
   return (
     <div className="card">
       <div className="row">

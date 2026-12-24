@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import Avatar from '../lib/Avatar'
 import { displayName, hasTeam, logoUrl, useCatalog } from '../lib/catalog'
+import { useCached } from '../lib/cache'
 import { useOrg, useOwnHost } from '../lib/org'
 import { errorMessage, supabase } from '../lib/supabase'
 import { showcaseUrl, type PublicPost } from '../lib/showcase'
@@ -39,18 +40,18 @@ function Photo({ post, onClose }: { post: PublicPost; onClose: () => void }) {
 /** Prévia na página da barbearia: as fotos mais novas e a média das avaliações. Some quando não há nenhuma das duas.
  *  photos=false: só as avaliações (na equipe, as fotos ficam em "Meus trabalhos" de cada barbeiro). */
 export function ShowcasePreview({ slug, photos = true }: { slug: string; photos?: boolean }) {
-  const [posts, setPosts] = useState<PublicPost[]>([])
-  const [rating, setRating] = useState<{ count: number; average: number | null } | null>(null)
+  const rating = useCached(`nota|${slug}`, async () => {
+    const { data, error } = await supabase.rpc('get_public_reviews_v1', { p_organization_slug: slug, p_professional_id: null, p_limit: 1, p_offset: 0 })
+    if (error) throw error
+    return data as { count: number; average: number | null } | null
+  }).data
+  const posts = useCached(photos ? `previa|${slug}` : null, async () => {
+    const { data, error } = await fetchPosts(slug, null, 6, 0)
+    if (error) throw error
+    return (data ?? []) as PublicPost[]
+  }).data ?? []
   const [open, setOpen] = useState<PublicPost | null>(null)
   const close = useCallback(() => setOpen(null), [])
-  useEffect(() => {
-    let alive = true
-    setPosts([]); setRating(null)
-    supabase.rpc('get_public_reviews_v1', { p_organization_slug: slug, p_professional_id: null, p_limit: 1, p_offset: 0 })
-      .then(({ data }) => { if (alive) setRating(data as { count: number; average: number | null } | null) })
-    if (photos) fetchPosts(slug, null, 6, 0).then(({ data }) => { if (alive) setPosts((data ?? []) as PublicPost[]) })
-    return () => { alive = false }
-  }, [slug, photos])
   const rated = !!rating && rating.count > 0 && rating.average !== null
   if (posts.length === 0 && !rated) return null
   return (

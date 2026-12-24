@@ -15,6 +15,8 @@ import { postpone, postponed, useMyReviews, type MyReview } from './lib/reviews'
 import { resolveHostOrg, useOrg, useOwnHost } from './lib/org'
 import { supabase } from './lib/supabase'
 import { displayName, logoUrl, useCatalog } from './lib/catalog'
+import { forgetBookings, preloadBookings } from './lib/bookings'
+import { preloadShops } from './lib/shops'
 import { appOfUser, goToApp } from './lib/homeApp'
 import { useState } from 'react'
 import { Ico, ICO, Selo } from './lib/icones'
@@ -44,18 +46,28 @@ export default function App() {
   }, [brand?.primary_color, brand?.secondary_color])
   // Conta de profissional ou da equipe BLS abre o app dela (Pro, Exclusive ou ADM), não o app do cliente.
   const [checked, setChecked] = useState(false)
+  // Pela conta, não pela sessão: ao voltar para o app a sessão é renovada, e isso não precisa consultar tudo de novo.
+  const uid = session?.user.id
   useEffect(() => {
-    if (!session) { setChecked(false); return }
+    if (!uid) { setChecked(false); return }
     let alive = true
     appOfUser().then((k) => { if (!alive) return; if (k) goToApp(k); else setChecked(true) })
     return () => { alive = false }
-  }, [session])
+  }, [uid])
+  // Com a tela atual já aberta, deixa Início e Meus horários prontos para o primeiro toque.
+  useEffect(() => {
+    if (!uid || !checked) return
+    const t = setTimeout(() => { preloadBookings(uid); if (!ownHost) preloadShops() }, 300)
+    return () => clearTimeout(t)
+  }, [uid, checked, ownHost])
+  // Saiu da conta: as reservas dela não ficam na memória.
+  useEffect(() => { if (uid) return () => forgetBookings(uid) }, [uid])
   useEffect(() => {
     const back = sessionStorage.getItem(RETURN_KEY)
     if (session && back) { sessionStorage.removeItem(RETURN_KEY); nav(back, { replace: true }) }
   }, [session, nav])
   // Comanda finalizada: pede a avaliação ao cliente ao abrir o app (nunca no meio de um agendamento).
-  const reviews = useMyReviews(checked ? session?.user.id : undefined)
+  const reviews = useMyReviews(checked ? uid : undefined)
   const toReview = reviews.filter((r) => r.rating === null)
   const [asking, setAsking] = useState<MyReview | null>(null)
   useEffect(() => {
@@ -100,7 +112,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <nav className="tabbar">
+      <nav className="tabbar tabbar-cliente">
         <NavLink to="/" end><Ico i={ICO.inicio} />Início</NavLink>
         <NavLink to="/agendar"><Ico i={ICO.agendar} />Agendar</NavLink>
         <NavLink to="/conta"><Ico i={ICO.meusHorarios} />Meus horários{toReview.length > 0 && <span className="count" aria-label={`${toReview.length} para avaliar`}>{toReview.length}</span>}</NavLink>
