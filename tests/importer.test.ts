@@ -80,3 +80,44 @@ test('CSV com ponto e vírgula, vírgula e aspas', () => {
   assert.deepEqual(parseCsv('a,b\n"x ""y""",2'), [['a', 'b'], ['x "y"', '2']])
   assert.deepEqual(parseCsv('a\tb\n1\t2'), [['a', 'b'], ['1', '2']])
 })
+
+test('horas', async () => {
+  const { parseTime } = await import('../src/lib/importer.ts')
+  assert.equal(parseTime('14:30'), '14:30')
+  assert.equal(parseTime('14h'), '14:00')
+  assert.equal(parseTime('9:00:00'), '09:00')
+  assert.equal(parseTime('03/11/2026 14:30'), '14:30')
+  assert.equal(parseTime('2:30 PM'), '14:30')
+  assert.equal(parseTime('0,6041666'), '14:30')
+  assert.equal(parseTime('2026-11-03'), null)
+  assert.equal(parseTime('25:00'), null)
+})
+
+test('agendamentos, produtos e pacotes', () => {
+  const ag = [['Data', 'Hora', 'Cliente', 'Barbeiro', 'Serviço', 'Situação', 'Valor'], ['03/11/2026', '14:30', 'João', 'Leo', 'Corte', 'Concluído', '45'],
+    ['03/11/2026 15:00', '', 'Ana', '', '', '', ''], ['04/11/2026', '', 'Rui', '', '', '', ''], ['04/11/2026', '10:00', '', '', '', '', '']]
+  assert.equal(guessKind('Planilha1', ag[0]), 'appointments')
+  assert.equal(guessKind('Atendimentos', ['Data', 'Cliente', 'Valor']), 'sales')
+  assert.equal(guessKind('Atendimentos', ['Data', 'Hora', 'Cliente']), 'appointments')
+  const a = prepareRows('appointments', ag, 0, autoMap('appointments', ag[0]))
+  assert.deepEqual([a[0].data.time, a[0].data.professional, a[0].data.status, a[0].data.amount], ['14:30', 'Leo', 'Concluído', '45'])
+  assert.equal(a[1].data.time, '15:00')
+  assert.equal(a[2].error, 'Hora inválida')
+  assert.equal(a[3].error, 'Sem nome do cliente')
+
+  const pr = [['Produto', 'Preço de venda', 'Estoque atual'], ['Pomada', 'R$ 35,00', '12'], ['Gel', '20', '-1']]
+  assert.equal(guessKind('Produtos', pr[0]), 'products')
+  const p = prepareRows('products', pr, 0, autoMap('products', pr[0]))
+  assert.deepEqual([p[0].data.price, p[0].data.stock], ['35', '12'])
+  assert.equal(p[1].error, 'Estoque inválido')
+
+  const pc = [['Cliente', 'Pacote', 'Créditos de cabelo restantes', 'Créditos de barba restantes', 'Valor pago'], ['João', '4 cortes', '2', '', ''], ['Ana', 'Barba', '0', '0', '']]
+  assert.equal(guessKind('Pacotes', pc[0]), 'packages')
+  const k = prepareRows('packages', pc, 0, autoMap('packages', pc[0]))
+  assert.deepEqual([k[0].data.hair, k[0].data.beard, k[0].data.amount], ['2', '0', '0'])
+  assert.equal(k[1].error, 'Sem créditos restantes')
+
+  const cl = [['Nome', 'Celular', 'Pontos', 'Plano'], ['João', '11999990000', '350', 'Clube mensal']]
+  const c = prepareRows('clients', cl, 0, autoMap('clients', cl[0]))
+  assert.deepEqual([c[0].data.points, c[0].data.plan], ['350', 'Clube mensal'])
+})

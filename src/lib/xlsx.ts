@@ -78,7 +78,7 @@ function readXlsx(buf: Uint8Array): Table[] {
     Array.from(xfs?.getElementsByTagName('xf') ?? []).forEach((xf, i) => {
       const id = Number(xf.getAttribute('numFmtId') ?? 0)
       const code = custom[String(id)] ?? ''
-      if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47) || /(^|[^"\\])[dy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, ''))) dateStyles.add(i)
+      if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47) || /(^|[^"\\])[dyh]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, ''))) dateStyles.add(i)
     })
   }
   const tables: Table[] = []
@@ -101,7 +101,7 @@ function readXlsx(buf: Uint8Array): Table[] {
         else if (t === 'inlineStr') val = Array.from(c.getElementsByTagName('t')).map((x) => x.textContent ?? '').join('')
         else if (t === 'b') val = v === '1' ? 'sim' : 'não'
         else if (t === 'str' || t === 'e') val = v
-        else if (v !== '' && dateStyles.has(Number(c.getAttribute('s') ?? -1))) val = serialToIso(Number(v))
+        else if (v !== '' && dateStyles.has(Number(c.getAttribute('s') ?? -1))) val = serialToText(Number(v))
         else val = v
         out[idx] = val
       }
@@ -117,4 +117,13 @@ export function serialToIso(n: number): string {
   if (!isFinite(n)) return ''
   const d = new Date(Math.round((Math.floor(n) - 25569) * 86400000))
   return d.toISOString().slice(0, 10)
+}
+
+/** Célula com formato de data/hora: "AAAA-MM-DD", "AAAA-MM-DD HH:MM" ou só "HH:MM" (hora sem data). */
+export function serialToText(n: number): string {
+  if (!isFinite(n)) return ''
+  const mins = Math.round((n - Math.floor(n)) * 1440) % 1440
+  const hhmm = `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+  if (n < 1) return hhmm
+  return mins ? `${serialToIso(n)} ${hhmm}` : serialToIso(n)
 }

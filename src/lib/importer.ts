@@ -2,10 +2,14 @@
 // ou exportação do sistema antigo), converte datas, valores e durações e monta as linhas para o banco.
 import { serialToIso } from './xlsx.ts'
 
-export type Kind = 'clients' | 'services' | 'sales'
+export type Kind = 'clients' | 'services' | 'products' | 'appointments' | 'sales' | 'packages'
 export type Field = { key: string; label: string; required?: boolean; names: string[] }
 
-export const KIND_LABEL: Record<Kind, string> = { clients: 'Clientes', services: 'Serviços', sales: 'Histórico de faturamento' }
+export const KIND_LABEL: Record<Kind, string> = {
+  clients: 'Clientes', services: 'Serviços', products: 'Produtos', appointments: 'Agendamentos', sales: 'Histórico de faturamento', packages: 'Pacotes',
+}
+/** Ordem da importação: cadastros primeiro, para a agenda, o faturamento e os pacotes já acharem cliente, serviço e produto. */
+export const ORDER: Kind[] = ['clients', 'services', 'products', 'appointments', 'sales', 'packages']
 
 export const FIELDS: Record<Kind, Field[]> = {
   clients: [
@@ -17,6 +21,8 @@ export const FIELDS: Record<Kind, Field[]> = {
     { key: 'neighborhood', label: 'Bairro', names: ['bairro', 'neighborhood'] },
     { key: 'city', label: 'Cidade', names: ['cidade', 'municipio', 'city'] },
     { key: 'birthday', label: 'Aniversário', names: ['aniversario', 'data de nascimento', 'nascimento', 'birthday', 'data nascimento'] },
+    { key: 'points', label: 'Pontos / ranking', names: ['pontos', 'pontuacao', 'ranking', 'fidelidade', 'pontos de fidelidade', 'nivel', 'points'] },
+    { key: 'plan', label: 'Plano / assinatura', names: ['plano', 'assinatura', 'plano de assinatura', 'clube', 'mensalista', 'plano mensal'] },
     { key: 'notes', label: 'Observações', names: ['observacoes', 'observacao', 'obs', 'anotacoes', 'notas', 'notes', 'comentarios'] },
   ],
   services: [
@@ -24,8 +30,27 @@ export const FIELDS: Record<Kind, Field[]> = {
     { key: 'price', label: 'Preço', required: true, names: ['preco', 'valor', 'preco (r$)', 'valor (r$)', 'price', 'preco de venda'] },
     { key: 'duration', label: 'Duração (min)', names: ['duracao', 'duracao (min)', 'tempo', 'minutos', 'tempo (min)', 'duration'] },
   ],
+  products: [
+    { key: 'name', label: 'Produto', required: true, names: ['produto', 'nome do produto', 'nome', 'descricao', 'item', 'product'] },
+    { key: 'price', label: 'Preço de venda', required: true, names: ['preco', 'preco de venda', 'valor', 'valor de venda', 'preco (r$)', 'price'] },
+    { key: 'stock', label: 'Estoque atual', names: ['estoque', 'estoque atual', 'quantidade', 'qtd', 'qtde', 'saldo', 'stock'] },
+  ],
+  appointments: [
+    { key: 'date', label: 'Data', required: true, names: ['data', 'data do agendamento', 'data do atendimento', 'dia', 'data/hora', 'inicio', 'date'] },
+    { key: 'time', label: 'Hora', names: ['hora', 'horario', 'hora inicio', 'hora de inicio', 'inicio', 'time'] },
+    { key: 'client', label: 'Cliente', required: true, names: ['cliente', 'nome do cliente', 'nome', 'customer'] },
+    { key: 'phone', label: 'Telefone do cliente', names: ['telefone do cliente', 'telefone', 'celular', 'whatsapp', 'fone'] },
+    { key: 'service', label: 'Serviço', names: ['servico', 'servicos', 'procedimento', 'descricao', 'item'] },
+    { key: 'professional', label: 'Profissional', names: ['profissional', 'barbeiro', 'colaborador', 'funcionario', 'atendente', 'professional'] },
+    { key: 'duration', label: 'Duração (min)', names: ['duracao', 'duracao (min)', 'tempo', 'minutos'] },
+    { key: 'status', label: 'Situação', names: ['situacao', 'status', 'estado'] },
+    { key: 'amount', label: 'Valor', names: ['valor', 'total', 'valor total', 'preco', 'valor (r$)'] },
+    { key: 'payment', label: 'Forma de pagamento', names: ['forma de pagamento', 'pagamento', 'meio de pagamento'] },
+    { key: 'notes', label: 'Observações', names: ['observacoes', 'observacao', 'obs', 'notas'] },
+  ],
   sales: [
     { key: 'date', label: 'Data', required: true, names: ['data', 'data do atendimento', 'data da venda', 'data/hora', 'dia', 'date', 'data do pagamento', 'data de atendimento'] },
+    { key: 'time', label: 'Hora', names: ['hora', 'horario'] },
     { key: 'client', label: 'Cliente', names: ['cliente', 'nome do cliente', 'nome', 'customer'] },
     { key: 'phone', label: 'Telefone do cliente', names: ['telefone do cliente', 'telefone', 'celular', 'whatsapp', 'fone'] },
     { key: 'service', label: 'Serviço', names: ['servico', 'servicos', 'item', 'itens', 'produto/servico', 'descricao', 'procedimento'] },
@@ -33,6 +58,17 @@ export const FIELDS: Record<Kind, Field[]> = {
     { key: 'amount', label: 'Valor', required: true, names: ['valor', 'total', 'valor total', 'valor pago', 'valor (r$)', 'preco', 'amount', 'valor liquido'] },
     { key: 'payment', label: 'Forma de pagamento', names: ['forma de pagamento', 'pagamento', 'meio de pagamento', 'forma pagamento', 'payment'] },
     { key: 'notes', label: 'Observações', names: ['observacoes', 'observacao', 'obs', 'notas'] },
+  ],
+  packages: [
+    { key: 'client', label: 'Cliente', required: true, names: ['cliente', 'nome do cliente', 'customer'] },
+    { key: 'phone', label: 'Telefone do cliente', names: ['telefone do cliente', 'telefone', 'celular', 'whatsapp'] },
+    { key: 'name', label: 'Pacote', names: ['pacote', 'nome do pacote', 'plano', 'descricao'] },
+    { key: 'hair', label: 'Créditos de cabelo restantes', names: ['creditos de cabelo restantes', 'cabelo restantes', 'creditos cabelo', 'cortes restantes', 'cabelo', 'cortes', 'creditos restantes', 'saldo', 'restantes'] },
+    { key: 'beard', label: 'Créditos de barba restantes', names: ['creditos de barba restantes', 'barba restantes', 'creditos barba', 'barbas restantes', 'barba'] },
+    { key: 'amount', label: 'Valor pago', names: ['valor pago', 'valor', 'preco', 'total'] },
+    { key: 'date', label: 'Data da compra', names: ['data da compra', 'data da venda', 'comprado em', 'data'] },
+    { key: 'professional', label: 'Profissional', names: ['profissional', 'barbeiro', 'vendedor'] },
+    { key: 'payment', label: 'Forma de pagamento', names: ['forma de pagamento', 'pagamento'] },
   ],
 }
 
@@ -57,12 +93,18 @@ export function autoMap(kind: Kind, head: string[]): Record<string, number> {
 /** Que tipo de dado a aba parece ter, pelo nome da aba e pelas colunas. */
 export function guessKind(sheetName: string, head: string[]): Kind {
   const n = norm(sheetName)
-  if (/client/.test(n)) return 'clients'
-  if (/servic|precos|tabela/.test(n)) return 'services'
-  if (/histor|fatur|venda|atendim|caixa|financ|comanda/.test(n)) return 'sales'
   const h = head.map(norm)
   const has = (...k: string[]) => h.some((x) => k.some((y) => x.includes(y)))
+  if (/client/.test(n)) return 'clients'
+  if (/pacot/.test(n)) return 'packages'
+  if (/produt|estoque/.test(n)) return 'products'
+  if (/agend|agenda|horario/.test(n)) return 'appointments'
+  if (/servic|precos|tabela/.test(n)) return 'services'
+  if (/atendim/.test(n)) return has('hora', 'horario') ? 'appointments' : 'sales'
+  if (/histor|fatur|venda|caixa|financ|comanda/.test(n)) return 'sales'
+  if (has('data') && has('hora', 'horario')) return 'appointments'
   if (has('data') && has('valor', 'total')) return 'sales'
+  if (has('estoque', 'quantidade')) return 'products'
   if (has('preco', 'duracao') && !has('telefone', 'celular')) return 'services'
   return 'clients'
 }
@@ -115,6 +157,22 @@ export function parseDate(v: string): string | null {
   return dt.toISOString().slice(0, 10)
 }
 
+/** "14:30", "14h30", "14h", "9:00:00", "03/11/2026 14:30", fração do Excel (0,6041) → HH:MM. */
+export function parseTime(v: string): string | null {
+  const s = norm(v.replace(/:/g, 'h'))
+  if (!s) return null
+  const m = s.match(/(?:^|\s|t)(\d{1,2})\s*h\s*(\d{2})?(?:h\d{2})?\s*(am|pm)?$/)
+  if (m) {
+    let h = Number(m[1]); const mi = Number(m[2] ?? 0)
+    if (m[3] === 'pm' && h < 12) h += 12
+    if (m[3] === 'am' && h === 12) h = 0
+    return h < 24 && mi < 60 ? `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}` : null
+  }
+  const f = Number(v.replace(',', '.'))
+  if (isFinite(f) && f > 0 && f < 1) { const t = Math.round(f * 1440); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}` }
+  return null
+}
+
 export type Prepared = { line: number; data: Record<string, string>; error?: string }
 
 /** Monta as linhas para o banco. A linha da planilha (contando o cabeçalho) acompanha cada registro. */
@@ -132,6 +190,8 @@ export function prepareRows(kind: Kind, rows: string[][], headerIndex: number, m
       const bday = get('birthday')
       const bdayTxt = bday ? (parseDate(bday)?.split('-').reverse().join('/') ?? bday) : ''
       data.notes = [get('notes'), bdayTxt && `Aniversário: ${bdayTxt}`].filter(Boolean).join(' · ')
+      data.points = get('points')
+      data.plan = get('plan')
       if (data.name.length < 2) error = 'Sem nome do cliente'
     } else if (kind === 'services') {
       data.name = get('name')
@@ -142,7 +202,51 @@ export function prepareRows(kind: Kind, rows: string[][], headerIndex: number, m
       if (!data.name) error = 'Sem nome do serviço'
       else if (price == null) error = 'Preço inválido'
       else if (dur == null || dur < 5 || dur > 600) error = 'Duração inválida'
+    } else if (kind === 'products') {
+      data.name = get('name')
+      const price = parseMoney(get('price'))
+      const stock = get('stock') ? parseMoney(get('stock')) : 0
+      data.price = price == null ? '' : String(price)
+      data.stock = stock == null ? '' : String(stock)
+      if (!data.name) error = 'Sem nome do produto'
+      else if (price == null) error = 'Preço inválido'
+      else if (stock == null || stock < 0) error = 'Estoque inválido'
+    } else if (kind === 'appointments') {
+      const date = parseDate(get('date'))
+      const time = parseTime(get('time')) ?? parseTime(get('date'))
+      const dur = get('duration') ? parseDuration(get('duration')) : null
+      const amount = get('amount') ? parseMoney(get('amount')) : null
+      data.date = date ?? ''
+      data.time = time ?? ''
+      data.duration = dur == null ? '' : String(dur)
+      data.amount = amount == null ? '' : String(amount)
+      for (const k of ['client', 'phone', 'service', 'professional', 'status', 'payment', 'notes']) data[k] = get(k)
+      if (!date) error = 'Data inválida'
+      else if (!time) error = 'Hora inválida'
+      else if (data.client.length < 2) error = 'Sem nome do cliente'
+      else if (get('duration') && (dur == null || dur < 5 || dur > 720)) error = 'Duração inválida'
+      else if (get('amount') && amount == null) error = 'Valor inválido'
+    } else if (kind === 'packages') {
+      for (const k of ['client', 'phone', 'name', 'professional', 'payment']) data[k] = get(k)
+      const hair = get('hair') ? parseMoney(get('hair')) : 0
+      const beard = get('beard') ? parseMoney(get('beard')) : 0
+      const amount = get('amount') ? parseMoney(get('amount')) : 0
+      const date = get('date') ? parseDate(get('date')) : null
+      data.hair = hair == null ? '' : String(Math.round(hair))
+      data.beard = beard == null ? '' : String(Math.round(beard))
+      data.amount = amount == null ? '' : String(amount)
+      data.date = date ?? ''
+      if (data.client.length < 2) error = 'Sem nome do cliente'
+      else if (hair == null || beard == null || hair < 0 || beard < 0) error = 'Créditos inválidos'
+      else if (!hair && !beard) error = 'Sem créditos restantes'
+      else if (amount == null) error = 'Valor inválido'
+      else if (get('date') && !date) error = 'Data inválida'
+      const key = [data.client, data.name, data.hair, data.beard, data.date, data.amount].join('|').toLowerCase()
+      const n = seen.get(key) ?? 0
+      seen.set(key, n + 1)
+      if (n) data.dup = String(n)
     } else {
+      data.time = parseTime(get('time')) ?? parseTime(get('date')) ?? ''
       const date = parseDate(get('date'))
       const amount = parseMoney(get('amount'))
       data.date = date ?? ''
