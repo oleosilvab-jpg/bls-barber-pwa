@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth'
+import { getAccount } from '../lib/account'
 import Avatar from '../lib/Avatar'
 import { displayName, hasTeam, useCatalog } from '../lib/catalog'
 import { useOrg, useOwnHost } from '../lib/org'
@@ -20,6 +21,7 @@ type Form = { name: string; phone: string; email: string; address: string; numbe
 
 const DRAFT_KEY = 'bls.draft'
 const emptyForm: Form = { name: '', phone: '', email: '', address: '', number: '', neighborhood: '', city: '', notes: '' }
+const ADDRESS = ['address', 'number', 'neighborhood', 'city'] as const
 
 const noticeText = (m: number) => m % 1440 === 0 ? (m === 1440 ? '24 horas' : `${m / 1440} dias`) : m % 60 === 0 ? `${m / 60} hora${m > 60 ? 's' : ''}` : `${m} minutos`
 
@@ -149,21 +151,33 @@ function Booking() {
   const priced = quote?.key === priceKey ? quote : null
   const total = priced?.price?.total ?? Number(service?.price ?? 0)
 
-  // Preenche o formulário: último envio salvo no aparelho, senão o perfil da conta.
+  // Preenche o formulário: na hora com o último envio salvo no aparelho e, em seguida, com a Minha conta. O que a pessoa já digitou fica.
   const uid = session?.user.id
+  const typed = useRef(new Set<keyof Form>())
   useEffect(() => {
     if (!uid) return
-    const saved = localStorage.getItem('bls.form.' + uid)
-    if (saved) { setForm({ ...emptyForm, ...JSON.parse(saved), notes: '' }); return }
-    const meta = session?.user.user_metadata ?? {}
-    setForm((f) => ({ ...f, name: f.name || meta.full_name || meta.name || '', email: f.email || session?.user.email || '' }))
-    supabase.from('profiles').select('full_name, phone').eq('id', uid).maybeSingle().then(({ data }) => {
-      if (data) setForm((f) => ({ ...f, name: f.name || data.full_name || '', phone: f.phone || fmtPhone(data.phone || '') }))
+    let alive = true
+    const fill = (d: Partial<Form>) => setForm((f) => {
+      const next = { ...f }
+      for (const k of Object.keys(emptyForm) as (keyof Form)[]) if (d[k] && k !== 'notes' && !typed.current.has(k)) next[k] = d[k]
+      return next
     })
+    const meta = session?.user.user_metadata ?? {}
+    const saved = localStorage.getItem('bls.form.' + uid)
+    fill(saved ? JSON.parse(saved) : { name: meta.full_name || meta.name, email: session?.user.email })
+    getAccount().then((a) => {
+      if (!alive) return
+      fill({ name: a.name, phone: fmtPhone(a.phone), email: a.contact_email })
+      // O endereço vai inteiro: não mistura a rua de um com o número de outro.
+      if (a.address && !ADDRESS.some((k) => typed.current.has(k))) setForm((f) => ({ ...f, address: a.address, number: a.number, neighborhood: a.neighborhood, city: a.city }))
+    }).catch(() => { /* sem a conta, a pessoa preenche aqui */ })
+    return () => { alive = false }
   }, [uid]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    typed.current.add(k)
     setForm((f) => ({ ...f, [k]: k === 'phone' ? fmtPhone(e.target.value) : e.target.value }))
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
