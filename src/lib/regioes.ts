@@ -29,7 +29,8 @@ export function precosComAjuste(r: Pick<Regiao, 'adjustment_type' | 'adjustment_
   })
 }
 
-const norm = (s: string | null | undefined) => (s ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+/** Cidade ou bairro sem acento, maiúscula nem sigla do estado (igual a private.norm_place). */
+export const norm = (s: string | null | undefined) => (s ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/\s*[/,(-]\s*[a-z]{2}\)?$/, '').replace(/[^a-z0-9]+/g, ' ').trim()
 /** Região do cliente: primeiro o bairro cadastrado, depois a cidade inteira (mesma regra do banco). */
 export function acharRegiao(regioes: Regiao[], bairro: string | null | undefined, cidade: string | null | undefined) {

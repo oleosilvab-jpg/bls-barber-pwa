@@ -13,7 +13,7 @@ const exp = Math.floor(Date.now() / 1000) + 36000
 const jwt = ['{"alg":"HS256"}', JSON.stringify({ sub: user.id, exp }), 'x'].map((x) => Buffer.from(x).toString('base64url')).join('.')
 const sessao = { access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 36000, expires_at: exp, user }
 const BIO = 'Há 9 anos cuidando do seu estilo. Atendimento com técnica e visagismo, no conforto da sua casa.'
-const foto = await readFile(new globalThis.URL('../public/icon-512.png', import.meta.url))
+const foto = await readFile(new globalThis.URL('../public/icons/cliente/icon-512.png', import.meta.url))
 const rpc = {
   get_my_product_v1: () => ({ product: null, is_bls_staff: false }),
   search_public_organizations_v2: () => [{ name: 'Barbearia Modelo', slug: 'modelo', organization_type: 'solo', city: 'Cidade', region: 'Centro', areas: ['Centro'] },
@@ -31,6 +31,7 @@ const rpc = {
 
 async function abrir(url, logado = true) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, serviceWorkers: 'block' })
+  await ctx.addInitScript((uid) => localStorage.setItem('bls.regiao', JSON.stringify({ uid, city: null, neighborhood: null })), user.id)
   await ctx.route('**/*.supabase.co/**', async (route) => {
     const req = route.request(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 200, headers })

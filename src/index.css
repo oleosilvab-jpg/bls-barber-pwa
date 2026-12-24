@@ -207,3 +207,9 @@ table.small th { color: var(--muted); font-weight: 600; }
 .aviso-cliente { display: flex; flex-direction: column; gap: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
 .aviso-cliente.approved { border-color: var(--ok); }
 .aviso-cliente.rejected, .aviso-cliente.cancelled { border-color: var(--bad); }
+
+/* Região escolhida pelo cliente */
+.barra-regiao { padding: 10px 14px; }
+section > .barra-regiao, section > .barra-regiao + p { margin-bottom: 10px; }
+section > h2 + .barra-regiao { margin-top: 10px; }
+.price s { font-weight: 400; margin-right: 4px; }

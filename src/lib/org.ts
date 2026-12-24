@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react'
 
 export type OrgChoice = { slug: string; name: string }
 const KEY = 'bls.org'
+/** Barbearia aberta por link direto: não passa pela escolha da região. Vale até escolher outra. */
+const LINK_KEY = 'bls.org.link'
 const listeners = new Set<() => void>()
 let current: OrgChoice | null = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') } catch { return null } })()
 
@@ -13,6 +15,7 @@ const pathSlug = fromPath && !RESERVED.has(fromPath[1]) ? fromPath[1] : null
 const direct = window.location.hash.match(/^#\/b\/([a-z0-9-]+)/i)?.[1] ?? (pathSlug && !window.location.hash ? pathSlug : null)
 if (direct) {
   const slug = direct.toLowerCase()
+  localStorage.setItem(LINK_KEY, slug)
   if (!current || current.slug !== slug) {
     current = { slug, name: '' }
     localStorage.setItem(KEY, JSON.stringify(current))
@@ -29,6 +32,7 @@ let ownHost = false
 
 export function setOrg(o: OrgChoice | null) {
   current = o
+  localStorage.removeItem(LINK_KEY)
   if (o) localStorage.setItem(KEY, JSON.stringify(o)); else localStorage.removeItem(KEY)
   sessionStorage.removeItem('bls.draft')
   listeners.forEach((l) => l())
@@ -37,6 +41,9 @@ export function setOrg(o: OrgChoice | null) {
 export function useOrg(): OrgChoice | null {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => current)
 }
+
+/** A barbearia aberta veio de um link direto dela. */
+export const veioPorLink = () => !!current && localStorage.getItem(LINK_KEY) === current.slug
 
 export function useOwnHost(): boolean {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => ownHost)

@@ -56,6 +56,7 @@ async function abrir({ viewport, cpu }) {
   })
   await ctx.addInitScript((v) => {
     localStorage.setItem('sb-hpvpbjzennemulfusphg-auth-token', v)
+    localStorage.setItem('bls.regiao', JSON.stringify({ uid: '11111111-0000-4000-8000-000000000003', city: null, neighborhood: null }))
     localStorage.setItem('bls.org', JSON.stringify({ slug: 'barbearia-1', name: 'Barbearia 1' }))
     // Do toque até o quadro em que o botão acende e até o quadro em que os dados estão na tela.
     window.medir = (seletor, pronto) => new Promise((ok) => {

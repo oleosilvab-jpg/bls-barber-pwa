@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import Avatar from '../lib/Avatar'
 import { accountPhoto, getAccount, removeAccountPhoto, saveAccount, saveAccountPhoto, type Account, type AccountForm } from '../lib/account'
@@ -9,6 +9,7 @@ import { errorMessage } from '../lib/supabase'
 /** Foto e dados do cliente, que ele mesmo edita. */
 export default function MyAccount() {
   const { session, signOut } = useAuth()
+  const nav = useNavigate()
   const uid = session?.user.id
   const [saved, setSaved] = useState<Account | null>(null)
   const [form, setForm] = useState<AccountForm | null>(null)
@@ -59,7 +60,7 @@ export default function MyAccount() {
     <div className="stack">
       <div className="row">
         <h1>Minha conta</h1>
-        <button className="btn ghost small" onClick={signOut}>Sair</button>
+        <button className="btn ghost small" onClick={async () => { await signOut(); nav('/', { replace: true }) }}>Sair</button>
       </div>
       {!form && (error ? <p className="alert">{error}</p> : <div className="card skeleton" />)}
       {form && saved && <>
