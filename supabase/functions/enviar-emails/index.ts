@@ -26,6 +26,12 @@ Deno.serve(async (req) => {
   const senha = Deno.env.get('EMAIL_SENHA_APP')?.replace(/\s/g, '')
   // Sem a conta configurada, nada sai da fila: os e-mails esperam.
   if (!usuario || !senha) return responder(503, { erro: 'Faltam EMAIL_USUARIO e EMAIL_SENHA_APP.' })
+  // Segredo com formato errado nem tenta o login. Só o registro interno descreve o formato, nunca o valor.
+  const formato = { endereco_completo: /^[^\s@"'<>]+@[^\s@"'<>]+\.[a-z]+$/i.test(usuario), endereco_gmail: /@gmail\.com$/i.test(usuario), senha_caracteres: senha.length, senha_so_letras: /^[a-z]+$/i.test(senha) }
+  if (!formato.endereco_completo || senha.length !== 16 || !formato.senha_so_letras) {
+    console.error('Segredo com formato errado', JSON.stringify(formato))
+    return responder(503, { erro: 'Segredo com formato errado.' })
+  }
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
   const { data, error } = await db.rpc('claim_client_emails_v1', { p_token: token })
@@ -49,5 +55,6 @@ Deno.serve(async (req) => {
     if (falha) console.error('Resultado não gravado', l.id, falha.message)
   }
   correio.close()
+  if (falhas) console.error('Envio com falha', JSON.stringify(formato))
   return responder(200, { enviados, falhas })
 })
