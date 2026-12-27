@@ -70,9 +70,14 @@ export function newKey(): string {
   return crypto.randomUUID()
 }
 
+/** Endereço do app do Salon: "/salon/" no site do Barber, ou a raiz no site próprio do Salon. */
+export function salonBase(): string {
+  return location.origin + (location.pathname.startsWith('/salon') ? '/salon/' : '/')
+}
+
 /** Link público de agendamento do salão. */
 export function bookingLink(slug: string): string {
-  return `${location.origin}/salon/#/s/${slug}`
+  return `${salonBase()}#/s/${slug}`
 }
 
 /** Categorias sugeridas para começar (o salão pode criar as suas). */

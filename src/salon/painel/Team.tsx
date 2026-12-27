@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import { DEFAULT_PERMISSIONS, errorMessage, PERMISSIONS, type MySalon } from '../lib'
+import { DEFAULT_PERMISSIONS, errorMessage, PERMISSIONS, salonBase, type MySalon } from '../lib'
 import Hours from './Hours'
 import { Err, Modal } from './ui'
 
 type Member = { kind: 'member' | 'invite'; id: string; role: string; status: string; display_name: string | null; email: string | null; professional_id: string | null; expires_at: string | null; token: string | null }
 
-const inviteLink = (token: string) => `${location.origin}/salon/#/convite/${token}`
+const inviteLink = (token: string) => `${salonBase()}#/convite/${token}`
 
 export default function Team({ salon }: { salon: MySalon }) {
   const orgId = salon.organization_id
