@@ -52,3 +52,23 @@ a.card.stat { color: inherit; text-decoration: none; }
 .aviso-quando::first-letter { text-transform: uppercase; }
 .aviso-quando { display: block; }
 .aviso-nova { color: var(--gold); }
+
+/* ADM: demonstração dos apps */
+.demo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 10px; }
+.demo-card { display: flex; gap: 14px; align-items: flex-start; }
+.demo-card img, .demo-marca { width: 52px; height: 52px; border-radius: 50%; flex: none; }
+.demo-marca { display: grid; place-items: center; font: 700 1.15rem Georgia, serif; color: #fff; background: #1f6f68; }
+a[href$='/salon'] .demo-marca, a[href$='/salon-pro'] .demo-marca { background: #f3e9e2; color: #7a4b52; }
+.demo-para { color: var(--gold); margin: 1px 0 4px; }
+.demo-tela { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; align-items: center; }
+.demo-barra { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.demo-nome { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.demo-visoes { display: flex; gap: 6px; width: 100%; }
+.demo-visoes .chip { flex: 1; justify-content: center; }
+.demo-tamanho { display: none; }
+.demo-tela iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: #000; }
+@media (min-width: 760px) {
+  .demo-tamanho { display: inline-flex; }
+  .demo-visoes { width: auto; order: 1; }
+  .demo-tela iframe:not(.largo) { flex: 0 1 844px; width: 390px; margin: auto; border: 1px solid var(--line); border-radius: 18px; }
+}
