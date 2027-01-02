@@ -8,7 +8,7 @@ const APPS: App[] = [
   { id: 'cliente', nome: 'BLS Barber', para: 'App do cliente', difere: 'O cliente escolhe a cidade, encontra a barbearia, agenda e avalia.', icone: 'cliente', visoes: [['cliente', 'Cliente']] },
   { id: 'pro', nome: 'BLS Barber Pro', para: 'Barbearia com equipe', difere: 'Agenda, comanda, caixa, comissões e equipe num só lugar.', icone: 'pro', visoes: [['pro', 'Dono da barbearia']] },
   { id: 'exclusive', nome: 'BLS Barber Exclusive', para: 'Barbeiro a domicílio', difere: 'Um profissional só, com endereço do cliente e preço por cidade.', icone: 'exclusive', visoes: [['exclusive', 'Barbeiro']] },
-  { id: 'white', nome: 'White Label', para: 'App com a marca do cliente', difere: 'Nome, logotipo e cores da barbearia. Mude a marca no painel e veja no app.', icone: null, visoes: [['white', 'App do cliente'], ['white-painel', 'Painel da barbearia']] },
+  { id: 'white', nome: 'White Label', para: 'App com a marca do cliente', difere: 'Nome, logotipo e cores da barbearia. Mude a marca no painel e veja no app.', icone: 'white', visoes: [['white', 'App do cliente'], ['white-painel', 'Painel da barbearia']] },
   { id: 'salon-pro', nome: 'BLS Salon PRO', para: 'Salão e profissional', difere: 'Vários serviços na mesma visita, com agenda para cada profissional.', icone: null, visoes: [['salon-pro', 'Dona do salão'], ['salon-profissional', 'Profissional']] },
   { id: 'salon', nome: 'BLS Salon', para: 'App da cliente do salão', difere: 'A cliente junta serviços e escolhe a profissional de cada um.', icone: null, visoes: [['salon', 'Cliente']] },
 ]
@@ -26,7 +26,7 @@ export default function Apps({ base }: { base: string }) {
       <div className="demo-grid">
         {APPS.map((a) => (
           <Link key={a.id} to={`${base}/apps/${a.id}`} className="card selectable demo-card">
-            {a.icone ? <img src={`/icons/${a.icone}/icon-192.png`} alt="" /> : <span className="demo-marca" aria-hidden="true">{a.id === 'white' ? 'DE' : 'S'}</span>}
+            {a.icone ? <img src={`/icons/${a.icone}/icon-192.png`} alt="" /> : <span className="demo-marca" aria-hidden="true">S</span>}
             <div><strong>{a.nome}</strong><div className="small demo-para">{a.para}</div><div className="muted small">{a.difere}</div></div>
           </Link>
         ))}

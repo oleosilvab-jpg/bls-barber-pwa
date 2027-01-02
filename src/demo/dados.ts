@@ -3,6 +3,7 @@ import { dadosVazios } from '../gestao/demoData'
 import type { Comanda, Dados, Perfil } from '../gestao/types'
 import { paraLinhas } from '../gestao/store'
 import { addDays, spToIso, todayISO, weekdayOf } from '../lib/format'
+import { LOGO_WHITE } from '../lib/demo'
 
 export type Linha = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 export type Banco = Record<string, Linha[]>
@@ -37,7 +38,7 @@ const EMPRESAS: Empresa[] = [
     equipe: [{ nome: 'Rafael Modelo', user: 'u-exclusive', papel: 'owner' }],
     servicos: [['Corte em casa', 90, 45], ['Barba em casa', 70, 45], ['Corte e barba em casa', 140, 90], ['Corte infantil em casa', 80, 45]] },
   { id: 'o-white', nome: 'Dom Exemplo Barbearia', slug: 'dom-exemplo', tipo: 'barbershop', conta: 'owner_team', segmento: 'barber', produto: 'barber_pro', perfil: 'equipe', plano: 'white_label', faixa: 'white_label',
-    bio: 'Aqui o aplicativo tem o nome, o logotipo e as cores da barbearia.', logo: 'logo/DE/1f6f68', regiao: 'Taquaral',
+    bio: 'Aqui o aplicativo tem o nome, o logotipo e as cores da barbearia.', logo: LOGO_WHITE, regiao: 'Taquaral',
     equipe: [{ nome: 'Diego Exemplo', user: 'u-white', papel: 'owner', bio: 'Fundador da casa. Corte social e barba completa.' }, { nome: 'Marcos Exemplo', user: 'u-marcos', bio: 'Degradê, freestyle e pigmentação.' }],
     servicos: [['Corte premium', 75, 45], ['Barba com toalha quente', 60, 30], ['Combo Dom', 120, 75]] },
   { id: 'o-salao', nome: 'Salão Modelo', slug: 'salao-modelo', tipo: 'barbershop', conta: 'owner_team', segmento: 'salon', produto: 'salon_pro', perfil: 'equipe', plano: 'standard', faixa: 'equipe_5',
@@ -62,7 +63,7 @@ export function criarBanco(): Banco {
     { code: 'white_label', name: 'White Label', description: 'Nome, logotipo, cores e endereço próprios, com a tecnologia BLS.', features: ['booking_page', 'team', 'custom_branding', 'hide_bls_branding', 'custom_domain'], sort_order: 2, price_cents: 29990 })
   b.price_tiers.push({ code: 'individual', name: 'Individual', price_cents: 4990 }, { code: 'equipe_5', name: 'Equipe até 5', price_cents: 9990 }, { code: 'equipe_mais', name: 'Equipe Plus', price_cents: 19990 })
   b.profiles.push({ id: 'u-cliente', name: 'Carlos Exemplo', phone: '11900000000', contact_email: 'cliente@exemplo.invalid', address: 'Rua Exemplo', number: '100', neighborhood: 'Cambuí', city: 'Campinas', photo_path: null })
-  b.organization_branding.push({ organization_id: 'o-white', display_name: 'Dom Exemplo', logo_path: 'logo/DE/1f6f68', primary_color: '#3fb8a9', secondary_color: '#8ce0d5' })
+  b.organization_branding.push({ organization_id: 'o-white', display_name: 'Dom Exemplo', logo_path: LOGO_WHITE, primary_color: '#3fb8a9', secondary_color: '#8ce0d5' })
   b.organization_service_areas.push(
     { id: 'area-1', organization_id: 'o-exclusive', city: 'Campinas', region: 'Cambuí', adjustment_type: null, adjustment_value: 0 },
     { id: 'area-2', organization_id: 'o-exclusive', city: 'Campinas', region: 'Taquaral', adjustment_type: 'fixed', adjustment_value: 10 },

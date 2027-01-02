@@ -32,8 +32,11 @@ export function guardarArquivoDemo(caminho: string, dataUrl: string) {
 const svg = (corpo: string, fundo: string) => 'data:image/svg+xml,' + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 100 100"><rect width="100" height="100" fill="${fundo}"/>${corpo}</svg>`)
 const CORES = ['#33475b', '#5b4636', '#3f5a4b', '#5a3d52', '#4a4a5e', '#6a5230']
+/** Logo com que o White Label começa, até trocarem no painel. */
+export const LOGO_WHITE = 'logo/bls-barber-salon'
 /** Desenho no lugar das fotos: "logo/DE/2a9d8f" é uma marca com letras; o resto é uma pessoa desenhada, sempre a mesma para o mesmo caminho. */
 function desenho(caminho: string): string {
+  if (caminho === LOGO_WHITE) return '/icons/white/icon-512.png'
   const [tipo, letras, cor] = caminho.split('/')
   if (tipo === 'logo') return svg(`<circle cx="50" cy="50" r="42" fill="none" stroke="#fff" stroke-width="2.5"/><text x="50" y="63" font-size="36" font-weight="700" text-anchor="middle" fill="#fff" font-family="Georgia,serif">${letras}</text>`, '#' + cor)
   let h = 7

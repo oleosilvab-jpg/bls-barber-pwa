@@ -131,6 +131,8 @@ await passo('White Label: a marca mudada no painel aparece no app do cliente', a
   await app.getByRole('button', { name: 'Agora não' }).click({ timeout: 1200 }).catch(() => {})
   assert.equal(await app.getByText('Trocar barbearia').count(), 0) // é o app só dela
   assert.equal(await app.locator('html').evaluate((e) => e.style.getPropertyValue('--gold')), '#3fb8a9')
+  const logoTopo = () => app.locator('.topbar .brand img').evaluate(async (i) => { await i.decode(); return i.getAttribute('src') })
+  assert.equal(await logoTopo(), '/icons/white/icon-512.png')
   await shot('white-cliente')
   await page.getByRole('button', { name: 'Painel da barbearia' }).click()
   await app.locator('.tabbar a', { hasText: 'Minha Conta' }).click()
@@ -138,11 +140,14 @@ await passo('White Label: a marca mudada no painel aparece no app do cliente', a
   await app.getByLabel('Nome exibido para os clientes').fill('Barbearia do Zé')
   await app.getByLabel('Cor principal').fill('#ff6600')
   await shot('white-painel')
+  await app.locator('input[type=file]').setInputFiles(new URL('../public/icons/pro/icon-192.png', import.meta.url).pathname)
+  await app.locator('.logo-preview[src^="data:"]').waitFor()
   await app.getByRole('button', { name: 'Salvar marca' }).click()
   await app.getByText('Marca salva').waitFor()
   await page.getByRole('button', { name: 'App do cliente' }).click()
   await app.locator('.topbar').getByText('Barbearia do Zé').waitFor()
   assert.equal(await app.locator('html').evaluate((e) => e.style.getPropertyValue('--gold')), '#ff6600')
+  assert.match(await logoTopo(), /^data:/) // a logo do cliente entra no lugar da inicial
 })
 await passo('Salon: a cliente pede dois serviços e o salão recebe', async () => {
   await abrir('BLS Salon')
