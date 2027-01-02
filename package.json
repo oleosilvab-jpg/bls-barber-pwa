@@ -11,6 +11,7 @@
     "test:e2e:horarios": "node tests/e2e-horarios.mjs",
     "build": "tsc -b && vite build",
     "build:salon": "npm run build && node scripts/site-salon.mjs",
+    "build:salon-cliente": "npm run build && node scripts/site-salon.mjs --cliente",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node --test tests/gestao-calc.test.ts tests/planilha.test.ts tests/importer.test.ts tests/gestao-taxas.test.ts tests/agenda-dia.test.ts tests/agenda-comanda.test.ts tests/caixa-fechado.test.ts tests/aulas.test.ts tests/regioes.test.ts tests/regiao-cliente.test.ts tests/emails.test.ts",
@@ -23,6 +24,7 @@
     "test:e2e": "node tests/e2e-gestao.mjs && node tests/e2e-agenda.mjs && node tests/e2e-agenda-comanda.mjs"
   },
   "dependencies": {
+    "@fontsource/cormorant-garamond": "^6.0.3",
     "@supabase/supabase-js": "^2.120.1",
     "fflate": "^0.8.4",
     "jspdf": "^4.2.1",

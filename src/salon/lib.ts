@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { salonClientUrl } from '../lib/siteLinks'
 
 export { brl, todayISO, addDays, dayLabel, longDate, fmtDateTime, fmtTime, localDateOf, spToIso, onlyDigits, fmtPhone, whatsappLink, WEEKDAYS_LONG } from '../lib/format'
 export { errorMessage } from '../lib/supabase'
@@ -75,9 +76,13 @@ export function salonBase(): string {
   return location.origin + (location.pathname.startsWith('/salon') ? '/salon/' : '/')
 }
 
-/** Link público de agendamento do salão. */
+/**
+ * Link público de agendamento do salão, para compartilhar com as clientes.
+ * Usa o site das clientes (BLS Salon) quando VITE_SALON_CLIENT_URL está configurada na Vercel
+ * (ex.: https://bls-salon.vercel.app); sem ela, o endereço em uso. Links antigos (/salon/#/s/...) continuam abrindo.
+ */
 export function bookingLink(slug: string): string {
-  return `${salonBase()}#/s/${slug}`
+  return `${import.meta.env.VITE_SALON_CLIENT_URL ? salonClientUrl() : salonBase()}#/s/${slug}`
 }
 
 /** Categorias sugeridas para começar (o salão pode criar as suas). */
