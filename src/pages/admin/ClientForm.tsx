@@ -9,7 +9,7 @@ export type NewClient = { id: string; name: string; phone: string; neighborhood?
   repriced?: number }
 
 /** Cadastro de cliente: novo ou edição (com `client`). No novo, nome e telefone são obrigatórios; quem foi importado sem telefone pode ser editado sem ele. */
-export default function ClientForm({ org, client, onClose, onSaved, onDelete }: { org: string; client?: ClientData; onClose: () => void; onSaved: (c: NewClient, existing: boolean) => void; /** Exclui o cliente; devolve o erro, ou null se deu certo ou a pessoa desistiu. */ onDelete?: () => Promise<string | null> }) {
+export default function ClientForm({ org, client, focoTelefone, onClose, onSaved, onDelete }: { org: string; client?: ClientData; /** Abre com o cursor no telefone (veio do aviso de cadastro sem telefone). */ focoTelefone?: boolean; onClose: () => void; onSaved: (c: NewClient, existing: boolean) => void; /** Exclui o cliente; devolve o erro, ou null se deu certo ou a pessoa desistiu. */ onDelete?: () => Promise<string | null> }) {
   const [f, setF] = useState({
     name: client?.name ?? '', phone: client?.phone ?? '', email: client?.email ?? '', address: client?.address ?? '', number: client?.number ?? '',
     neighborhood: client?.neighborhood ?? '', city: client?.city ?? '', notes: client?.notes ?? '',
@@ -44,7 +44,7 @@ export default function ClientForm({ org, client, onClose, onSaved, onDelete }: 
     <Modal title={client ? 'Editar cliente' : 'Novo cliente'} onClose={onClose}>
       <form className="stack" onSubmit={save}>
         <label>Nome *<input required minLength={2} value={f.name} onChange={set('name')} autoComplete="off" autoFocus={!client} /></label>
-        <label>Telefone{client ? '' : ' *'}<input required={!client} type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} placeholder="(11) 99999-9999" /></label>
+        <label>Telefone{client ? '' : ' *'}<input required={!client} autoFocus={focoTelefone} type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} placeholder="(11) 99999-9999" /></label>
         <label>E-mail<input type="email" value={f.email} onChange={set('email')} /></label>
         <label>Endereço<input value={f.address} onChange={set('address')} placeholder="Rua" /></label>
         <div className="grid2">

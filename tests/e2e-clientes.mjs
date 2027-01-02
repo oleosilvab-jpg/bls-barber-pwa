@@ -69,12 +69,22 @@ for (const [app, kind] of [['exclusive', 'exclusive'], ['barbearia', 'pro']]) {
     await item('Pedro Silva').getByText('pedro@exemplo.com').waitFor()
     assert.deepEqual(Object.values(chamadas[0][1]), ['c1', ...Object.values(campos)])
   })
+  await passo('aviso de quem está sem telefone filtra a lista', async () => {
+    await page.getByText('1 cliente sem telefone').waitFor()
+    if (shots) await page.screenshot({ path: `${shots}/aviso-lista-${app}.png` })
+    await page.getByRole('button', { name: 'Ver quem falta' }).click()
+    assert.equal(await page.locator('.list .card').count(), 1)
+    await item('Maria').getByText('Sem telefone').waitFor()
+  })
   await passo('cliente sem telefone: salva sem ele e depois recebe um', async () => {
-    await item('Maria').getByRole('button', { name: 'Editar' }).click()
+    await item('Maria').getByRole('button', { name: 'Atualizar telefone' }).click()
     await dlg.getByLabel('Cidade').fill('Itajaí'); await dlg.getByRole('button', { name: 'Salvar' }).click()
     await dlg.waitFor({ state: 'detached' })
     await item('Maria').click(); await dlg.getByLabel('Telefone').fill('11911112222'); await dlg.getByRole('button', { name: 'Salvar' }).click()
     await item('(11) 91111-2222').waitFor()
+    // era o último: o aviso some e a lista inteira volta
+    await page.getByText('1 cliente sem telefone').waitFor({ state: 'detached' })
+    assert.equal(await page.locator('.list .card').count(), 3)
   })
   await passo('telefone de outro cliente: mostra o aviso e mantém a janela', async () => {
     recusar = 'Este telefone já é de outro cliente: Pedro Silva.'

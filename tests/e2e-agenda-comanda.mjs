@@ -40,6 +40,8 @@ await ctx.route(/supabase\.co/, async (route) => {
   }
   if (alvo === 'appointments') {
     if (m === 'PATCH') { Object.assign(db.appts.find((a) => a.id === u.searchParams.get('id').replace('eq.', '')), r.postDataJSON()); return json([]) }
+    const um = u.searchParams.get('id')?.replace('eq.', '')
+    if (um) return json(db.appts.filter((a) => a.id === um).map(comJuncao))
     const de = u.searchParams.getAll('starts_at').find((x) => x.startsWith('gte.'))?.slice(4), ate = u.searchParams.getAll('starts_at').find((x) => x.startsWith('lt.'))?.slice(3)
     return json(db.appts.filter((a) => (!de || Date.parse(a.starts_at) >= Date.parse(de)) && (!ate || Date.parse(a.starts_at) < Date.parse(ate))).map(comJuncao))
   }
@@ -79,6 +81,33 @@ await passo('Trocar o serviço na comanda e salvar na agenda troca o serviço e 
   await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
   await appt('Cliente Um').getByText('Corte masculino').waitFor()
   await page.getByText('2 atendimento(s) · R$ 300,00').waitFor()
+})
+
+await passo('Cliente sem telefone: a janela do horário avisa e completa o cadastro ali mesmo', async () => {
+  await appt('Cliente Um').click()
+  await dlg().getByRole('link', { name: /WhatsApp/ }).waitFor()
+  assert.equal(await dlg().getByRole('button', { name: 'Atualizar telefone' }).count(), 0)
+  await dlg().getByRole('button', { name: 'Fechar' }).click()
+  await appt('Cliente Dois').click()
+  await dlg().getByText('Cliente Dois está sem telefone no cadastro.').waitFor()
+  if (shots) await page.screenshot({ path: `${shots}/aviso-agenda.png` })
+  await dlg().getByRole('button', { name: 'Atualizar telefone' }).click()
+  await page.getByRole('dialog', { name: 'Editar cliente' }).getByLabel('Telefone').fill('11999990002')
+  await dlg().getByRole('button', { name: 'Salvar' }).click()
+  await dlg().getByRole('link', { name: 'WhatsApp (11) 99999-0002' }).waitFor()
+  assert.equal(await dlg().getByRole('button', { name: 'Atualizar telefone' }).count(), 0)
+  assert.deepEqual([db.cadastro.p_address, db.cadastro.p_city], ['Rua A', 'Itajaí'])
+  await dlg().getByRole('button', { name: 'Fechar' }).click()
+  clientes[1].phone = '' // os próximos passos partem dele sem número
+})
+
+await passo('Novo agendamento avisa do cliente sem telefone e não impede de agendar', async () => {
+  await page.getByRole('button', { name: 'Encaixe', exact: true }).click()
+  await dlg().getByPlaceholder('Buscar cliente por nome ou telefone').fill('Dois')
+  await dlg().getByRole('button', { name: 'Cliente Dois' }).click()
+  await dlg().getByText('Cliente Dois está sem telefone no cadastro.').waitFor()
+  assert.equal(await dlg().getByRole('button', { name: 'Confirmar encaixe' }).isEnabled(), true)
+  await dlg().getByRole('button', { name: 'Fechar' }).click()
 })
 
 await passo('Adicionar serviço e finalizar: a agenda mostra os dois, o total e a duração', async () => {

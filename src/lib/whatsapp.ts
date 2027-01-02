@@ -8,6 +8,12 @@ export function numeroWhatsapp(telefone: string | null | undefined): string | nu
   return d.length <= 11 ? '55' + d : d
 }
 
+/** O que falta no telefone do cadastro: null quando o número está completo, com DDD. */
+export function faltaTelefone(telefone: string | null | undefined): 'sem telefone' | 'com telefone incompleto' | null {
+  if (numeroWhatsapp(telefone)) return null
+  return telefone?.trim() ? 'com telefone incompleto' : 'sem telefone'
+}
+
 /** Mensagem para depois do atendimento. O profissional revisa no WhatsApp antes de enviar. */
 export function mensagemPosComanda(nome: string | null | undefined): string {
   const primeiro = nome?.trim().split(/\s+/)[0]
