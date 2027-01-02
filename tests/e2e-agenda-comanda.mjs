@@ -13,7 +13,8 @@ const servicos = [
   { id: 's3', name: 'Sobrancelha', price: 50, duration_minutes: 15, active: true },
 ]
 const ap = (id, h, client_id, service_id) => ({ id, starts_at: ts(h), duration_minutes: 60, status: 'approved', address: '', notes: null, professional_id: 'p1', client_id, service_id, items: null })
-const clientes = [{ id: 'c1', name: 'Cliente Um', phone: '11999990001' }, { id: 'c2', name: 'Cliente Dois', phone: '', address: 'Rua A', city: 'Itajaí' }]
+const clientes = [{ id: 'c1', name: 'Cliente Um', phone: '11999990001' }, { id: 'c2', name: 'Cliente Dois', phone: '', address: 'Rua A', city: 'Itajaí' }, { id: 'c3', name: 'Cliente Três', phone: '11999990003', city: 'Balneário Piçarras' }]
+const regioes = [{ id: 'r1', city: 'Balneario Piçarras', region: null, adjustment_type: 'percent', adjustment_value: -40 }, { id: 'r2', city: 'Itajaí', region: null, adjustment_type: null, adjustment_value: 0 }]
 const db = { appts: [ap('a1', '16:00', 'c1', 's1'), ap('a2', '18:00', 'c2', 's1')], mgmt: new Map() }
 const comJuncao = (a) => ({ ...a, clients: clientes.find((c) => c.id === a.client_id), services: servicos.find((s) => s.id === a.service_id) })
 
@@ -40,6 +41,14 @@ await ctx.route(/supabase\.co/, async (route) => {
   if (alvo === 'appointments') {
     if (m === 'PATCH') { Object.assign(db.appts.find((a) => a.id === u.searchParams.get('id').replace('eq.', '')), r.postDataJSON()); return json([]) }
     return json(db.appts.map(comJuncao))
+  }
+  if (alvo === 'organization_service_areas') return json(regioes)
+  if (alvo === 'update_appointment_from_comanda_v1') {
+    const b = r.postDataJSON(), a = db.appts.find((x) => x.id === b.p_appointment_ids[0]); db.correcao = b
+    if (b.p_client_id) a.client_id = b.p_client_id
+    if (b.p_starts_at) a.starts_at = b.p_starts_at
+    if (b.p_set_area) a.area_adjustment = b.p_area_id ? { area_id: 'r1', name: 'Balneario Piçarras', type: 'percent', value: -40, price: 60, service_id: 's2' } : null
+    return json(null)
   }
   if (alvo === 'sync_appointment_items_v1') {
     const b = r.postDataJSON()
@@ -94,6 +103,26 @@ await passo('Adicionar serviço e finalizar: a agenda mostra os dois, o total e 
   await appt('Cliente Dois').getByText('Corte + barba, Sobrancelha · 75 min').waitFor()
   await page.getByText('2 atendimento(s) · R$ 350,00').waitFor()
   if (shots) { await page.setViewportSize({ width: 390, height: 1250 }); await page.waitForTimeout(200); await page.screenshot({ path: `${shots}/agenda-igual-comanda.png` }) }
+})
+
+await passo('Trocar cliente e horário na comanda e finalizar: cidade e preço vêm do cadastro, e a agenda mostra o cliente novo', async () => {
+  await abrir('Cliente Um')
+  const cidade = dlg().getByLabel('Cidade do atendimento')
+  assert.equal(await cidade.inputValue(), '')
+  await dlg().getByRole('combobox', { name: 'Cliente', exact: true }).selectOption({ label: 'Cliente Três' })
+  assert.equal(await cidade.inputValue(), 'r1')
+  assert.equal(await dlg().getByRole('spinbutton', { name: 'Valor (R$)' }).inputValue(), '60')
+  await dlg().locator('input[type=time]').fill('09:10')
+  await dlg().getByLabel('Forma de pagamento').selectOption({ label: 'Pix' })
+  if (shots) await page.screenshot({ path: `${shots}/comanda-cidade.png` })
+  await dlg().getByRole('button', { name: 'Finalizar comanda' }).click()
+  await dlg().getByRole('button', { name: 'Voltar à agenda' }).click()
+  await appt('Cliente Três').getByText('Corte masculino').waitFor()
+  await appt('09:10 · Cliente Três').waitFor()
+  assert.equal(await appt('Cliente Um').count(), 0)
+  assert.equal(db.correcao.p_area_id, 'r1')
+  assert.equal(db.appts[0].status, 'completed')
+  if (shots) await page.screenshot({ path: `${shots}/agenda-corrigida.png` })
 })
 
 await passo('Sem erros na página', async () => assert.deepEqual(erros, []))
