@@ -40,7 +40,8 @@ await ctx.route(/supabase\.co/, async (route) => {
   }
   if (alvo === 'appointments') {
     if (m === 'PATCH') { Object.assign(db.appts.find((a) => a.id === u.searchParams.get('id').replace('eq.', '')), r.postDataJSON()); return json([]) }
-    return json(db.appts.map(comJuncao))
+    const de = u.searchParams.getAll('starts_at').find((x) => x.startsWith('gte.'))?.slice(4), ate = u.searchParams.getAll('starts_at').find((x) => x.startsWith('lt.'))?.slice(3)
+    return json(db.appts.filter((a) => (!de || Date.parse(a.starts_at) >= Date.parse(de)) && (!ate || Date.parse(a.starts_at) < Date.parse(ate))).map(comJuncao))
   }
   if (alvo === 'organization_service_areas') return json(regioes)
   if (alvo === 'update_appointment_from_comanda_v1') {
@@ -103,6 +104,23 @@ await passo('Adicionar serviço e finalizar: a agenda mostra os dois, o total e 
   await appt('Cliente Dois').getByText('Corte + barba, Sobrancelha · 75 min').waitFor()
   await page.getByText('2 atendimento(s) · R$ 350,00').waitFor()
   if (shots) { await page.setViewportSize({ width: 390, height: 1250 }); await page.waitForTimeout(200); await page.screenshot({ path: `${shots}/agenda-igual-comanda.png` }) }
+})
+
+await passo('Sem "Editar agendamento": dia e horário mudam pela comanda, sem pagamento e sem receita', async () => {
+  await appt('Cliente Um').click()
+  await dlg().getByRole('button', { name: 'Cancelar' }).waitFor()
+  assert.equal(await dlg().getByRole('button', { name: 'Editar agendamento' }).count(), 0)
+  await dlg().getByRole('button', { name: 'Abrir comanda' }).click()
+  const depois = new Date(Date.parse(dia + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10)
+  await dlg().locator('input[type=time]').fill('17:00')
+  await dlg().locator('input[type=date]').first().fill(depois)
+  if (shots) await page.screenshot({ path: `${shots}/mudar-dia.png` })
+  await dlg().getByRole('button', { name: 'Salvar na agenda' }).click()
+  await page.getByText('1 atendimento(s)').waitFor()
+  await page.getByRole('button', { name: 'Próximo dia' }).click()
+  await appt('17:00 · Cliente Um').getByText('Confirmado').waitFor()
+  const c = [...db.mgmt.values()].find((l) => l.entity === 'comandas' && l.data.agendamentoId === 'a1').data
+  assert.deepEqual([c.status, c.data, c.recebidoEm, db.appts[0].status], ['aberta', depois, null, 'approved'])
 })
 
 await passo('Trocar cliente e horário na comanda e finalizar: cidade e preço vêm do cadastro, e a agenda mostra o cliente novo', async () => {
