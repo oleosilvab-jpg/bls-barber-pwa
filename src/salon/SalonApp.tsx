@@ -13,14 +13,20 @@ import Invite, { INVITE_KEY } from './pages/Invite'
 import Panel from './painel/Panel'
 import ProPanel from './painel/ProPanel'
 
-export function Brand() {
-  return <Link to="/" className="s-brand"><span className="s-mark">S</span>BLS <b>Salon</b> PRO</Link>
+/** Logo: "BLS Salon PRO" nas telas do salão e da profissional; "BLS Salon" nas telas da cliente. */
+export function Brand({ pro }: { pro?: boolean }) {
+  return (
+    <Link to="/" className="s-brand">
+      <img className="s-logo" src={pro ? '/icons/salon/logo-96.png' : '/icons/salon-cliente/logo-96.png'} alt="" width={36} height={36} />
+      BLS <b>Salon</b>{pro && ' PRO'}
+    </Link>
+  )
 }
 
-export function Shell({ children, tabs, wide, right }: { children: ReactNode; tabs?: ReactNode; wide?: boolean; right?: ReactNode }) {
+export function Shell({ children, tabs, wide, right, pro }: { children: ReactNode; tabs?: ReactNode; wide?: boolean; right?: ReactNode; pro?: boolean }) {
   return (
     <div className={'s-app' + (wide ? ' wide' : '')}>
-      <header className="s-top"><Brand />{right}</header>
+      <header className="s-top"><Brand pro={pro} />{right}</header>
       <main className="s-content">{children}</main>
       {tabs && <nav className="s-tabs">{tabs}</nav>}
     </div>
@@ -49,7 +55,7 @@ export default function SalonApp() {
   const tabs = manager ? <ManagerTabs /> : pro ? <ProTabs /> : <ClientTabs logged={!!session} />
 
   return (
-    <Shell tabs={tabs} wide={manager || pro} right={session ? <AccountMenu /> : <Link to="/entrar" className="btn sm">Entrar</Link>}>
+    <Shell tabs={tabs} wide={manager || pro} pro={manager || pro} right={session ? <AccountMenu /> : <Link to="/entrar" className="btn sm">Entrar</Link>}>
       <Routes>
         <Route path="/" element={manager ? <Navigate to="/painel" replace /> : pro ? <Navigate to="/pro" replace /> : <Explore />} />
         <Route path="/saloes" element={<Explore />} />
