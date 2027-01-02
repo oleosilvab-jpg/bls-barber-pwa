@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import { deletePost, publishPost, showcaseUrl, type ShowcasePost } from '../../lib/showcase'
+import InstagramImport from './InstagramImport'
 import Modal from './Modal'
 import ProfileCard from './ProfileCard'
 
@@ -86,6 +87,7 @@ export default function MyShowcase({ org, professionalId }: { org: string; profe
             <input type="file" accept="image/png,image/jpeg,image/webp" hidden
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setCaption(''); setError(null); setDraft({ file: f, url: URL.createObjectURL(f) }) } }} />
           </label>
+          <InstagramImport key={'ig' + chosen} org={org} professionalId={chosen} onChange={load} />
           {posts === null && <div className="card skeleton" />}
           {posts?.length === 0 && <p className="muted">Sua vitrine está vazia. Publique o primeiro trabalho.</p>}
           <div className="feed-grid">
