@@ -10,7 +10,7 @@ type Linha = {
   organization_name: string; service_name: string; professional_name: string; starts_at: string; timezone: string
 }
 
-const app = Deno.env.get('EMAIL_LINK_APP') || 'https://bls-barber-pro.vercel.app/'
+const app = Deno.env.get('EMAIL_LINK_APP') || 'https://bls-barber.vercel.app/'
 const responder = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } })
 
 function montar(l: Linha) {

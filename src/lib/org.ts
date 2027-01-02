@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
+import './mudancaEndereco.ts' // antes de ler o endereço da barbearia: pode trocar de site
 import { DEMO } from './demo'
+import { siteCliente } from './siteLinks'
 
 export type OrgChoice = { slug: string; name: string }
 const KEY = 'bls.org'
@@ -10,7 +12,9 @@ let current: OrgChoice | null = (() => { try { return JSON.parse(localStorage.ge
 
 // Endereço da barbearia: blsbarber.com.br/<slug> (ou o link antigo #/b/<slug>).
 // Guardado já ao abrir, para sobreviver ao login.
-const RESERVED = new Set(['index.html', 'barbearia', 'adm', 'exclusive', 'assets'])
+const RESERVED = new Set(['index.html', 'conta', 'barbearia', 'adm', 'exclusive', 'assets'])
+// Links de WhatsApp já enviados apontam para /conta: abre Meus horários (não é o endereço de uma barbearia).
+if (/^\/conta\/?$/.test(window.location.pathname) && !window.location.hash) window.history.replaceState(null, '', '/' + window.location.search + '#/conta')
 const fromPath = window.location.pathname.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/)
 const pathSlug = fromPath && !RESERVED.has(fromPath[1]) ? fromPath[1] : null
 const direct = window.location.hash.match(/^#\/b\/([a-z0-9-]+)/i)?.[1] ?? (pathSlug && !window.location.hash ? pathSlug : null)
@@ -51,7 +55,7 @@ export function useOwnHost(): boolean {
 }
 
 /** Endereço público da barbearia no app do cliente (blsbarber.com.br/<slug>). */
-export function publicOrgUrl(slug: string, base = window.location.origin): string {
+export function publicOrgUrl(slug: string, base = siteCliente()): string {
   return base.replace(/\/$/, '') + '/' + slug
 }
 

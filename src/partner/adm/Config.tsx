@@ -1,11 +1,12 @@
 import { useAuth } from '../../auth'
 import Finance from '../Finance'
+import { siteCliente, sitePro } from '../../lib/siteLinks'
 
 const APPS = [
-  ['BLS Barber', 'App do cliente', '/'],
-  ['BLS Barber Pro', 'Gestão para barbearias', '/barbearia/'],
-  ['BLS Barber Exclusive', 'Barbeiro a domicílio', '/exclusive/'],
-  ['BLS Barber ADM', 'Administração da BLS', '/adm/'],
+  ['BLS Barber', 'App do cliente', siteCliente() + '/'],
+  ['BLS Barber Pro', 'Gestão para barbearias', sitePro() + '/barbearia/'],
+  ['BLS Barber Exclusive', 'Barbeiro a domicílio', sitePro() + '/exclusive/'],
+  ['BLS Barber ADM', 'Administração da BLS', sitePro() + '/adm/'],
 ]
 
 /** Configurações do ADM: preços dos planos, links dos apps e conta. Espaço para novas funções. */
@@ -21,9 +22,9 @@ export default function Config() {
       <section className="stack tight">
         <h2>Links dos apps</h2>
         <div className="list">
-          {APPS.map(([name, sub, path]) => (
-            <a key={path} className="card row" href={location.origin + path} target="_blank" rel="noreferrer">
-              <div><strong>{name}</strong><div className="muted small">{sub} · {location.host}{path}</div></div>
+          {APPS.map(([name, sub, url]) => (
+            <a key={url} className="card row" href={url} target="_blank" rel="noreferrer">
+              <div><strong>{name}</strong><div className="muted small">{sub} · {url.replace(/^https?:\/\//, '')}</div></div>
               <span className="btn small">Abrir</span>
             </a>
           ))}

@@ -1,4 +1,5 @@
 import { DEMO } from './demo'
+import { sitePro } from './siteLinks'
 import { supabase } from './supabase'
 
 /** salon = conta do BLS Salon PRO (app próprio em /salon/). */
@@ -44,5 +45,5 @@ async function appFromOrgs(): Promise<AppKind | null> {
 /** Abre o app certo da conta (troca de endereço, sem recarregar se já estiver nele). */
 export function goToApp(kind: AppKind) {
   if (DEMO) return // cada visão da demonstração já abre no app certo
-  if (!location.pathname.startsWith(APP_PATH[kind].replace(/\/$/, ''))) location.replace(location.origin + APP_PATH[kind])
+  if (!location.pathname.startsWith(APP_PATH[kind].replace(/\/$/, ''))) location.replace(sitePro() + APP_PATH[kind])
 }
