@@ -2,6 +2,7 @@
 // Reproduz as regras que o banco vai aplicar (caixa fechado, edição sem duplicar, cancelamento com histórico)
 // e simula a fila de sincronização com o Google Sheets (Pendente → Sincronizado, ou Erro com novas tentativas).
 import { useSyncExternalStore } from 'react'
+import '../lib/demo.ts'
 import type { Auditoria, Base, Comanda, ComandaItem, Dados, FormaPagamento, ItemTipo, MovimentoSaldo, Pacote, Pagamento, TaxaForma } from './types.ts'
 import { PAGAMENTOS_ESPECIAIS, PAGAMENTOS_SEM_VALOR } from './types.ts'
 import { dadosDemo, dadosVazios, HOJE_DEMO } from './demoData.ts'

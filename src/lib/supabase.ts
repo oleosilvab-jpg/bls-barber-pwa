@@ -1,13 +1,29 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClientOptions } from '@supabase/supabase-js'
+import { arquivoDemo, DEMO, DEMO_URL } from './demo'
 
 export const ORG_SLUG = import.meta.env.VITE_ORG_SLUG as string
 export const TIMEZONE = 'America/Sao_Paulo'
 
+const OPCOES: SupabaseClientOptions<'public'> = { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } }
+// Demonstração: endereço que não existe e respostas do servidor de mentira, carregado só nela.
+const OPCOES_DEMO: SupabaseClientOptions<'public'> = {
+  auth: { storageKey: 'bls-demo-login', persistSession: true, autoRefreshToken: false, detectSessionInUrl: false },
+  global: { fetch: async (u, init) => (await import('../demo/servidor')).responder(new Request(u, init)) },
+}
+
 export const supabase = createClient(
-  import.meta.env.VITE_SUPABASE_URL as string,
-  import.meta.env.VITE_SUPABASE_KEY as string,
-  { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } },
+  DEMO ? DEMO_URL : import.meta.env.VITE_SUPABASE_URL as string,
+  DEMO ? 'demonstracao' : import.meta.env.VITE_SUPABASE_KEY as string,
+  DEMO ? OPCOES_DEMO : OPCOES,
 )
+
+if (DEMO) {
+  const { storage } = supabase
+  Object.defineProperty(supabase, 'storage', { value: { from: (balde: string) => Object.assign(storage.from(balde), { getPublicUrl: (p: string) => ({ data: { publicUrl: arquivoDemo(p) } }) }) } })
+  const canal = { on: () => canal, subscribe: () => canal }
+  Object.assign(supabase, { channel: () => canal, removeChannel: async () => 'ok' })
+  Object.assign(supabase.auth, { signInWithOAuth: () => supabase.auth.signInWithPassword({ email: 'demo@exemplo.invalid', password: 'demonstracao' }) })
+}
 
 /** Mensagem legível a partir de um erro do Supabase ou da rede. */
 export function errorMessage(e: unknown): string {

@@ -1,5 +1,6 @@
 // Região que o cliente escolhe ao entrar: define quais barbearias aparecem e os preços da lista de serviços.
 import { useSyncExternalStore } from 'react'
+import './demo.ts'
 import { norm } from './regioes.ts'
 import type { Shop } from './shops'
 

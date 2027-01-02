@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { DEMO } from './demo'
 
 export type OrgChoice = { slug: string; name: string }
 const KEY = 'bls.org'
@@ -59,7 +60,8 @@ export function publicOrgUrl(slug: string, base = window.location.origin): strin
 const PLATFORM_HOSTS = /(^localhost$)|(^127\.)|(\.vercel\.app$)|(^(www\.)?blsbarber\.com\.br$)/
 export async function resolveHostOrg(rpc: (host: string) => Promise<string | null>) {
   const host = window.location.hostname.toLowerCase()
-  if (PLATFORM_HOSTS.test(host) || direct) return
+  // Na demonstração, o White Label abre como no endereço próprio da barbearia.
+  if (DEMO !== 'white' && (PLATFORM_HOSTS.test(host) || direct)) return
   const slug = await rpc(host)
   if (!slug) return
   ownHost = true

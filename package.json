@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test:e2e:demo-apps": "npm run build && node tests/e2e-demo-apps.mjs",
     "test:e2e:regioes": "node tests/e2e-regioes.mjs",
     "test:e2e:regiao-cliente": "node tests/e2e-regiao-cliente.mjs",
     "test:e2e:horarios": "node tests/e2e-horarios.mjs",
