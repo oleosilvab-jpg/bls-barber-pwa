@@ -356,6 +356,12 @@ const GRAVAR: Record<string, (p: Linha) => unknown> = {
     editar('appointments', id, { items: p.p_items, service_id: (p.p_items as Linha[]).find((i) => i.service_id)?.service_id ?? um('appointments', id)?.service_id, ...(p.p_duration_minutes ? { duration_minutes: p.p_duration_minutes } : {}) })
     for (const x of resto) editar('appointments', x, { items: [], status: 'cancelled' })
   },
+  update_appointment_from_comanda_v1: (p) => {
+    const ids = p.p_appointment_ids as string[], a = um('appointments', ids[0])!, r = areas(a.organization_id).find((x) => x.id === p.p_area_id)
+    for (const id of ids) editar('appointments', id, { ...(p.p_client_id ? { client_id: p.p_client_id } : {}), ...(p.p_professional_id ? { professional_id: p.p_professional_id } : {}) })
+    if (p.p_starts_at) a.starts_at = new Date(p.p_starts_at).toISOString()
+    if (p.p_set_area) { const { items } = a; a.area_adjustment = null; if (r?.adjustment_type) ajustar(a, r); a.items = items }
+  },
   create_client_v1: (p) => acharOuCriarCliente(p.p_organization_id, mudarCampos(p), false),
   create_salon_client_v1: (p) => acharOuCriarCliente(p.p_organization_id, mudarCampos(p), false),
   update_client_v1: (p) => { editar('clients', p.p_client_id, mudarCampos(p)); return { id: p.p_client_id } },

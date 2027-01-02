@@ -53,7 +53,7 @@ const somar = (data: string, dias: number) => { const d = new Date(data + 'T12:0
 function erro(e: { message: string } | null) { if (e) throw new Error(e.message) }
 
 const regiaoGravada = (a: AjusteGravado | null) => (!a ? undefined : a.outside ? { nome: '', tipo: null, ajuste: 0, fora: true }
-  : { nome: a.name ?? '', tipo: a.type ?? null, ajuste: Number(a.value ?? 0), valor: Number(a.price ?? 0), servico: a.service_id })
+  : { id: a.area_id, nome: a.name ?? '', tipo: a.type ?? null, ajuste: Number(a.value ?? 0), valor: Number(a.price ?? 0), servico: a.service_id })
 
 /** Ligação da Gestão com as tabelas do app principal (mesmas regras de acesso do painel do dono). */
 export function ponteSupabase(orgId: string): Ponte {
@@ -113,6 +113,13 @@ export function ponteSupabase(orgId: string): Ponte {
       if (p.status) upd.status = p.status
       if (p.data && p.hora) upd.starts_at = isoSP(p.data, p.hora)
       const { error } = await supabase.from('appointments').update(upd).eq('id', id)
+      erro(error)
+    },
+    async corrigirPelaComanda(ids, p) {
+      const { error } = await supabase.rpc('update_appointment_from_comanda_v1', {
+        p_appointment_ids: ids, p_client_id: p.clienteId ?? null, p_professional_id: p.profissionalId ?? null,
+        p_starts_at: p.data && p.hora ? isoSP(p.data, p.hora) : null, p_set_area: p.regiaoId !== undefined, p_area_id: p.regiaoId || null,
+      })
       erro(error)
     },
     async sincronizarItens(ids, itens, duracao) {

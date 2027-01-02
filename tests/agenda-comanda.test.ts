@@ -13,12 +13,19 @@ const linha = (id: string, hora: string, servicoId: string): AppLeitura['agenda'
 let app: AppLeitura
 let envios: { ids: string[]; itens: ItemAgenda[]; duracao: number }[]
 let recusar = false
+let correcoes: Parameters<Ponte['corrigirPelaComanda']>[1][]
 const ponte: Ponte = {
   ler: async () => structuredClone(app),
   salvarTelefone: async (id, telefone) => { app.clientes.find((c) => c.id === id)!.telefone = telefone },
   criarCliente: async (c) => { if (recusar) throw new Error('Telefone já cadastrado'); app.clientes.push({ id: 'cn', ...c }); return 'cn' }, salvarServico: async (s) => s.appId ?? 'x',
   agendar: async (p) => p.servicoIds.map((s, k) => { app.agenda.push(linha(`n${k}`, p.hora, s)); return `n${k}` }),
   atualizarAgendamento: async (id, p) => { Object.assign(app.agenda.find((a) => a.id === id)!, p) },
+  corrigirPelaComanda: async (ids, p) => {
+    if (recusar) throw new Error('Sem permissão')
+    correcoes.push(p)
+    const r = app.regioes?.find((x) => x.id === p.regiaoId)
+    for (const a of app.agenda.filter((x) => ids.includes(x.id))) Object.assign(a, p.clienteId && { clienteId: p.clienteId }, p.profissionalId && { profissionalId: p.profissionalId }, p.data && { data: p.data, hora: p.hora }, p.regiaoId !== undefined && { regiao: r && { id: r.id, nome: r.city, tipo: r.adjustment_type, ajuste: r.adjustment_value } })
+  },
   sincronizarItens: async (ids, itens, duracao) => {
     if (recusar) throw new Error('Sem permissão')
     envios.push({ ids, itens, duracao })
@@ -33,7 +40,7 @@ const form = (itens: [string, number][], p: Partial<st.FormComanda> = {}): st.Fo
 })
 
 beforeEach(async () => {
-  st.desconectarApp(); st.comecarDoZero(); envios = []; recusar = false
+  st.desconectarApp(); st.comecarDoZero(); envios = []; correcoes = []; recusar = false
   app = {
     profissionais: [{ id: 'p1', nome: 'Léo', ativo: true }],
     servicos: [{ id: 's1', nome: 'Corte + barba', preco: 200, duracao: 60, ativo: true }, { id: 's2', nome: 'Corte', preco: 100, duracao: 60, ativo: true }, { id: 's3', nome: 'Sobrancelha', preco: 50, duracao: 15, ativo: true }],
@@ -258,4 +265,50 @@ test('horário antigo que ficou só na Gestão aparece com o motivo e entra depo
   await st.enviarAgora()
   assert.deepEqual(ag(id).appIds, ['n0'])
   assert.equal(st.motivoForaDoApp(ag(id)), null)
+})
+
+// ---------- O que é editado na comanda vale no agendamento ----------
+const comLeandro = async () => {
+  app.clientes.push({ id: 'c2', nome: 'Leo', telefone: '11922223333', email: '', endereco: '', observacoes: '', cidade: 'Piçarras' })
+  app.regioes = [{ id: 'r1', city: 'Piçarras', region: null, adjustment_type: 'percent', adjustment_value: -40 }, { id: 'r2', city: 'Camboriú', region: null, adjustment_type: null, adjustment_value: 0 }]
+  await st.conectarApp(ponte)
+}
+
+test('finalizar com outro cliente, horário passado e cidade corrige o agendamento, uma vez só', async () => {
+  await comLeandro()
+  st.finalizarComanda(form([['s2', 60]], { clienteId: 'c2', data: '2026-12-30', hora: '09:00', recebidoEm: '2026-12-30', regiaoId: 'r1', pagamento: 'Pix' }))
+  await st.enviarAgora()
+  assert.deepEqual(correcoes, [{ clienteId: 'c2', data: '2026-12-30', hora: '09:00', regiaoId: 'r1' }])
+  assert.deepEqual([app.agenda[0].clienteId, app.agenda[0].hora, app.agenda[0].status], ['c2', '09:00', 'completed'])
+  await st.conectarApp(ponte); await st.enviarAgora()
+  assert.equal(correcoes.length, 1)
+  assert.deepEqual([ag().clienteId, ag().hora, ag().regiao?.id, ag().status], ['c2', '09:00', 'r1', 'Feito'])
+})
+
+test('reabrir a comanda finalizada, mudar só o horário e finalizar de novo também é aceito', async () => {
+  const id = st.finalizarComanda(form([['s1', 200]], { pagamento: 'Pix' }))
+  await st.enviarAgora()
+  st.finalizarComanda(form([['s1', 200]], { id, hora: '08:10', pagamento: 'Pix' }))
+  await st.enviarAgora()
+  assert.deepEqual(correcoes, [{ data: DIA, hora: '08:10' }])
+  assert.equal(st.getEstado().dados.comandas.length, 1)
+})
+
+test('correção recusada pelo app fica avisada e não insiste até ler de novo', async () => {
+  await comLeandro(); recusar = true
+  st.salvarComandaAberta(form([['s1', 200]], { clienteId: 'c2' }))
+  await st.enviarAgora()
+  assert.equal(ag().appErro, 'Sem permissão')
+  recusar = false
+  await st.enviarAgora()
+  assert.equal(correcoes.length, 0)
+})
+
+test('remarcado na agenda do app, a comanda aberta acompanha e não devolve o horário antigo', async () => {
+  st.salvarComandaAberta(form([['s1', 200]]))
+  await st.enviarAgora()
+  app.agenda[0].hora = '18:00'
+  await st.conectarApp(ponte)
+  assert.deepEqual([ag().hora, st.getEstado().dados.comandas[0].hora], ['18:00', '18:00'])
+  assert.equal(correcoes.length, 0)
 })

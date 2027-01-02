@@ -112,6 +112,8 @@ export type Comanda = Base & {
   /** Recebido em (Diário L). Vazio no fiado. */
   recebidoEm: string | null
   pacoteId: string | null
+  /** Exclusive: cidade do atendimento escolhida na comanda (id da região). Vazio = preço normal. */
+  regiaoId?: string
   status: ComandaStatus
   canceladaEm?: string
   motivoCancelamento?: string
@@ -263,6 +265,8 @@ export type Ponte = {
   salvarServico: (s: { appId?: string; nome: string; preco: number; duracao: number; ativo: boolean }) => Promise<string>
   agendar: (p: { profissionalId: string; clienteId: string; data: string; hora: string; servicoIds: string[]; encaixe?: boolean; regiaoId?: string }) => Promise<string[]>
   atualizarAgendamento: (id: string, p: { status?: string; data?: string; hora?: string }) => Promise<void>
+  /** Leva da comanda para o agendamento o que mudou nela. Aceita horário passado, ocupado ou fora do expediente. regiaoId vazio = preço normal. */
+  corrigirPelaComanda: (ids: string[], p: { clienteId?: string; profissionalId?: string; data?: string; hora?: string; regiaoId?: string }) => Promise<void>
   /** Deixa o agendamento igual à comanda. ids: as linhas do mesmo atendimento, a principal primeiro (fica com tudo). */
   sincronizarItens: (ids: string[], itens: ItemAgenda[], duracao: number) => Promise<void>
 }

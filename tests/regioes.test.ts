@@ -33,7 +33,7 @@ const DIA = '2030-05-20'
 const ponte: Ponte = {
   ler: async () => structuredClone(app), salvarTelefone: async () => {}, criarCliente: async () => 'cn', salvarServico: async (s) => s.appId ?? 'x',
   agendar: async (p) => { pedidos.push(p); return p.servicoIds.map((_, k) => `n${k}`) },
-  atualizarAgendamento: async () => {}, sincronizarItens: async (ids, itens) => { envios.push({ ids, itens }) },
+  atualizarAgendamento: async () => {}, corrigirPelaComanda: async () => {}, sincronizarItens: async (ids, itens) => { envios.push({ ids, itens }) },
 }
 beforeEach(async () => {
   st.desconectarApp(); st.comecarDoZero(); envios = []; pedidos = []
