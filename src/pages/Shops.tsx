@@ -8,6 +8,7 @@ import { atendeRegiao, nomeEscolha, useRegiao } from '../lib/regiaoCliente'
 import { useShops, type Kind, type Shop } from '../lib/shops'
 import { errorMessage } from '../lib/supabase'
 import { BarraRegiao } from './Regiao'
+import { salonClientUrl } from '../lib/siteLinks'
 
 /** Prévia da barbearia: a mesma apresentação da página dela (foto, nome e texto), sem os trabalhos. O cartão todo abre a página. */
 function ShopCard({ shop: s, onOpen }: { shop: Shop; onOpen: () => void }) {
@@ -63,6 +64,7 @@ export default function Shops() {
       </div>
       <BarraRegiao regiao={regiao} />
       <input type="search" placeholder="Nome da barbearia, cidade ou bairro" value={q} onChange={(e) => setQ(e.target.value)} />
+      <a className="small" href={salonClientUrl()} style={{ textDecoration: 'underline', alignSelf: 'flex-start' }}>Procurar salões de beleza</a>
       <div className="chips">
         <button type="button" className={'chip' + (kind === 'all' ? ' on' : '')} onClick={() => setKind('all')}>Todos</button>
         <button type="button" className={'chip' + (kind === 'fixed' ? ' on' : '')} onClick={() => setKind('fixed')}>Barbearias</button>

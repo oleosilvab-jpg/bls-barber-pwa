@@ -140,3 +140,5 @@ span[data-cap] { display: inline-block; }
 .nova-versao-ir strong { color: var(--champagne); }
 .nova-versao-ir span { font-size: .88rem; }
 .nova-versao-x { width: 48px; font-size: 1.4rem; line-height: 1; }
+
+.s-avatar { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--marfim); border: 1.5px solid var(--champagne); color: var(--rose); font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.3rem; font-weight: 600; }
