@@ -157,7 +157,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
   const regiaoDoCliente = open && acharRegiao(regioes, open.clients?.neighborhood, open.clients?.city)
   const sugerida = open && !open.area_adjustment?.area_id && !open.items && regiaoDoCliente?.adjustment_type ? regiaoDoCliente : null
 
-  // Editar agendamento: muda o dia e o horário (como na Gestão). Para trocar cliente ou serviço, cancele e agende de novo.
+  // Editar agendamento: só onde não há comanda (sem a Gestão). Com comanda, dia, horário, cliente e serviço são editados nela.
   async function reschedule(e: React.FormEvent) {
     e.preventDefault()
     if (!open || !moving) return
@@ -271,7 +271,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
                 : open.status === 'approved' && <button className="btn small primary" onClick={() => setStatus(open, 'completed')}>Concluir</button>}
               {/* Só enquanto o desconto ou acréscimo da cidade ainda não entrou neste horário; depois de aplicado, some. */}
               {sugerida && ['pending', 'approved'].includes(open.status) && <button className="btn small" disabled={mudandoRegiao} onClick={() => mudarRegiao(open, sugerida.id)}>{mudandoRegiao ? 'Aplicando…' : `Aplicar ${rotuloAjuste(sugerida.adjustment_type, sugerida.adjustment_value)} · ${nomeRegiao(sugerida)}`}</button>}
-              {open.status !== 'completed' && !moving && <button className="btn small" onClick={() => setMoving({ date: localDateOf(open.starts_at), time: fmtTime(open.starts_at) })}>Editar agendamento</button>}
+              {!comanda && open.status !== 'completed' && !moving && <button className="btn small" onClick={() => setMoving({ date: localDateOf(open.starts_at), time: fmtTime(open.starts_at) })}>Editar agendamento</button>}
               {open.status !== 'completed' && <button className="btn small danger" onClick={() => setStatus(open, open.status === 'pending' ? 'rejected' : 'cancelled')}>{open.status === 'pending' ? 'Recusar' : 'Cancelar'}</button>}
             </div>
           )}
