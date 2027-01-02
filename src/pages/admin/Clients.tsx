@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import { fmtPhone, whatsappLink } from '../../lib/format'
-import { linkPosComanda } from '../../lib/whatsapp'
+import { faltaTelefone, linkPosComanda } from '../../lib/whatsapp'
 import SheetButtons from '../../partner/adm/SheetButtons'
 import ClientForm, { type ClientData } from './ClientForm'
 import { avisoExcluir } from './avisoExcluir.ts'
@@ -24,6 +24,7 @@ export default function Clients({ org, visagismo }: { org: string; visagismo?: b
   const [rows, setRows] = useState<Client[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState('')
+  const [soSemTel, setSoSemTel] = useState(false)
   const [adding, setAdding] = useState(false)
   const [edit, setEdit] = useState<Client | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -55,7 +56,9 @@ export default function Clients({ org, visagismo }: { org: string; visagismo?: b
   }
 
   const term = q.trim().toLowerCase()
-  const shown = (rows ?? []).filter((c) => !term || [c.name, c.phone, c.email, c.neighborhood, c.city].some((v) => v?.toLowerCase().includes(term)))
+  const semTel = (rows ?? []).filter((c) => faltaTelefone(c.phone)).length
+  const filtrando = soSemTel && semTel > 0 // o último completado volta para a lista inteira
+  const shown = (rows ?? []).filter((c) => !filtrando || faltaTelefone(c.phone)).filter((c) => !term || [c.name, c.phone, c.email, c.neighborhood, c.city].some((v) => v?.toLowerCase().includes(term)))
 
   return (
     <div className="stack">
@@ -66,7 +69,7 @@ export default function Clients({ org, visagismo }: { org: string; visagismo?: b
         setAdding(false); setTick((t) => t + 1)
         setMsg(existing ? `Já existia um cliente com esse telefone: ${c.name}.` : `${c.name} cadastrado.`)
       }} />}
-      {edit && <ClientForm key={edit.id} org={org} client={edit} onClose={() => setEdit(null)} onDelete={() => remove(edit)} onSaved={(c) => {
+      {edit && <ClientForm key={edit.id} org={org} client={edit} focoTelefone={!!faltaTelefone(edit.phone)} onClose={() => setEdit(null)} onDelete={() => remove(edit)} onSaved={(c) => {
         setEdit(null); setTick((t) => t + 1); setMsg(`${c.name}: cadastro atualizado.${c.repriced ? ` ${c.repriced === 1 ? '1 horário em aberto foi atualizado' : `${c.repriced} horários em aberto foram atualizados`} para o preço da cidade.` : ''}`)
       }} />}
       {visDe && <Modal title={visDe.name} onClose={() => setVisDe(null)}>
@@ -74,6 +77,12 @@ export default function Clients({ org, visagismo }: { org: string; visagismo?: b
         {vis.filter((v) => v.client_id === visDe.id).map((v) => <ResumoCard key={v.id} v={v} />)}
       </Modal>}
       {error && <p className="alert">{error}</p>}
+      {semTel > 0 && (
+        <div className="aviso-tel" role="status">
+          <span><strong>{semTel === 1 ? '1 cliente sem telefone' : `${semTel} clientes sem telefone`}</strong><br /><span className="small">Atualize o cadastro para conseguir falar com {semTel === 1 ? 'ele' : 'eles'} pelo WhatsApp.</span></span>
+          <button type="button" className="btn small" onClick={() => { setQ(''); setSoSemTel(!filtrando) }}>{filtrando ? 'Ver todos' : 'Ver quem falta'}</button>
+        </div>
+      )}
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome, telefone, e-mail ou bairro" />
       <SheetButtons disabled={!shown.length} sheet={() => ({
         name: 'clientes',
@@ -84,18 +93,19 @@ export default function Clients({ org, visagismo }: { org: string; visagismo?: b
       {rows && shown.length === 0 && <p className="muted small">{rows.length ? 'Nenhum cliente encontrado.' : 'Nenhum cliente ainda. Cadastre em “Novo cliente” ou espere o primeiro agendamento pelo app.'}</p>}
       <div className="list">
         {shown.map((c) => {
-          const i = info(c)
+          const i = info(c), falta = faltaTelefone(c.phone)
           // Já foi atendido: a conversa abre com a mensagem de depois da comanda.
           const pos = i.done > 0 ? linkPosComanda({ nome: c.name, telefone: c.phone }) : null
           return (
             <div key={c.id} className="card stack tight selectable" onClick={() => { setMsg(null); setEdit(c) }}>
               <div className="row"><strong>{c.name}</strong><span className="badge">{i.total} agendamento(s)</span></div>
+              {falta && <div><span className="badge pending">{falta === 'sem telefone' ? 'Sem telefone' : 'Telefone incompleto'}</span></div>}
               <div className="muted small">
                 {[c.phone && fmtPhone(c.phone), c.email].filter(Boolean).join(' · ')}
                 {(c.neighborhood || c.city) && <><br />{[c.neighborhood, c.city].filter(Boolean).join(', ')}</>}
                 <br />Cliente desde {dateBR(c.created_at)} · último horário {dateBR(i.last)} · {i.done} concluído(s)
               </div>
-              <div className="actions"><button className="btn small ghost" aria-label={`Editar ${c.name}`}>{c.phone ? 'Editar' : 'Editar e pôr telefone'}</button>{c.phone && <a onClick={(e) => e.stopPropagation()} className="btn small ghost" href={pos ?? whatsappLink(c.phone, `Olá, ${c.name.split(' ')[0]}!`)} target="_blank" rel="noreferrer">{pos ? 'Enviar WhatsApp' : 'WhatsApp'}</a>}{vis.some((v) => v.client_id === c.id) && <button type="button" className="btn small ghost" onClick={(e) => { e.stopPropagation(); setVisDe(c) }}>Visagismo</button>}</div>
+              <div className="actions"><button className="btn small ghost" aria-label={`${falta ? 'Atualizar telefone de' : 'Editar'} ${c.name}`}>{falta ? 'Atualizar telefone' : 'Editar'}</button>{c.phone && <a onClick={(e) => e.stopPropagation()} className="btn small ghost" href={pos ?? whatsappLink(c.phone, `Olá, ${c.name.split(' ')[0]}!`)} target="_blank" rel="noreferrer">{pos ? 'Enviar WhatsApp' : 'WhatsApp'}</a>}{vis.some((v) => v.client_id === c.id) && <button type="button" className="btn small ghost" onClick={(e) => { e.stopPropagation(); setVisDe(c) }}>Visagismo</button>}</div>
             </div>
           )
         })}

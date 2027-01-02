@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { addDays, appointmentMessage, brl, ehEncaixe, fmtPhone, fmtTime, localDateOf, longDate, spToIso, STATUS_LABEL, todayISO, weekdayOf, whatsappLink } from '../../lib/format'
 import { apptMerged, apptPrice, apptServices, type ApptItem } from '../../lib/apptItems'
 import { acharRegiao, avisoRegiao, cobraPorRegiao, nomeRegiao, precosComAjuste, REGIAO_COLS, rotuloAjuste, type AjusteGravado, type Regiao } from '../../lib/regioes'
+import { faltaTelefone } from '../../lib/whatsapp'
 import { errorMessage, supabase } from '../../lib/supabase'
 import BlockModal, { type Block } from './BlockModal'
 import ClientForm, { type ClientData } from './ClientForm'
@@ -22,6 +23,8 @@ type Svc = { id: string; name: string; price: number; duration_minutes: number }
 type Client = { id: string; name: string; phone: string; neighborhood?: string | null; city?: string | null }
 
 const APPT = 'id, starts_at, duration_minutes, status, address, notes, professional_id, client_id, items, area_adjustment, clients!appointments_client_id_fkey(name, phone, neighborhood, city), services!appointments_service_id_fkey(name, price)'
+/** Cadastro completo do cliente, para abrir na janela de edição. */
+const lerCadastro = (id: string) => supabase.from('clients').select('id, name, phone, email, address, number, neighborhood, city, notes').eq('id', id).single()
 const ATIVOS = ['pending', 'approved', 'completed']
 const STEP = 30
 /** Altura de cada linha de 30 minutos (a mesma do .slot-row): o campo ocupa na tela o tempo que dura. */
@@ -32,6 +35,18 @@ const VAO = 2
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
 const toHM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const minOf = (ts: string) => toMin(fmtTime(ts))
+
+/** Aviso de cliente sem telefone (ou com número sem DDD), com o atalho para completar o cadastro. */
+function AvisoTelefone({ nome, telefone, onAtualizar }: { nome: string; telefone: string | null | undefined; onAtualizar: () => void }) {
+  const falta = faltaTelefone(telefone)
+  if (!falta) return null
+  return (
+    <div className="aviso-tel">
+      <span>{nome} está {falta} no cadastro.</span>
+      <button type="button" className="btn small" onClick={onAtualizar}>Atualizar telefone</button>
+    </div>
+  )
+}
 
 /** comanda: a comanda abre numa janela da própria agenda; sem ela (onde não há Gestão), o agendamento é concluído direto. */
 type Props = { org: string; orgName?: string; professionalId?: string | null; canBook?: boolean; canChangeStatus?: boolean; comanda?: boolean
@@ -60,6 +75,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
   const [regioes, setRegioes] = useState<Regiao[]>([])
   const [mudandoRegiao, setMudandoRegiao] = useState(false)
   const [comandaDe, setComandaDe] = useState<Appt | null>(null)
+  const [cadastro, setCadastro] = useState<ClientData | null>(null)
   const setOpen = (a: Appt | null) => { setOpenBruto(a); setMoving(null); setError(null) }
 
   useEffect(() => {
@@ -152,6 +168,12 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
     await load()
     setMudandoRegiao(false)
     if (data) setOpenBruto(data as unknown as Appt)
+  }
+  /** Abre o cadastro do cliente do horário, para completar o telefone. */
+  async function abrirCadastro(id: string) {
+    const { data, error } = await lerCadastro(id)
+    if (error) return setError(errorMessage(error))
+    setCadastro(data as ClientData)
   }
   // Cidade preenchida depois de marcar: o horário ficou com o preço normal e a região do cadastro tem ajuste.
   const regiaoDoCliente = open && acharRegiao(regioes, open.clients?.neighborhood, open.clients?.city)
@@ -288,6 +310,7 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
               </div>
             </form>
           )}
+          {open.clients && <AvisoTelefone nome={open.clients.name} telefone={open.clients.phone} onAtualizar={() => abrirCadastro(open.client_id)} />}
           {open.clients?.phone && (
             <div className="actions">
               <a className="btn small" target="_blank" rel="noreferrer" href={whatsappLink(open.clients.phone, appointmentMessage({ clientName: open.clients.name, orgName, proName: pros.find((p) => p.id === open.professional_id)?.display_name, startsAt: open.starts_at, service: apptServices(open) }))}>WhatsApp {fmtPhone(open.clients.phone)}</a>
@@ -295,6 +318,14 @@ export default function DayAgenda({ org, orgName, professionalId, canBook = true
           )}
         </Modal>
       )}
+
+      {cadastro && <ClientForm org={org} client={cadastro} focoTelefone onClose={() => setCadastro(null)} onSaved={async () => {
+        setCadastro(null)
+        // A janela do horário continua aberta, já com o telefone (e o preço, se a cidade mudou).
+        const { data } = await supabase.from('appointments').select(APPT).eq('organization_id', org).eq('id', open!.id).maybeSingle()
+        if (data) setOpenBruto(data as unknown as Appt)
+        load()
+      }} />}
 
       {comandaDe && (
         <Modal title={`Comanda · ${fmtTime(comandaDe.starts_at)} · ${comandaDe.clients?.name ?? 'Cliente'}`} onClose={() => { setComandaDe(null); load() }}>
@@ -349,7 +380,7 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
 
   /** Abre o cadastro completo do cliente escolhido, sem perder o que já foi preenchido no agendamento. */
   async function abrirCadastro() {
-    const { data, error } = await supabase.from('clients').select('id, name, phone, email, address, number, neighborhood, city, notes').eq('id', client!.id).single()
+    const { data, error } = await lerCadastro(client!.id)
     if (error) return setError(errorMessage(error))
     setEditClient(data as ClientData)
   }
@@ -381,9 +412,10 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
 
         <div className="stack tight">
           <strong>Cliente</strong>
-          {client ? (
+          {client ? (<>
             <div className="card row"><div><strong>{client.name}</strong><div className="muted small">{fmtPhone(client.phone)}</div></div><button type="button" className="chip" onClick={() => setClient(null)}>Trocar</button></div>
-          ) : <>
+            <AvisoTelefone nome={client.name} telefone={client.phone} onAtualizar={abrirCadastro} />
+          </>) : <>
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente por nome ou telefone" autoFocus />
             {found.map((c) => <button type="button" key={c.id} className="card row selectable" onClick={() => { setClient(c); setQ('') }}><span>{c.name}</span><span className="muted small">{fmtPhone(c.phone)}</span></button>)}
             {term && found.length === 0 && <p className="muted small">Nenhum cliente com esse nome.</p>}
@@ -429,7 +461,7 @@ function BookingModal({ org, pro, proName, date, time, fitIn = false, onClose, o
         )}
         <button className={'btn ' + (fit ? 'encaixe' : 'primary')} disabled={busy}>{busy ? 'Agendando…' : fit ? 'Confirmar encaixe' : 'Confirmar agendamento'}</button>
       </form>
-      {editClient && <ClientForm org={org} client={editClient} onClose={() => setEditClient(null)} onSaved={(c) => {
+      {editClient && <ClientForm org={org} client={editClient} focoTelefone={!!faltaTelefone(editClient.phone)} onClose={() => setEditClient(null)} onSaved={(c) => {
         setEditClient(null); setClients((l) => l.map((x) => (x.id === c.id ? { ...x, ...c } : x))); setClient(c)
       }} />}
       {newClient && <ClientForm org={org} onClose={() => setNewClient(false)} onSaved={(c) => {
