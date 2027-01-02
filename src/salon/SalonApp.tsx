@@ -18,7 +18,7 @@ export function Brand({ pro }: { pro?: boolean }) {
   return (
     <Link to="/" className="s-brand">
       <img className="s-logo" src={pro ? '/icons/salon/logo-96.png' : '/icons/salon-cliente/logo-96.png'} alt="" width={36} height={36} />
-      BLS <b>Salon</b>{pro && ' PRO'}
+      <span className="s-name"><span className="s-bls">BLS</span> <b>Salon</b>{pro && <span className="s-pro">PRO</span>}</span>
     </Link>
   )
 }

@@ -24,6 +24,7 @@
     "test:e2e": "node tests/e2e-gestao.mjs && node tests/e2e-agenda.mjs && node tests/e2e-agenda-comanda.mjs"
   },
   "dependencies": {
+    "@fontsource/cormorant-garamond": "^6.0.3",
     "@supabase/supabase-js": "^2.120.1",
     "fflate": "^0.8.4",
     "jspdf": "^4.2.1",
