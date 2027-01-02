@@ -8,7 +8,7 @@ import { ABAS_DADOS, CABECALHOS_EXTRAS, type Celula } from '../_shared/planilha.
 import modelo from '../_shared/modelo-gestao.json' with { type: 'json' }
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
-const APP_URL = Deno.env.get('APP_URL') ?? 'https://bls-barber.vercel.app/barbearia/'
+const APP_URL = Deno.env.get('APP_URL') ?? 'https://bls-barber-pro.vercel.app/barbearia/'
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, apikey', 'access-control-allow-methods': 'POST, GET, OPTIONS' }
 
 const chave = await crypto.subtle.importKey('raw', new TextEncoder().encode(Deno.env.get('OAUTH_STATE_SECRET')!), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])

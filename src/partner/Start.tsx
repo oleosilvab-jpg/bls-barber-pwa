@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { publicOrgUrl } from '../lib/org'
+import { siteCliente } from '../lib/siteLinks'
 
 type Org = { name: string; slug: string; city: string | null; region: string | null; listed?: boolean; approval_status?: string; phone?: string | null; address?: string | null }
 
@@ -29,7 +30,7 @@ export default function Start({ org, base = '/painel/conta', exclusive = false }
       .then(({ count }) => setAreas(count ?? 0))
   }, [org])
 
-  const clientApp = info?.slug ? publicOrgUrl(info.slug) : window.location.origin
+  const clientApp = info?.slug ? publicOrgUrl(info.slug) : siteCliente()
   const pending = info?.approval_status ? info.approval_status !== 'approved' : info?.listed === false
   const steps = [
     exclusive

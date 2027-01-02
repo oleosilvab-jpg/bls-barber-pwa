@@ -1,6 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
+    { "source": "/:app(barbearia|exclusive|adm|salon)", "has": [{ "type": "host", "value": "bls-barber.vercel.app" }], "destination": "https://bls-barber-pro.vercel.app/:app/", "permanent": false },
+    { "source": "/:app(barbearia|exclusive|adm|salon)/", "has": [{ "type": "host", "value": "bls-barber.vercel.app" }], "destination": "https://bls-barber-pro.vercel.app/:app/", "permanent": false },
+    { "source": "/", "has": [{ "type": "host", "value": "bls-barber-pro.vercel.app" }], "missing": [{ "type": "query", "key": "code" }, { "type": "query", "key": "error" }], "destination": "https://bls-barber.vercel.app/", "permanent": false },
+    { "source": "/:slug((?!(?:barbearia|exclusive|adm|salon)$)[a-z0-9]+(?:-[a-z0-9]+)*)", "has": [{ "type": "host", "value": "bls-barber-pro.vercel.app" }], "missing": [{ "type": "query", "key": "code" }, { "type": "query", "key": "error" }], "destination": "https://bls-barber.vercel.app/:slug", "permanent": false },
     { "source": "/adm", "destination": "/adm/", "permanent": false },
     { "source": "/exclusive", "destination": "/exclusive/", "permanent": false },
     { "source": "/salon", "destination": "/salon/", "permanent": false }

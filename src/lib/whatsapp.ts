@@ -1,5 +1,7 @@
+import { SITE_CLIENTE } from './siteLinks.ts'
+
 /** Link do app do cliente (BLS Barber), usado nas mensagens de WhatsApp. Quando houver um link oficial de download, troque só aqui. */
-export const CLIENT_APP_URL = 'https://bls-barber-pro.vercel.app/conta'
+export const CLIENT_APP_URL = SITE_CLIENTE + '/#/conta'
 
 /** Número como o wa.me espera (com o 55 do Brasil), ou null se estiver vazio ou incompleto (ex.: sem DDD). */
 export function numeroWhatsapp(telefone: string | null | undefined): string | null {

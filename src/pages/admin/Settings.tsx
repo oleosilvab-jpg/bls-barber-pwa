@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, supabase } from '../../lib/supabase'
 import { publicOrgUrl } from '../../lib/org'
+import { siteCliente } from '../../lib/siteLinks'
 
 // Pelo app do cliente o mínimo é 24 horas (regra do banco); o profissional pode pedir mais.
 const NOTICE: [number, string][] = [[1440, '24 horas (mínimo)'], [2880, '2 dias'], [4320, '3 dias'], [10080, '7 dias']]
@@ -30,7 +31,7 @@ export default function Settings({ org }: { org: string }) {
     if (error) setError(errorMessage(error)); else setMsg('Ajustes salvos.')
   }
 
-  const link = slug ? publicOrgUrl(slug) : window.location.origin
+  const link = slug ? publicOrgUrl(slug) : siteCliente()
   return (
     <div className="stack">
       <h2>Ajustes</h2>
